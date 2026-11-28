@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process';
 import { pipeline } from 'node:stream/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { pricingArchiveExclusions, pricingBackupInputs, verifyRestoredPricing } from './production-pricing-backup.mjs';
 
 // Back up only a quiescent deployment; database bytes never pass through a text shell pipe.
 const root = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -97,6 +98,7 @@ async function main() {
     const staging = `${data}.restore-${randomUUID()}`;
     await fs.mkdir(staging, { mode: 0o700 });
     await tar(['-xzf', path.join(backup, 'data.tar.gz'), '-C', staging]);
+    await verifyRestoredPricing(staging, manifest.pricing);
     await docker(['exec', '-T', 'postgres', 'pg_restore', '-U', 'incept_migrator', '-d', database, '--no-owner', '--no-privileges', '--exit-on-error'], path.join(backup, 'database.dump'));
     await docker(['exec', '-T', 'postgres', 'psql', '-U', 'incept_migrator', '-d', database, '-v', 'ON_ERROR_STOP=1', '-c',
       'GRANT USAGE ON SCHEMA public TO incept_app; GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA public TO incept_app; GRANT USAGE,SELECT,UPDATE ON ALL SEQUENCES IN SCHEMA public TO incept_app;']);
@@ -111,9 +113,11 @@ async function main() {
   if (relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative))) throw new Error('Backups must live outside the data directory.');
   if (caddy && within(caddy, destination)) throw new Error('Backups must live outside Caddy state.');
   const backup = path.join(destination, `${new Date().toISOString().replaceAll(':', '-')}-${randomUUID()}`);
+  const pricingRoot = process.env.INCEPT_BILLING_PRICING_ROOT;
+  const pricing = await pricingBackupInputs(data, pricingRoot);
   await fs.mkdir(backup, { recursive: true, mode: 0o700 });
   await docker(['exec', '-T', 'postgres', 'pg_dump', '-U', 'incept_migrator', '-d', database, '-Fc'], undefined, path.join(backup, 'database.dump'));
-  await tar(['-czf', path.join(backup, 'data.tar.gz'), '-C', data, '.']);
+  await tar(['-czf', path.join(backup, 'data.tar.gz'), ...pricingArchiveExclusions(pricingRoot), '-C', data, '.']);
   if (caddy) await tar(['-czf', path.join(backup, 'caddy.tar.gz'), '-C', caddy, '.']);
   if (process.env.INCEPT_AUTH_ENCRYPTION_KEY) {
     if (!/^[a-f\d]{64}$/i.test(process.env.INCEPT_AUTH_ENCRYPTION_KEY)) throw new Error('Invalid authentication key.');
@@ -122,7 +126,8 @@ async function main() {
   }
   const hashes = {};
   for (const name of names) hashes[name] = await checksum(path.join(backup, name));
-  await fs.writeFile(path.join(backup, 'manifest.json'), JSON.stringify({ version: 1, createdAt: new Date().toISOString(), image: process.env.INCEPT_APP_IMAGE, sha256: hashes }, null, 2), { flag: 'wx', mode: 0o600 });
+  await fs.writeFile(path.join(backup, 'manifest.json'), JSON.stringify({ version: 1, createdAt: new Date().toISOString(), image: process.env.INCEPT_APP_IMAGE,
+    sha256: hashes, ...(pricing ? { pricing } : {}) }, null, 2), { flag: 'wx', mode: 0o600 });
   console.log(JSON.stringify({ event: 'backup_complete', directory: backup }));
 }
 main().catch(() => { console.error(JSON.stringify({ event: 'backup_or_restore_failed' })); process.exitCode = 1; });

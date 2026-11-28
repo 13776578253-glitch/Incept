@@ -1,0 +1,10 @@
+[Unit]
+Description=Discover and verify Incept official reference rates
+After=docker.service incept-backup.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/srv/incept/current
+ExecStart=/bin/sh deployment/pricing.sh
+TimeoutStartSec=10min

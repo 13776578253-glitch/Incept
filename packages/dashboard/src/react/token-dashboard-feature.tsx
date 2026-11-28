@@ -38,6 +38,7 @@ export function TokenDashboardFeature({
   initialStatus = 'live',
   initialValidator,
   billingPreviewEnabled = false,
+  pricingMaintenanceEnabled = false,
 }: {
   data: TokenDashboardData;
   canImport?: boolean;
@@ -45,6 +46,7 @@ export function TokenDashboardFeature({
   initialStatus?: 'history' | 'empty' | 'live';
   initialValidator?: string;
   billingPreviewEnabled?: boolean;
+  pricingMaintenanceEnabled?: boolean;
 }) {
   const t = useTranslations('dashboard');
   const trendRef = useRef<HTMLDivElement>(null);
@@ -122,6 +124,7 @@ export function TokenDashboardFeature({
     rangePreset,
     revalidationCycle,
     lastBillingRevisionRef.current,
+    pricingMaintenanceEnabled,
   );
 
   const { data: displayData } = useMemo(
@@ -282,6 +285,7 @@ export function TokenDashboardFeature({
           remoteInfo={remoteInfo}
           remoteDevice={remoteDevice}
           remoteState={remoteState}
+          pricingMaintenanceEnabled={effectiveOwner && pricingMaintenanceEnabled}
         />
       ) : null}
     </div>

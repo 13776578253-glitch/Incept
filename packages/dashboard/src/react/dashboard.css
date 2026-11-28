@@ -897,7 +897,7 @@ details[open] > .dashboard-disclosure-summary::before { rotate: 0deg; color: var
   display: flex;
   flex-direction: column;
   width: min(420px, calc(100vw - 32px));
-  max-height: min(540px, calc(100dvh - var(--navbar-height, 56px) - 88px));
+  height: min(540px, calc(100dvh - var(--navbar-height, 56px) - 88px));
   border: 1px solid var(--color-border);
   border-radius: 16px;
   background: var(--color-surface-card, var(--color-bg));
@@ -914,7 +914,7 @@ details[open] > .dashboard-disclosure-summary::before { rotate: 0deg; color: var
   }
   .dashboard-diagnostics-sheet {
     width: 100vw;
-    max-height: 80dvh;
+    height: 80dvh;
     border-bottom: 0;
     border-inline: 0;
     border-radius: 18px 18px 0 0;

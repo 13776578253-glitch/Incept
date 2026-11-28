@@ -17,6 +17,7 @@ export type BillingReadBreakdown = {
   days: BillingDailyCost[];
   models: BillingModelCost[];
   unpriced: BillingUnpricedGroup[];
+  cacheWritesEstimatedAt5m?: number;
 };
 
 export type BillingReadWindow = {
@@ -35,6 +36,8 @@ export type BillingReadResponse = BillingReadWindow & {
   revision: number;
   catalog: string;
   asOf: string;
+  pricingRelease?: string;
+  pricingGeneration?: number;
   conflicted?: number;
   unpricedGroups?: number;
   liveRevision?: number;

@@ -119,6 +119,28 @@ describe('acceptance regressions', () => {
     expect(calls.map(call => [call.range, call.signal?.aborted])).toEqual([['30d', false], ['7d', false]]);
   });
 
+  it('refreshes a new pricing generation at the same ledger revision and rejects a late older response', async () => {
+    let resolveOld!: (response: Response) => void;
+    const delayed = new Promise<Response>(resolve => { resolveOld = resolve; });
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(Response.json({ ...billing('30d'), pricingGeneration: 1 }))
+      .mockReturnValueOnce(delayed)
+      .mockResolvedValueOnce(Response.json({ ...billing('30d'), pricingGeneration: 2, estimatedCostUsd: '2.50' }))
+      .mockResolvedValueOnce(Response.json({ ...billing('7d'), pricingGeneration: 2, estimatedCostUsd: '2.50' }));
+    vi.stubGlobal('fetch', fetch);
+    const { result, rerender } = renderHook(({ range }: { range: UsageRange }) => useBillingPreview(true, range, 0, 1, true),
+      { initialProps: { range: '30d' } });
+    await act(async () => {});
+    rerender({ range: '7d' });
+    rerender({ range: '30d' });
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    expect(result.current).toMatchObject({ status: 'ready', data: { pricingGeneration: 2, estimatedCostUsd: '2.50' } });
+    await act(async () => { resolveOld(Response.json({ ...billing('7d'), pricingGeneration: 1 })); });
+    rerender({ range: '7d' });
+    await act(async () => {});
+    expect(result.current).toMatchObject({ status: 'ready', data: { range: '7d', pricingGeneration: 2 } });
+  });
+
   it('withdraws cached Owner billing immediately upon a Usage role downgrade', async () => {
     let role = 'owner';
     vi.stubGlobal('fetch', (url: string) => {

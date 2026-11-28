@@ -20,5 +20,6 @@ export async function TokenDashboardPage({ canImport = false, canViewDetails = c
   return <TokenDashboardFeature key={canImport ? 'owner' : canViewDetails ? 'pro' : 'public'}
     data={visibleData} canImport={canImport} canViewDetails={canViewDetails}
     initialStatus={history ? 'live' : 'empty'} initialValidator={initialValidator}
-    billingPreviewEnabled={billingPreviewEnabled} />;
+    billingPreviewEnabled={billingPreviewEnabled}
+    pricingMaintenanceEnabled={billingPreviewEnabled && !!process.env.INCEPT_BILLING_PRICING_ROOT} />;
 }

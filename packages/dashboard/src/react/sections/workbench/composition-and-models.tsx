@@ -2,7 +2,7 @@
 
 import { useTranslations } from 'next-intl';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import type { DailyUsagePoint, ModelUsageSummary, TokenDashboardData } from '../../../domain';
+import { resolvePersistedModelProvider, type DailyUsagePoint, type ModelUsageSummary, type TokenDashboardData } from '../../../domain';
 import {
   buildStableModelColorMap,
   resolveBreakdownTokens,
@@ -160,9 +160,13 @@ export function CompositionAndModels({
 
   // Merge day-level model breakdowns when in 1D mode while retaining catalog metadata from data.models
   const tableModels: ModelUsageSummary[] = useMemo(() => {
-    if (!isSingleDay) return data.models;
+    const normalizedModels = data.models.map(model => ({
+      ...model,
+      provider: resolvePersistedModelProvider(model.modelName, model.provider),
+    }));
+    if (!isSingleDay) return normalizedModels;
     const byModel = new Map<string, ModelUsageSummary>();
-    for (const base of data.models) {
+    for (const base of normalizedModels) {
       byModel.set(base.modelName, base);
     }
     const dayRows = new Map<string, ModelUsageSummary>();

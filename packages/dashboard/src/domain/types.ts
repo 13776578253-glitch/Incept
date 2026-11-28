@@ -45,6 +45,7 @@ export type MonthlyUsagePoint = TokenBreakdown & {
 
 export type ModelProviderFamily =
   | 'gemini'
+  | 'kimi'
   | 'claude'
   | 'openai'
   | 'deepseek'

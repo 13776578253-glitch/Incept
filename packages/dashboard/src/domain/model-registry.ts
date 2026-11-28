@@ -33,9 +33,9 @@ const CANONICAL_ALIASES: Readonly<Record<string, {
   'codex-auto-review': { canonicalModelId: 'codex-auto-review', displayName: 'Codex Auto-review', defaultProvider: 'Codex', providerFamily: 'openai' },
 
   // Kimi
-  'workbuddy/kimi-k3-1': { canonicalModelId: 'kimi-k3', displayName: 'Kimi K3', defaultProvider: 'WorkBuddy', providerFamily: 'other' },
-  'kimi-k3-1': { canonicalModelId: 'kimi-k3', displayName: 'Kimi K3', defaultProvider: 'Moonshot', providerFamily: 'other' },
-  'kimi-k3': { canonicalModelId: 'kimi-k3', displayName: 'Kimi K3', defaultProvider: 'Moonshot', providerFamily: 'other' },
+  'workbuddy/kimi-k3-1': { canonicalModelId: 'kimi-k3', displayName: 'Kimi K3', defaultProvider: 'WorkBuddy', providerFamily: 'kimi' },
+  'kimi-k3-1': { canonicalModelId: 'kimi-k3', displayName: 'Kimi K3', defaultProvider: 'Moonshot', providerFamily: 'kimi' },
+  'kimi-k3': { canonicalModelId: 'kimi-k3', displayName: 'Kimi K3', defaultProvider: 'Moonshot', providerFamily: 'kimi' },
 
   // Xiaomi Mimo
   'xiaomi/mimo-v2.6-pro': { canonicalModelId: 'mimo-v2.6-pro', displayName: 'Mimo V2.6 Pro', defaultProvider: 'Xiaomi', providerFamily: 'xiaomi' },
@@ -212,8 +212,16 @@ export function resolveModelIdentity(
   };
 }
 
+export function resolvePersistedModelProvider(
+  modelName: string,
+  provider: ModelProviderFamily,
+): ModelProviderFamily {
+  return provider === 'other' ? resolveModelIdentity(modelName).providerFamily : provider;
+}
+
 function inferFamily(lower: string): ModelProviderFamily {
   if (lower.startsWith('workbuddy/') || lower.startsWith('workbuddy-ai/')) return 'workbuddy';
+  if (lower.includes('kimi') || lower.includes('moonshot') || /^k3(?:[.-]|$)/.test(lower)) return 'kimi';
   if (lower.includes('gemini') || lower.startsWith('google/')) return 'gemini';
   if (lower.includes('claude') || lower.startsWith('anthropic/')) return 'claude';
   if (
@@ -239,6 +247,7 @@ function defaultProviderForFamily(family: ModelProviderFamily, sourceId?: string
     case 'openai': return 'OpenAI';
     case 'claude': return 'Anthropic';
     case 'gemini': return 'Google';
+    case 'kimi': return 'Moonshot';
     case 'xiaomi': return 'Xiaomi';
     case 'workbuddy': return 'WorkBuddy';
     case 'zhipu': return 'Zhipu';

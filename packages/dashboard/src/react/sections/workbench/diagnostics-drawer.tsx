@@ -1,7 +1,7 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { TokenDashboardData } from '../../../domain';
 import { useScrollReveal } from '../../charts/use-scroll-reveal';
 import { formatCompactTokens, formatDateTimeShort } from '../../formatters';
@@ -9,6 +9,7 @@ import type { RemoteStatus } from '../../hooks/remote-refresh';
 import type { BillingPreview } from '../../hooks/use-billing-preview';
 import { isExcludedBillingModelName } from '../../reconcile-billing-models';
 import { IconClose } from './workbench-icons';
+import { PricingMaintenance } from './pricing-maintenance';
 
 type DiagnosticsDrawerProps = {
   open: boolean;
@@ -18,6 +19,7 @@ type DiagnosticsDrawerProps = {
   remoteInfo?: RemoteStatus | null;
   remoteDevice?: string;
   remoteState?: string;
+  pricingMaintenanceEnabled?: boolean;
 };
 
 type UnpricedDiagnosticItem = {
@@ -29,6 +31,22 @@ type UnpricedDiagnosticItem = {
 };
 
 const COMPACT_UNPRICED_LIMIT = 6;
+const FOCUSABLE_SELECTOR = [
+  'a[href]',
+  'button:not([disabled])',
+  'input:not([disabled])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  'summary',
+  '[tabindex]:not([tabindex="-1"])',
+].join(',');
+
+function visibleFocusableElements(container: HTMLElement) {
+  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter((element) => {
+    if (element.tabIndex < 0 || element.closest('[hidden],[aria-hidden="true"]')) return false;
+    return typeof element.checkVisibility !== 'function' || element.checkVisibility();
+  });
+}
 
 export function DiagnosticsDrawer({
   open,
@@ -38,21 +56,63 @@ export function DiagnosticsDrawer({
   remoteInfo,
   remoteDevice,
   remoteState,
+  pricingMaintenanceEnabled,
 }: DiagnosticsDrawerProps) {
   const t = useTranslations('dashboard');
   const handleScrollReveal = useScrollReveal();
   const [showAllUnpriced, setShowAllUnpriced] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const restoreFocusRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!open) return;
+    restoreFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    closeButtonRef.current?.focus({ preventScroll: true });
+
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
       if (event.key === 'Escape') {
-        onClose();
+        event.preventDefault();
+        event.stopPropagation();
+        onCloseRef.current();
+        return;
+      }
+      if (event.key !== 'Tab' || !dialogRef.current) return;
+
+      const focusable = visibleFocusableElements(dialogRef.current);
+      if (focusable.length === 0) {
+        event.preventDefault();
+        dialogRef.current.focus({ preventScroll: true });
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      if (!dialogRef.current.contains(active)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      } else if (event.shiftKey && active === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault();
+        first.focus();
       }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [open, onClose]);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      const target = restoreFocusRef.current;
+      restoreFocusRef.current = null;
+      if (target?.isConnected) target.focus({ preventScroll: true });
+    };
+  }, [open]);
 
   if (!open) {
     return null;
@@ -136,9 +196,11 @@ export function DiagnosticsDrawer({
       }}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="dashboard-diagnostics-title"
+        tabIndex={-1}
         className="dashboard-diagnostics-sheet"
       >
         <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--color-border-faint)] px-4 py-3">
@@ -169,6 +231,7 @@ export function DiagnosticsDrawer({
           </div>
 
           <button
+            ref={closeButtonRef}
             type="button"
             aria-label={t('workbench.diagnosticsClose')}
             onClick={onClose}
@@ -333,6 +396,12 @@ export function DiagnosticsDrawer({
                 {t('workbench.diagnosticsExcludedSummary', { tokens: formatCompactTokens(excludedTokens) })}
               </div>
             ) : null}
+            {billingPreview?.status === 'ready' && !!billingPreview.data.breakdown?.cacheWritesEstimatedAt5m
+              ? <p className="px-1 text-[0.66rem] text-[var(--color-text-soft)]">
+                  {t('workbench.pricingMaintenance.defaultTtl', { count: billingPreview.data.breakdown.cacheWritesEstimatedAt5m })}
+                </p>
+              : null}
+            {pricingMaintenanceEnabled ? <PricingMaintenance /> : null}
           </section>
 
           {/* 3. Source Online Status */}

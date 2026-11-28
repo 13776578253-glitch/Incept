@@ -9,6 +9,7 @@ type ProviderToneConfig = {
 
 const PROVIDER_META: Record<ModelProviderFamily, ProviderToneConfig> = {
   gemini: { label: 'Google', tone: '#5c8fb8' },
+  kimi: { label: 'Kimi', tone: '#7b86c2' },
   claude: { label: 'Anthropic', tone: '#b8825a' },
   openai: { label: 'OpenAI', tone: '#52997e' },
   deepseek: { label: 'DeepSeek', tone: '#6f77b8' },

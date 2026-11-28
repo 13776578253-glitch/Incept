@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { emptyDashboard } from '../domain';
 import zh from '../messages/zh.json';
 import { DiagnosticsDrawer } from '../react/sections/workbench/diagnostics-drawer';
@@ -11,10 +11,9 @@ afterEach(() => {
   cleanup();
 });
 
-function renderDrawer(
-  unpricedModels: Array<{ modelName: string; source: string; totalTokens: number }> = [],
-  billingPreview?: BillingPreview,
-) {
+type UnpricedModel = { modelName: string; source: string; totalTokens: number };
+
+function dashboardWithUnpriced(unpricedModels: UnpricedModel[]) {
   const base = emptyDashboard();
   base.costs.unpricedModels = unpricedModels.map((item) => ({
     modelName: item.modelName,
@@ -25,11 +24,24 @@ function renderDrawer(
     totalTokens: item.totalTokens,
     sessionCount: 1,
   }));
-  return render(
+  return base;
+}
+
+function drawerElement(
+  base: ReturnType<typeof emptyDashboard>,
+  billingPreview?: BillingPreview,
+  onClose: () => void = () => {},
+  open = true,
+) {
+  return (
     <NextIntlClientProvider locale="zh" messages={{ dashboard: zh }}>
-      <DiagnosticsDrawer open onClose={() => {}} data={base} billingPreview={billingPreview} />
-    </NextIntlClientProvider>,
+      <DiagnosticsDrawer open={open} onClose={onClose} data={base} billingPreview={billingPreview} />
+    </NextIntlClientProvider>
   );
+}
+
+function renderDrawer(unpricedModels: UnpricedModel[] = [], billingPreview?: BillingPreview) {
+  return render(drawerElement(dashboardWithUnpriced(unpricedModels), billingPreview));
 }
 
 describe('DiagnosticsDrawer', () => {
@@ -115,5 +127,37 @@ describe('DiagnosticsDrawer', () => {
   it('shows fallback basis label when Managed Billing is unavailable', () => {
     renderDrawer([], { status: 'unavailable' });
     expect(screen.getByText(zh.workbench.diagnosticsBasisFallbackUnavailable)).toBeDefined();
+  });
+
+  it('moves focus into the dialog, traps Tab, keeps focus across callback updates, and restores it on close', () => {
+    const trigger = document.body.appendChild(document.createElement('button'));
+    trigger.focus();
+    const base = dashboardWithUnpriced(Array.from({ length: 7 }, (_, index) => ({
+      modelName: `model-${index}`,
+      source: 'codex',
+      totalTokens: 1_000,
+    })));
+    const initialOnClose = vi.fn();
+    const { rerender } = render(drawerElement(base, undefined, initialOnClose));
+    const close = screen.getByRole('button', { name: zh.workbench.diagnosticsClose });
+    const last = screen.getByRole('button', { name: '展开全部 7 项' });
+
+    expect(document.activeElement).toBe(close);
+    last.focus();
+    fireEvent.keyDown(document, { key: 'Tab' });
+    expect(document.activeElement).toBe(close);
+    fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(last);
+
+    const nextOnClose = vi.fn();
+    rerender(drawerElement(base, undefined, nextOnClose));
+    expect(document.activeElement).toBe(last);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(nextOnClose).toHaveBeenCalledTimes(1);
+    expect(initialOnClose).not.toHaveBeenCalled();
+
+    rerender(drawerElement(base, undefined, nextOnClose, false));
+    expect(document.activeElement).toBe(trigger);
+    trigger.remove();
   });
 });

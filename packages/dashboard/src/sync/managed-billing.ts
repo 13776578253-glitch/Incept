@@ -12,12 +12,14 @@ import { syncDatabaseFileIdentity } from './database-version';
 import { estimateLedgerUsage } from './billing-usage-estimate';
 import { billingMappingDigest, readBillingChannelMappings } from './usage-billing-channel-mappings';
 import { costBreakdown, prepareBillingBreakdown, type BillingMemberCost } from './managed-billing-breakdown';
+import { loadBillingRules, type BillingRules } from './billing-rules';
 
 export type ManagedBillingInput = {
   source: string;
   state: string;
-  catalogPath: string;
+  catalogPath?: string;
   mappingsPath?: string;
+  portable?: { rules: BillingRules; release: string; digest: string };
   approved: { revision: number; ledger: string; catalog: string; mappings: string; identity: number; asOf: string; run: string; input: string };
   approvedWindows: BillingReadWindow[];
 };
@@ -63,6 +65,15 @@ const emptyDaily = (): Daily => ({ members: 0, tokens: 0, estimated: 0, unpriced
 type Member = BillingMemberCost & { position: number; observation: string; origin: string;
   anchor_kind: string | null; anchor_value: string | null; recorded: number };
 
+function seedPortableIdentity(state: DatabaseSync, evidence: BillingRules['evidence']) {
+  const quarantine = state.prepare('INSERT INTO billing_quarantined_anchors VALUES (?,?,?)');
+  for (const row of evidence.blocked) quarantine.run(row.origin, row.kind, row.value);
+  const anchor = state.prepare('INSERT INTO billing_approved_anchors VALUES (?,?,?,?)');
+  for (const row of evidence.anchors) anchor.run(row.origin, row.kind, row.value, row.event_id);
+  const member = state.prepare('INSERT INTO billing_approved_members VALUES (?,?,?,?,?,?)');
+  for (const row of evidence.members) member.run(row.scope, row.position, row.observation, row.kind, row.value, row.event_id);
+}
+
 function seedIdentity(state: DatabaseSync, catalog: DatabaseSync, approved: ManagedBillingInput['approved']) {
   const run = catalog.prepare('SELECT input,catalog FROM usage_billing_runs WHERE id=?').get(approved.run);
   const identity = catalog.prepare('SELECT COALESCE(MAX(id),0) AS revision FROM usage_identity_audit').get()?.revision;
@@ -91,10 +102,10 @@ function seedIdentity(state: DatabaseSync, catalog: DatabaseSync, approved: Mana
 }
 
 export function updateManagedBilling(input: ManagedBillingInput, now = Date.now(), allowBootstrap = true) {
-  const sourcePath = realpathSync(input.source), catalogPath = realpathSync(input.catalogPath);
+  const sourcePath = realpathSync(input.source), catalogPath = input.catalogPath && realpathSync(input.catalogPath);
   const stateFile = statSync(input.state, { bigint: true, throwIfNoEntry: false });
   const statePath = stateFile ? realpathSync(input.state) : join(realpathSync(dirname(input.state)), basename(input.state));
-  if ([sourcePath, catalogPath].some(path => {
+  if ([sourcePath, ...(catalogPath ? [catalogPath] : [])].some(path => {
     const file = statSync(path, { bigint: true });
     return ['', '-wal', '-shm', '-journal'].some(suffix => statePath.toLowerCase() === (path + suffix).toLowerCase())
       || (stateFile && file.dev === stateFile.dev && file.ino === stateFile.ino);
@@ -103,10 +114,10 @@ export function updateManagedBilling(input: ManagedBillingInput, now = Date.now(
   let catalog: DatabaseSync | undefined;
   let state: DatabaseSync | undefined;
   try {
-    catalog = new DatabaseSync(catalogPath, { readOnly: true });
+    if (catalogPath) catalog = new DatabaseSync(catalogPath, { readOnly: true });
     state = new DatabaseSync(statePath);
     source.exec('PRAGMA query_only=ON; PRAGMA busy_timeout=5000; PRAGMA cache_size=-4096; BEGIN');
-    catalog.exec('PRAGMA query_only=ON; PRAGMA cache_size=-4096; BEGIN');
+    catalog?.exec('PRAGMA query_only=ON; PRAGMA cache_size=-4096; BEGIN');
     state.exec('PRAGMA busy_timeout=5000; PRAGMA cache_size=-4096;');
     const existing = state.prepare("SELECT name FROM sqlite_schema WHERE type='table' LIMIT 1").get();
     if (existing && !state.prepare("SELECT 1 FROM sqlite_schema WHERE name='billing_checkpoint' AND type='table'").get()) {
@@ -114,8 +125,15 @@ export function updateManagedBilling(input: ManagedBillingInput, now = Date.now(
     }
     state.exec('PRAGMA journal_mode=WAL; BEGIN IMMEDIATE');
     state.exec(schema);
-    const rates = readUsageRates(catalog);
-    const mappings = readBillingChannelMappings(input.mappingsPath);
+    if (!state.prepare("SELECT 1 FROM pragma_table_info('billing_members') WHERE name='cache_write_basis'").get()) {
+      state.exec('ALTER TABLE billing_members ADD COLUMN cache_write_basis TEXT');
+    }
+    state.exec("CREATE INDEX IF NOT EXISTS billing_default_cache_write ON billing_members(day,timestamp) WHERE cache_write_basis='default-5m'");
+    const portable = input.portable && loadBillingRules(input.portable.rules);
+    if (!portable && !catalog) throw Error('BILLING_READ_NOT_CONFIGURED');
+    if (portable && portable.digest !== input.portable?.digest) throw Error('BILLING_RULES_CHANGED');
+    const rates = portable?.rates ?? readUsageRates(catalog!);
+    const mappings = portable?.mappings ?? readBillingChannelMappings(input.mappingsPath);
     const approved = input.approved;
     if (rates.version !== approved.catalog || billingMappingDigest(mappings) !== approved.mappings) {
       throw Error('MANAGED_BILLING_RULES_CHANGED');
@@ -127,13 +145,16 @@ export function updateManagedBilling(input: ManagedBillingInput, now = Date.now(
     if (source.prepare("SELECT 1 FROM sync_legacy_batches WHERE status='active' LIMIT 1").get()) {
       throw Error('MANAGED_BILLING_LEGACY_UNSUPPORTED');
     }
-    const approval = hash(['managed-billing/1', approved]);
+    const approval = managedBillingApproval(input);
     const previous = state.prepare('SELECT * FROM billing_checkpoint WHERE id=1').get();
     if (previous ? previous.approval !== approval || previous.identity !== identity || revision < Number(previous.revision)
-      : revision !== approved.revision || ledger !== approved.ledger) throw Error('MANAGED_BILLING_BOOTSTRAP_REQUIRED');
+      || (revision === previous.revision && ledger !== previous.ledger)
+      : portable ? revision < approved.revision || (revision === approved.revision && ledger !== approved.ledger)
+        : revision !== approved.revision || ledger !== approved.ledger) throw Error('MANAGED_BILLING_BOOTSTRAP_REQUIRED');
     if (!previous) {
       if (!allowBootstrap) throw Error('MANAGED_BILLING_BOOTSTRAP_REQUIRED');
-      seedIdentity(state, catalog, approved);
+      if (input.portable) seedPortableIdentity(state, input.portable.rules.evidence);
+      else seedIdentity(state, catalog!, approved);
     }
     const breakdown = prepareBillingBreakdown(state);
 
@@ -163,14 +184,14 @@ export function updateManagedBilling(input: ManagedBillingInput, now = Date.now(
     const remove = state.prepare('DELETE FROM billing_members WHERE scope=? AND position=?');
     const put = state.prepare(`INSERT INTO billing_members (
       scope,position,observation,origin,anchor_kind,anchor_value,source,model,timestamp,day,tokens,status,amount,recorded,reason,silent,
-      canonical_model,rate_version,approved_event_id
-    ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+      canonical_model,rate_version,approved_event_id,cache_write_basis
+    ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
       ON CONFLICT(scope,position) DO UPDATE SET observation=excluded.observation,origin=excluded.origin,
         anchor_kind=excluded.anchor_kind,anchor_value=excluded.anchor_value,event_id=NULL,source=excluded.source,
         model=excluded.model,timestamp=excluded.timestamp,day=excluded.day,tokens=excluded.tokens,status=excluded.status,
         amount=excluded.amount,recorded=excluded.recorded,reason=excluded.reason,silent=excluded.silent,
         canonical_model=excluded.canonical_model,rate_version=excluded.rate_version,
-        approved_event_id=excluded.approved_event_id`);
+        approved_event_id=excluded.approved_event_id, cache_write_basis=excluded.cache_write_basis`);
     const approvedMember = state.prepare('SELECT kind,value,event_id FROM billing_approved_members WHERE scope=? AND position=? AND observation=?');
     const markAnchor = state.prepare('INSERT OR IGNORE INTO billing_dirty_anchors VALUES (?,?,?)');
     function dirty(member: Member) {
@@ -189,7 +210,10 @@ export function updateManagedBilling(input: ManagedBillingInput, now = Date.now(
       const stored = observationFor.get(observation);
       if (!stored) throw Error('VISIBLE_OBSERVATION_MISSING');
       const { event, nativeKey, pointKey } = JSON.parse(String(stored.record_json)) as SyncRecord;
-      const { tokens, model, charge, silent } = estimateLedgerUsage(event, rates, mappings);
+      const usage = input.portable?.rules.evidence.usage?.[hash([scope, position, observation, event])];
+      const { tokens, model, charge, silent } = estimateLedgerUsage({ ...event,
+        timestampPrecision: usage?.timestampPrecision, cacheWriteTtl: usage?.cacheWriteTtl, cacheWriteTokensByTtl: usage?.cacheWriteTokensByTtl }, rates, mappings,
+        input.portable?.rules.normalizeV1);
       const pinned = approvedMember.get(scope, position, observation);
       const anchor = pinned ? [pinned.kind as string | null, pinned.value as string | null]
         : nativeKey?.keyHash.trim() ? ['native/2', nativeKey.keyHash] : pointKey?.trim() ? ['point/2', pointKey] : [null, null];
@@ -201,7 +225,8 @@ export function updateManagedBilling(input: ManagedBillingInput, now = Date.now(
       put.run(scope, position, observation, origin, ...anchor, event.source, event.modelName, event.timestampMs,
         member.day, tokens, member.status, member.amount, member.recorded,
         charge.status === 'unpriced' && tokens > 0 ? charge.reason : null, Number(silent),
-        member.canonical_model, 'rateVersion' in charge ? charge.rateVersion : null, pinned?.event_id ?? null);
+        member.canonical_model, 'rateVersion' in charge ? charge.rateVersion : null, pinned?.event_id ?? null,
+        charge.status === 'estimated' ? charge.cacheWriteBasis ?? null : null);
       apply(member, 1);
       dirty(member);
       estimatedMembers++;
@@ -258,7 +283,7 @@ export function updateManagedBilling(input: ManagedBillingInput, now = Date.now(
     for (const row of state.prepare('SELECT origin,kind,value FROM billing_dirty_anchors').iterate()) {
       const { origin, kind, value } = row as { origin: string; kind: string; value: string };
       const count = Number(countAnchor.get(origin, kind, value)?.n);
-      if (count > 1) quarantine.run(origin, kind, value);
+      if (count > 1 && !portable) quarantine.run(origin, kind, value);
       const eventId = count === 1 && !quarantined.get(origin, kind, value)
         ? pinnedAnchor.get(origin, kind, value)?.event_id ?? hash(['usage-event/1', origin, JSON.stringify([kind, value])]) : null;
       bindAnchor.run(eventId, eventId, origin, kind, value);
@@ -274,6 +299,7 @@ export function updateManagedBilling(input: ManagedBillingInput, now = Date.now(
     breakdown.flush();
     const readDays = state.prepare('SELECT * FROM billing_days WHERE day BETWEEN ? AND ? AND members>0 ORDER BY day');
     const laterToday = state.prepare('SELECT * FROM billing_members WHERE timestamp>? AND timestamp<? AND tokens>0');
+    const defaultCacheWrites = state.prepare("SELECT count(*) AS n FROM billing_members WHERE cache_write_basis='default-5m' AND day>=? AND timestamp<=?");
     function summarize(at: number, withBreakdown: boolean): BillingReadResponse[] {
       const future = emptyDaily();
       const nextDay = Date.parse(dashboardDate(at) + 'T00:00:00+08:00') + 86_400_000;
@@ -304,16 +330,19 @@ export function updateManagedBilling(input: ManagedBillingInput, now = Date.now(
         }
         const details = withBreakdown ? breakdown.read(firstDay, to, at,
           laterToday.iterate(at, nextDay) as Iterable<BillingMemberCost>) : undefined;
+        const defaulted = details ? Number(defaultCacheWrites.get(firstDay, at)?.n ?? 0) : 0;
         return { run: approved.run, range, revision, catalog: approved.catalog, asOf: new Date(at).toISOString(),
+          ...(input.portable ? { pricingRelease: input.portable.release } : {}),
           members: total.members - future.members, tokens: total.tokens - future.tokens,
           estimatedCostUsd: formatDecimal(total.amount - future.amount, 24),
           estimatedTokens: total.estimated - future.estimated, unpricedTokens: total.unpriced - future.unpriced,
           excludedTokens: total.excluded - future.excluded, recordedUnknownCurrency: total.recorded - future.recorded,
           ...(details && { conflicted: details.conflicted, unpricedGroups: details.unpriced.length,
-            breakdown: { days, models: details.models, unpriced: details.unpriced } }) };
+            breakdown: { days, models: details.models, unpriced: details.unpriced,
+              ...(defaulted ? { cacheWritesEstimatedAt5m: defaulted } : {}) } }) };
       });
     }
-    if (!previous && !summarize(Date.parse(approved.asOf), false).every(window => {
+    if (!previous && !portable && !summarize(Date.parse(approved.asOf), false).every(window => {
       const reviewed = input.approvedWindows.find(candidate => candidate.range === window.range);
       return reviewed && reviewed.members === window.members && reviewed.tokens === window.tokens
         && reviewed.estimatedCostUsd === window.estimatedCostUsd && reviewed.estimatedTokens === window.estimatedTokens
@@ -337,13 +366,17 @@ export function updateManagedBilling(input: ManagedBillingInput, now = Date.now(
   }
 }
 
+export function managedBillingApproval(input: ManagedBillingInput) {
+  return input.portable ? hash(['managed-billing/2', input.portable.release, input.portable.digest]) : hash(['managed-billing/1', input.approved]);
+}
+
 export function readManagedBillingCheckpoint(input: ManagedBillingInput, range: UsageRange) {
   const state = new DatabaseSync(input.state, { readOnly: true });
   try {
     state.exec('PRAGMA query_only=ON; PRAGMA busy_timeout=25; BEGIN');
     if (!state.prepare("SELECT 1 FROM sqlite_schema WHERE name='billing_checkpoint'").get()) return undefined;
     const row = state.prepare('SELECT approval, identity, revision, result FROM billing_checkpoint WHERE id=1').get();
-    if (!row || row.approval !== hash(['managed-billing/1', input.approved])
+    if (!row || row.approval !== managedBillingApproval(input)
       || row.identity !== syncDatabaseFileIdentity(input.source)) return undefined;
     const window = (JSON.parse(String(row.result)) as BillingReadResponse[]).find(item => item.range === range);
     if (!window) return undefined;

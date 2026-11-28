@@ -3,8 +3,10 @@ import { useTranslations } from 'next-intl';
 import type { ImportDialogState } from './use-import-dialog';
 
 // Keep step-up verification inside the current import dialog and clear submitted credentials.
-export function ImportReauthentication({ busy, authError, reauthenticate, cancelReauthentication }: Pick<ImportDialogState,
-  'busy' | 'authError' | 'reauthenticate' | 'cancelReauthentication'>) {
+export function ImportReauthentication({ busy, authError, reauthenticate, cancelReauthentication, labels }: Pick<ImportDialogState,
+  'busy' | 'authError' | 'reauthenticate' | 'cancelReauthentication'> & {
+    labels?: { hint: string; action: string; pending: string };
+  }) {
   const t = useTranslations('dashboard.imports');
   const inputId = useId();
   const [password, setPassword] = useState(''), [code, setCode] = useState(''), [visible, setVisible] = useState(false);
@@ -19,10 +21,10 @@ export function ImportReauthentication({ busy, authError, reauthenticate, cancel
     if (busy) return;
     void reauthenticate(password, code);
     setPassword(''); setCode(''); setVisible(false);
-  }} className="dashboard-import-reauth" aria-labelledby="dashboard-import-reauth-title">
+  }} className="dashboard-import-reauth" aria-labelledby={`${inputId}-title`}>
     <div className="space-y-1">
-      <h3 id="dashboard-import-reauth-title" className="text-sm font-semibold">{t('authTitle')}</h3>
-      <p className="text-xs leading-5 text-[var(--color-text-muted)]">{t('authHint')}</p>
+      <h3 id={`${inputId}-title`} className="text-sm font-semibold">{t('authTitle')}</h3>
+      <p className="text-xs leading-5 text-[var(--color-text-muted)]">{labels?.hint ?? t('authHint')}</p>
     </div>
     {authError ? <p role="alert" className="text-xs text-[var(--badge-rose-fg)]">{t(errorKey)}</p> : null}
     <div className="grid min-w-0 gap-3 sm:grid-cols-2">
@@ -51,7 +53,9 @@ export function ImportReauthentication({ busy, authError, reauthenticate, cancel
     </div>
     <div className="flex flex-wrap justify-end gap-2">
       <button type="button" className="dashboard-import-button" disabled={busy} onClick={cancelReauthentication}>{t('authCancel')}</button>
-      <button type="submit" className="dashboard-import-button is-primary" disabled={busy || !password || !/^\d{6}$/.test(code)}>{t(busy ? 'authWorking' : 'authContinue')}</button>
+      <button type="submit" className="dashboard-import-button is-primary" disabled={busy || !password || !/^\d{6}$/.test(code)}>
+        {labels ? (busy ? labels.pending : labels.action) : t(busy ? 'authWorking' : 'authContinue')}
+      </button>
     </div>
   </form>;
 }

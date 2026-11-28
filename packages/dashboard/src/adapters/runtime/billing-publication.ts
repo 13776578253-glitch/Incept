@@ -10,6 +10,9 @@ import { readManagedBillingCheckpoint, type ManagedBillingInput } from '../../sy
 import { memoryPressure } from '../../sync/capacity';
 import { Worker } from 'node:worker_threads';
 import { existsSync, statfsSync } from 'node:fs';
+import { pricingReleaseRoot, readPricingPointer, readPricingRuntime, runPricingWorker } from '../../sync/billing-release';
+export { pricingReleaseRoot, withPricingWriter } from '../../sync/billing-release';
+export { readPricingDiscovery, approvePricingCandidate } from '../../sync/pricing-discovery';
 
 const isCount = (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 const isDigest = (value: unknown) => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
@@ -41,6 +44,22 @@ export async function readBillingPublication(publication: string) {
 
 export async function readPublishedBilling(range: UsageRange, database: string, publication: string): Promise<BillingReadResponse> {
   if (!isAbsolute(database)) throw Error('BILLING_READ_NOT_CONFIGURED');
+  const root = pricingReleaseRoot();
+  if (root && process.env.INCEPT_BILLING_PUBLICATION_MODE === 'managed') {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const active = readPricingRuntime(root, database);
+      if (!active) break;
+      const live = readSyncDatabaseVersion(database);
+      const snapshot = existsSync(active.input.state) ? readManagedBillingCheckpoint(active.input, range) : undefined;
+      if (readPricingPointer(root)?.generation !== active.pointer.generation) continue;
+      if (!snapshot || snapshot.revision > live.revision) throw Error('MANAGED_BILLING_BOOTSTRAP_REQUIRED');
+      if (snapshot.revision < live.revision || Date.now() - Date.parse(snapshot.asOf) >= 60_000) {
+        scheduleManagedRefresh(database, publication, 1500);
+      }
+      return { ...snapshot, pricingGeneration: active.pointer.generation, liveRevision: live.revision };
+    }
+    if (readPricingPointer(root)) throw Error('PRICING_RELEASE_CHANGED');
+  }
   const data = await readBillingPublication(publication);
   if (process.env.INCEPT_BILLING_PUBLICATION_MODE === 'managed') {
     const input = managedInput(database, data);
@@ -90,8 +109,11 @@ function workerPath() {
 
 export function scheduleManagedRefresh(database: string, publication: string, delay: number) {
   if (process.env.INCEPT_BILLING_READ_MODE !== 'owner' || process.env.INCEPT_BILLING_PUBLICATION_MODE !== 'managed') return;
-  if (!isAbsolute(database) || !isAbsolute(publication)) return;
-  const key = JSON.stringify([database, publication]);
+  const root = pricingReleaseRoot();
+  if (!isAbsolute(database) || (!root && !isAbsolute(publication))) return;
+  let generation: number | undefined;
+  try { generation = root ? readPricingPointer(root)?.generation : undefined; } catch { return; }
+  const key = JSON.stringify([database, publication, generation]);
   const refresh = refreshes.get(key) ?? {};
   refreshes.set(key, refresh);
   if (refresh.running) { refresh.pending = true; return; }
@@ -101,7 +123,9 @@ export function scheduleManagedRefresh(database: string, publication: string, de
     refresh.running = true;
     refresh.deadline = undefined;
     try {
-      const input = managedInput(database, await readBillingPublication(publication));
+      const active = root ? readPricingRuntime(root, database) : undefined;
+      if (active?.pointer.generation !== generation) return;
+      const input = active?.input ?? managedInput(database, await readBillingPublication(publication));
       if (!existsSync(input.state)) return;
       const disk = statfsSync(dirname(input.state), { bigint: true });
       if (disk.bavail * disk.bsize < BigInt(2 * 1024 ** 3)) throw Error('MANAGED_BILLING_DISK_PRESSURE');
@@ -109,7 +133,8 @@ export function scheduleManagedRefresh(database: string, publication: string, de
       if (pressure && pressure.maximumBytes - (pressure.workingSetBytes ?? pressure.currentBytes) < 96 * 1024 ** 2) {
         throw Error('MANAGED_BILLING_MEMORY_PRESSURE');
       }
-      await new Promise<void>((resolve, reject) => {
+      if (root && active) await runPricingWorker(root, active.release, input, Date.now(), false);
+      else await new Promise<void>((resolve, reject) => {
         const worker = Reflect.construct(Worker, [workerPath(), { workerData: input,
           resourceLimits: { maxOldGenerationSizeMb: 128 } }]) as Worker;
         worker.once('error', reject);
@@ -119,6 +144,7 @@ export function scheduleManagedRefresh(database: string, publication: string, de
       console.error(JSON.stringify({ event: 'managed_billing_refresh_failed', error: error instanceof Error ? error.message : 'unknown' }));
     } finally {
       refresh.running = false;
+      refreshes.delete(key);
       if (refresh.pending) { refresh.pending = false; scheduleManagedRefresh(database, publication, delay); }
     }
   }, Math.max(0, Math.min(delay, refresh.deadline - Date.now())));

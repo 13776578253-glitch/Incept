@@ -19,6 +19,9 @@ import {resolveIdentityConflict} from './usage-identity-resolution';
 import {publishBillingRead,reviewBillingRead} from './usage-billing-publication';
 import {managedInput,readBillingPublication} from '../adapters/runtime/billing-publication';
 import {updateManagedBilling} from './managed-billing';
+import {atomicPricingFile, pricingReleaseRoot, publishPricingRules, readPricingRelease, readPricingPointer, rebuildPricingState, withPricingWriter} from './billing-release';
+import {exportReviewedBillingRules, loadBillingRules, type BillingRules} from './billing-rules';
+import {runPricingDiscovery} from './pricing-discovery';
 import {reconcileColdBaseline,type BaselineMode} from './cold-baseline-reconcile';
 import {ingestColdBaselineWave1} from './cold-baseline-ingest';
 import type {SyncActor} from '../domain/sync';
@@ -136,6 +139,51 @@ function ranges(option:Options):UsageRange[]{
 
 export async function runMaintenance(argv=process.argv.slice(2),env=process.env) {
   const {command,options}=parse(argv),syncPath=env.INCEPT_SYNC_DATABASE_FILE,legacyPath=env.INCEPT_DASHBOARD_IMPORTS_FILE,home=env.INCEPT_DASHBOARD_HOME;
+  if(['pricing-run','pricing-bootstrap','pricing-rebuild','pricing-rollback','pricing-publish','pricing-policy'].includes(command)){
+    const root=options.root===undefined?pricingReleaseRoot(env):absolute(options,'root');
+    const source=options.source===undefined?syncPath:absolute(options,'source');
+    if(!root||!source||!isAbsolute(root)||!isAbsolute(source))throw new MaintenanceError('PRICING_NOT_CONFIGURED');
+    const now=options['as-of']===undefined?Date.now():Date.parse(required(options,'as-of'));
+    if(!Number.isSafeInteger(now)||now<=0)throw new MaintenanceError('INVALID_PRICING_TIME');
+    return withPricingWriter(root,async()=>{
+      const algorithm=readFileSync(resolve(process.argv[1]));
+      if(command==='pricing-rebuild')return rebuildPricingState(root,source,now,algorithm);
+      if(command==='pricing-run')return runPricingDiscovery({root,source,algorithm,now});
+      const actor=owner(options);
+      const approval={kind:'owner' as const,actor:actor.subject,evidence:actor.reason,at:new Date(now).toISOString()};
+      if(command==='pricing-policy'){
+        const file=resolve(root,'policy.json');
+        if(options.disable===true){atomicPricingFile(file,JSON.stringify({actor:actor.subject,providers:[],expiresAt:approval.at,maxBackfillDays:0}));return {enabled:false};}
+        const maxBackfillDays=Number(required(options,'max-backfill-days'));
+        const expiresAt=required(options,'expires-at');
+        if(!Number.isSafeInteger(maxBackfillDays)||maxBackfillDays<0||maxBackfillDays>365||!(Date.parse(expiresAt)>now))throw new MaintenanceError('INVALID_PRICING_POLICY');
+        atomicPricingFile(file,JSON.stringify({actor:actor.subject,providers:['moonshotai'],expiresAt,maxBackfillDays,evidence:actor.reason}));
+        return {enabled:true,provider:'moonshotai',expiresAt,maxBackfillDays};
+      }
+      let rules:BillingRules;
+      let rollbackAlgorithm:string|undefined;
+      if(command==='pricing-bootstrap'){
+        if(readPricingPointer(root))throw new MaintenanceError('PRICING_RELEASE_ALREADY_EXISTS');
+        const publication=await readBillingPublication(absolute(options,'publication'));
+        const catalog=new DatabaseSync(absolute(options,'catalog-sidecar'),{readOnly:true});
+        try{
+          catalog.exec('PRAGMA query_only=ON; BEGIN');
+          rules=exportReviewedBillingRules(catalog,publication.run);
+          const snapshot=loadBillingRules(rules);
+          if(snapshot.rates.version!==publication.catalog||snapshot.mappingDigest!==publication.mappings)throw new MaintenanceError('BILLING_RULES_CHANGED');
+        }finally{catalog.close();}
+      }else if(command==='pricing-rollback'){
+        const target=readPricingRelease(root,required(options,'release'));
+        rules=target.rules;
+        rollbackAlgorithm=target.algorithm;
+      }else{
+        rules=JSON.parse(readFileSync(absolute(options,'rules'),'utf8')) as BillingRules;
+      }
+      return publishPricingRules({root,source,rules,approval,algorithm,now,preview:options.preview===true,
+        reviewedDigest:typeof options['review-digest']==='string'?options['review-digest']:undefined,
+        rollback:command==='pricing-rollback',rollbackAlgorithm});
+    });
+  }
   if(command==='backup'){
     return backupSqlite(absolute(options,'source'),absolute(options,'output'));
   }

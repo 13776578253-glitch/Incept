@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveModelIdentity } from '../domain/model-registry';
+import { resolveModelIdentity, resolvePersistedModelProvider } from '../domain/model-registry';
 import { summarizeUsageEvents } from '../adapters/local/aggregation/summarize';
 import type { RawUsageEvent, UnitPricing } from '../adapters/local/types';
 
@@ -40,6 +40,24 @@ describe('Model Identity Normalization and Registry', () => {
     expect(res.canonicalModelId).toBe('kimi-k3');
     expect(res.displayName).toBe('Kimi K3');
     expect(res.provider).toBe('WorkBuddy');
+  });
+
+  it('classifies K3.1 model IDs as Kimi without merging their canonical pricing identities', () => {
+    expect(resolveModelIdentity('k3.1-pro')).toMatchObject({
+      canonicalModelId: 'k3.1-pro',
+      provider: 'Moonshot',
+      providerFamily: 'kimi',
+    });
+    expect(resolveModelIdentity('kimi-k3.1-pro-highspeed')).toMatchObject({
+      canonicalModelId: 'kimi-k3.1-pro-highspeed',
+      provider: 'Moonshot',
+      providerFamily: 'kimi',
+    });
+    expect(resolveModelIdentity('kimi-k3').providerFamily).toBe('kimi');
+    expect(resolveModelIdentity('workbuddy/kimi-k3-1').providerFamily).toBe('workbuddy');
+    expect(resolvePersistedModelProvider('k3.1-pro', 'other')).toBe('kimi');
+    expect(resolvePersistedModelProvider('unclassified-model', 'other')).toBe('other');
+    expect(resolvePersistedModelProvider('k3.1-pro', 'workbuddy')).toBe('workbuddy');
   });
 
   it('normalizes codex-auto-review-unpriced by removing the -unpriced suffix', () => {

@@ -28,6 +28,7 @@ export type BillingRate = {
 export type BillingUsage = TransferEvent & {
   timestampPrecision?: 'event' | 'day';
   cacheWriteTtl?: CacheWriteTtl;
+  cacheWriteTokensByTtl?: Record<CacheWriteTtl, number>;
 };
 
 export function usageComponentRates(event: BillingUsage, rate: BillingRate) {
@@ -72,7 +73,7 @@ function scheduledPeriods(schedule: BillingSchedule | undefined, start: number, 
 }
 
 export type UsageCharge =
-  | { status: 'estimated'; currency: 'USD'; amount: string; rateVersion: string }
+  | { status: 'estimated'; currency: 'USD'; amount: string; rateVersion: string; cacheWriteBasis?: 'default-5m' | '5m' | '1h' | 'split' }
   | { status: 'unpriced'; reason: 'RATE_NOT_FOUND' | 'RATE_COMPONENT_MISSING' | 'OCCURRENCE_TIME_UNKNOWN' | 'DAY_RATE_AMBIGUOUS' };
 
 export function decimalUnits(value: string, scale: number): bigint {
@@ -122,16 +123,32 @@ export function estimateUsage(event: BillingUsage, selected?: { version: string;
   if (!perMillion) return { status: 'unpriced', reason: 'DAY_RATE_AMBIGUOUS' };
   const counts = [event.inputTokens, event.outputTokens, event.cacheReadTokens, event.cacheCreationTokens, event.reasoningTokens];
   let total = BigInt(0);
+  let cacheWriteBasis: Extract<UsageCharge, { status: 'estimated' }>['cacheWriteBasis'];
   for (const [index, component] of billingComponents.entries()) {
     const count = counts[index];
-    const rate = component === 'cacheWrite' && selected.rate.cacheWriteTtl
-      ? selected.rate.cacheWriteTtl[event.cacheWriteTtl === '1h' ? '1h' : '5m']
-      : perMillion[component];
     if (!Number.isSafeInteger(count) || count < 0) throw Error('INVALID_BILLING_COUNTER');
     if (!count) continue;
+    if (component === 'cacheWrite' && selected.rate.cacheWriteTtl) {
+      const split = event.cacheWriteTokensByTtl;
+      if (split) {
+        if (!cacheWriteTtls.every(ttl => Number.isSafeInteger(split[ttl]) && split[ttl] >= 0)
+          || split['5m'] + split['1h'] !== count) throw Error('INVALID_BILLING_CACHE_WRITE_SPLIT');
+        for (const ttl of cacheWriteTtls) {
+          total += BigInt(split[ttl]) * decimalUnits(selected.rate.cacheWriteTtl[ttl], 12);
+        }
+        cacheWriteBasis = 'split';
+      } else {
+        const ttl = event.cacheWriteTtl ?? '5m';
+        total += BigInt(count) * decimalUnits(selected.rate.cacheWriteTtl[ttl], 12);
+        cacheWriteBasis = event.cacheWriteTtl ?? 'default-5m';
+      }
+      continue;
+    }
+    const rate = perMillion[component];
     if (rate === undefined) return { status: 'unpriced', reason: 'RATE_COMPONENT_MISSING' };
     total += BigInt(count) * decimalUnits(rate, 12);
   }
   return { status: 'estimated', currency: selected.rate.currency,
-    amount: formatDecimal(total * multiplier, 24), rateVersion: selected.version };
+    amount: formatDecimal(total * multiplier, 24), rateVersion: selected.version,
+    ...(cacheWriteBasis ? { cacheWriteBasis } : {}) };
 }
