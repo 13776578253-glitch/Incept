@@ -1,8 +1,9 @@
 import 'server-only';
 
 import { readDashboardSnapshot } from '../adapters';
-import { emptyDashboard, publicDashboardSummary } from '../domain';
+import { emptyDashboard } from '../domain';
 import { TokenDashboardFeature } from '../react';
+import { publicDashboardWithBilling } from './public-dashboard';
 import { dashboardUsageRepresentation } from './usage-validator';
 
 export async function TokenDashboardPage({ canImport = false, canViewDetails = canImport }: { canImport?: boolean; canViewDetails?: boolean } = {}) {
@@ -11,9 +12,10 @@ export async function TokenDashboardPage({ canImport = false, canViewDetails = c
   const original = history ?? emptyDashboard();
   const mode=process.env.INCEPT_SYNC_READ_MODE==='v2'?'v2':process.env.INCEPT_SYNC_READ_MODE==='shadow'?'shadow':'v1';
   const data=canImport&&process.env.INCEPT_SYNC_REMOTE_ENABLED==='1'?{...original,sync:{remote:true,readMode:mode as 'v1'|'shadow'|'v2',intervalMs:Math.max(300000,Math.min(600000,Number(process.env.INCEPT_SYNC_POLL_MS??300000)))}}:original;
-  const visibleData = canImport ? data : publicDashboardSummary(data, canViewDetails);
+  const projection = canImport ? undefined : await publicDashboardWithBilling(data, canViewDetails);
+  const visibleData = projection?.data ?? data;
   const initialValidator = history && !canImport
-    ? dashboardUsageRepresentation(visibleData, canViewDetails).validator
+    ? dashboardUsageRepresentation(visibleData, canViewDetails, projection?.pricingGeneration).validator
     : undefined;
   const billingPreviewEnabled = canImport && process.env.INCEPT_BILLING_READ_MODE === 'owner'
     && process.env.INCEPT_BILLING_UI_MODE === 'owner';

@@ -34,4 +34,35 @@
 
 ## 发布边界与后续记录
 
-实现提交后，从该提交的干净 `git archive` 构建 Linux/amd64 镜像，避免把未跟踪的 `.agents.zip`、日志或调研导出带入制品。服务器只加载镜像，不执行 install/build/dev。切换前生成一致备份，保留旧镜像、release 和私有 env；不启用新的自动计价 timer，不批准生产费率。最终镜像 ID、上传校验、服务切换和公网验收结果在完成后追加到本文档。
+实现提交后，从该提交的干净 `git archive` 构建 Linux/amd64 镜像，避免把未跟踪的 `.agents.zip`、日志或调研导出带入制品。服务器只加载镜像，不执行 install/build/dev。切换前生成一致备份，保留旧镜像、release 和私有 env；不写入自动发布预授权，不批准生产费率。最终镜像 ID、上传校验、服务切换和公网验收结果在完成后追加到本文档。
+
+## 候选制品
+
+- 实现提交：`126d53fdb927b960e6989866dd44b3ff356291d6`。
+- `docker buildx build --platform linux/amd64 --load` 成功，Dockerfile 内的 typecheck、Lint、workspace tests、ops tests 和 Next production build 均通过。
+- 镜像标签：`incept-v4-release:20261129-126d53f`。
+- 镜像 ID：`sha256:f5023fa32648ce9354e3f07b4bab497bb9db2be07f5a7987ab8cc869ab4c7a5e`，平台为 `linux/amd64`，镜像内 Node 为 `v24.21.0`。
+- 镜像归档：`incept-126d53f.tar`，467,294,208 bytes，SHA-256 `99ea6da1d399c8a858b503ef4061b2e61cae28c47680d4b915d6a68da5a06b15`。
+- 部署归档：`release-126d53f.tar.gz`，108,523 bytes，SHA-256 `d507257342f41bfe046ced3c994ea5b8a6c9b20a2003e748fd1a4276cf6f5219`。
+- 本次没有 Prisma migration。
+- 生产 `INCEPT_BILLING_PRICING_ROOT` 按用户后续要求配置为 `/data/dashboard/pricing`，宿主机对应 `/srv/incept/shared/dashboard/pricing`。从现有已审核 r4520 规则 bootstrap；发现任务可以启用，但不写入自动发布预授权，不自动改变现有费率。
+
+## 首版部署与 Owner 确认
+
+- `20261129-126d53f` 已部署，App、Gateway、PostgreSQL、Caddy 均 healthy，内部 ready=200。发布前离机备份快照为 `a0f23df92dc296abbbc490e09b61a9a011f71fcd8d74a53b827f66c1de962fb9`。
+- `INCEPT_BILLING_PRICING_ROOT=/data/dashboard/pricing` 已写入且唯一，Compose 配置检查通过。现有 `owner-r4520.json` 和 `catalog-r4520.db` bootstrap 产生 release `dc7855190cca698b8c623d86f8d9351b0581d1178911bd115e1f392838818dac`、generation 1。
+- 同 revision 对账的事件身份差异为 0；67 条差异仅为 `cache_write_basis: null -> default-5m`，金额、状态、费率版本、原因及 canonical model 不变。后台 revision 后续正常推进。
+- `incept-pricing.timer` 已安装启用，首次发现 `failureCount=0`。`policy.json` 不存在，不启用自动发布预授权。
+- 用户通过实际 pricing 模块明确确认 `k3.1-pro -> kimi-k3.1-pro`，候选 ID 为 `9f68fce7a3b98a2b001c57ba721569f2f6c5f3cb8fc37b27d690afc0700734df`，生效起点为 `2026-10-25T00:00:00Z`，决定时间为 `2026-11-28T17:55:04.824Z`。
+- 正式发布生成 release `69481d6580ecabcae4a64108df0ccc758a04ef317af82dbeebfa0e55211e8349`、generation 2：107,489 个成员中 227 条完成缺价填补，`otherChanges=0`、`identityChanges=0`。
+- generation 1 和 generation 2 均通过本机一致备份及 manifest pricing 字段验证；generation 2 的备份时间为 `2026-11-28T18:00:44.224Z`。
+- 后续提交 `15d334c9c562fb764a09cfa4cbc6abc238b46a55` 将 K3.1 的显示名和 canonical identity 收敛为 `kimi-k3.1-pro`，旧 `kimi-k3` 保持独立。完整 Dashboard 测试为 443 passed / 2 skipped，workspace typecheck 通过。
+
+## 公开计价一致性修复
+
+- 生产验收发现 generation 2 账本中的 `k3.1-pro` 已为 `estimated`，但 Guest 页面仍显示 `kimi-k3.1-pro 未定价`。根因是 Managed Billing 只参与 Owner 浏览器对账，Guest/Pro SSR 和公开 Usage API 仍读取旧快照，形成双口径。
+- 服务端公开投影现在先复用同一 Billing release 对账，再经过现有 `publicDashboardSummary` allowlist 脱敏。SSR 与后续公共轮询共用该路径，不返回原始 Billing breakdown、Owner 项目路径、会话或诊断详情。
+- 对账同步更新模型/来源费用与占比、日/月费用、总费用、费用峰值、 priced/unpriced Token 覆盖率、模型覆盖率及未定价清单，不再只修改模型行。计费读取失败时回退到脱敏旧快照，不使公开页面整体失败。
+- `pricingGeneration` 纳入公开 ETag；相同快照在 release 切换后不会继续返回旧 304，SSR initial validator 与下一次公共 poll 保持一致。
+- 新增 `public-billing.test.ts` 覆盖 Guest/Pro 脱敏、K3.1 已计价投影、总价/日/月/诊断一致性、故障降级、SSR/轮询同口径及 generation 缓存失效。
+- 修复后完整验证：Dashboard 448 passed / 2 skipped；Web 221 passed / 55 skipped；Music 200 passed；Roadmap 77 passed；UI 12 passed；Sync Agent 116 passed；Sync Gateway 2 passed；ops 168 passed / 1 skipped。workspace typecheck 通过，ESLint 0 errors、8 个既有 warnings。

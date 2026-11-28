@@ -2,8 +2,10 @@ import channelMappings from '../sync/usage-billing-channel-mappings.json';
 import {
   resolveModelIdentity,
   type BillingModelCost,
+  type BillingReadResponse,
   type DailyUsagePoint,
   type ModelUsageSummary,
+  type MonthlyUsagePoint,
   type TokenDashboardData,
   type TransferSource,
 } from '../domain/index';
@@ -204,6 +206,7 @@ function reconcileModels(
 function reconcileSources(
   sources: TokenDashboardData['sources'],
   billingModels: BillingModelCost[],
+  totalBillingCostUsd: number,
 ): TokenDashboardData['sources'] {
   const channelTotals = new Map<TransferSource, { cost: number; unpricedTokens: number; hasTokens: boolean }>();
   for (const model of billingModels) {
@@ -226,6 +229,7 @@ function reconcileSources(
       ...source,
       cost: channel.cost,
       missingPricing: channel.unpricedTokens > 0,
+      shareOfCost: totalBillingCostUsd > 0 ? channel.cost / totalBillingCostUsd : 0,
     };
   });
 }
@@ -251,19 +255,23 @@ function reconcileBillingPeriods(
   return next;
 }
 
-function reconcileDaily(
-  daily: DailyUsagePoint[],
-  dayTotals: ReadonlyMap<string, number>,
+type ReconciledPeriodCost = { cost: number; unpricedTokens: number };
+
+function reconcilePeriods<T extends DailyUsagePoint | MonthlyUsagePoint>(
+  periods: T[],
+  periodKey: (period: T) => string,
+  periodTotals: ReadonlyMap<string, ReconciledPeriodCost>,
   reconciledModels: ModelUsageSummary[],
   excludedModels: ReadonlySet<string>,
-): DailyUsagePoint[] {
+): T[] {
   const modelByName = new Map<string, ModelUsageSummary>();
   for (const model of reconciledModels) {
     modelByName.set(model.modelName.trim().toLowerCase(), model);
   }
-  return daily.map((day) => {
-    const cost = dayTotals.get(day.date) ?? day.cost;
-    const modelBreakdowns = day.modelBreakdowns.map((mb) => {
+  return periods.map((period) => {
+    const periodTotal = periodTotals.get(periodKey(period));
+    const cost = periodTotal?.cost ?? period.cost;
+    const modelBreakdowns = period.modelBreakdowns.map((mb) => {
       if (excludedModels.has(mb.modelName) || isExcludedBillingModelName(mb.modelName)) {
         return { ...mb, cost: 0, missingPricing: true, ...(mb.billing ? { billing: reconcileBillingPeriods(mb.billing, 0, 0) } : {}) };
       }
@@ -278,8 +286,80 @@ function reconcileDaily(
         ...(mb.billing ? { billing: reconcileBillingPeriods(mb.billing, nextCost, tokens) } : {}),
       };
     });
-    return { ...day, cost, modelBreakdowns };
+    return { ...period, cost, missingPricing: periodTotal ? periodTotal.unpricedTokens > 0 : period.missingPricing, modelBreakdowns };
   });
+}
+
+function reconcileUnpricedModels(
+  data: TokenDashboardData,
+  breakdown: NonNullable<BillingReadResponse['breakdown']>,
+): TokenDashboardData['costs']['unpricedModels'] {
+  return breakdown.unpriced.map((group) => {
+    const existing = data.costs.unpricedModels.find(model =>
+      resolveCanonicalBillingModel(model.modelName) === resolveCanonicalBillingModel(group.model)
+      && SOURCE_LABEL_TO_CHANNEL.get(model.source) === group.channel);
+    const channel = breakdown.models
+      .find(model => model.model === group.model)?.channels
+      .find(entry => entry.channel === group.channel);
+    return {
+      modelName: existing?.modelName ?? group.model,
+      source: existing?.source ?? group.channel,
+      inputTokens: existing?.inputTokens ?? 0,
+      outputTokens: existing?.outputTokens ?? 0,
+      cacheReadTokens: existing?.cacheReadTokens ?? 0,
+      totalTokens: channel?.unpricedTokens ?? 0,
+      sessionCount: group.observations,
+    };
+  });
+}
+
+function reconcileCostCoverage(
+  data: TokenDashboardData,
+  billing: BillingReadResponse,
+  excludedModels: ReadonlySet<string>,
+): TokenDashboardData {
+  const breakdown = billing.breakdown!;
+  const totalCost = Number(billing.estimatedCostUsd);
+  const billableModels = data.models.filter(model =>
+    model.slotStatus !== 'configured' && model.totalTokens > 0
+    && !excludedModels.has(model.modelName) && !isExcludedBillingModelName(model.modelName));
+  const pricedModelCount = billableModels.filter(model => !model.missingPricing).length;
+  const billableTokens = billing.estimatedTokens + billing.unpricedTokens;
+  const calendarDays = data.dateRange.calendarDays ?? data.daily.length;
+  const peakDay = data.daily.reduce<TokenDashboardData['costs']['peakDay'] | undefined>(
+    (peak, day) => !peak || day.cost > peak.cost
+      ? { date: day.date, cost: day.cost, tokens: day.totalTokens }
+      : peak,
+    undefined,
+  );
+  const monthTotals = new Map<string, ReconciledPeriodCost>();
+  for (const day of breakdown.days) {
+    const month = day.day.slice(0, 7);
+    const current = monthTotals.get(month) ?? { cost: 0, unpricedTokens: 0 };
+    current.cost += Number(day.estimatedCostUsd);
+    current.unpricedTokens += day.unpricedTokens;
+    monthTotals.set(month, current);
+  }
+
+  return {
+    ...data,
+    totals: { ...data.totals, cost: totalCost, missingPricing: billing.unpricedTokens > 0 },
+    monthly: reconcilePeriods(data.monthly, month => month.month, monthTotals, data.models, excludedModels),
+    costs: {
+      ...data.costs,
+      totalCost,
+      avgDailyCost: calendarDays > 0 ? totalCost / calendarDays : 0,
+      peakDay: peakDay ?? data.costs.peakDay,
+      blendedCostPerMillion: billing.estimatedTokens > 0 ? totalCost / billing.estimatedTokens * 1_000_000 : 0,
+      pricedTokens: billing.estimatedTokens,
+      unpricedTokens: billing.unpricedTokens,
+      tokenCoverageRate: billableTokens > 0 ? billing.estimatedTokens / billableTokens : 0,
+      pricedModelCount,
+      totalModelCount: billableModels.length,
+      modelCoverageRate: billableModels.length > 0 ? pricedModelCount / billableModels.length : 0,
+      unpricedModels: reconcileUnpricedModels(data, breakdown),
+    },
+  };
 }
 
 export function reconcileDashboardWithBilling(
@@ -303,14 +383,18 @@ export function reconcileDashboardWithBilling(
   const { breakdown } = billingPreview.data;
   const totalBillingCostUsd = Number(billingPreview.data.estimatedCostUsd);
   const { models, excludedModels } = reconcileModels(data.models, breakdown.models, totalBillingCostUsd);
-  const sources = reconcileSources(data.sources, breakdown.models);
+  const sources = reconcileSources(data.sources, breakdown.models, totalBillingCostUsd);
 
-  const dayTotals = new Map(breakdown.days.map(day => [day.day, Number(day.estimatedCostUsd)]));
-  const daily = reconcileDaily(data.daily, dayTotals, models, excludedModels);
+  const dayTotals = new Map(breakdown.days.map(day => [day.day, {
+    cost: Number(day.estimatedCostUsd),
+    unpricedTokens: day.unpricedTokens,
+  }]));
+  const daily = reconcilePeriods(data.daily, day => day.date, dayTotals, models, excludedModels);
+  const reconciled = reconcileCostCoverage({ ...data, models, sources, daily }, billingPreview.data, excludedModels);
 
   return {
-    data: { ...data, models, sources, daily },
-    filteredDaily: filteredDaily === data.daily ? daily : reconcileDaily(filteredDaily, dayTotals, models, excludedModels),
+    data: reconciled,
+    filteredDaily: filteredDaily === data.daily ? daily : reconcilePeriods(filteredDaily, day => day.date, dayTotals, models, excludedModels),
     excludedModels,
   };
 }
