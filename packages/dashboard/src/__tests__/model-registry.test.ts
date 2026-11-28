@@ -44,12 +44,14 @@ describe('Model Identity Normalization and Registry', () => {
 
   it('classifies K3.1 model IDs as Kimi without merging their canonical pricing identities', () => {
     expect(resolveModelIdentity('k3.1-pro')).toMatchObject({
-      canonicalModelId: 'k3.1-pro',
+      canonicalModelId: 'kimi-k3.1-pro',
+      displayName: 'kimi-k3.1-pro',
       provider: 'Moonshot',
       providerFamily: 'kimi',
     });
     expect(resolveModelIdentity('kimi-k3.1-pro-highspeed')).toMatchObject({
       canonicalModelId: 'kimi-k3.1-pro-highspeed',
+      displayName: 'kimi-k3.1-pro-highspeed',
       provider: 'Moonshot',
       providerFamily: 'kimi',
     });

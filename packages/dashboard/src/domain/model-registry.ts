@@ -36,6 +36,9 @@ const CANONICAL_ALIASES: Readonly<Record<string, {
   'workbuddy/kimi-k3-1': { canonicalModelId: 'kimi-k3', displayName: 'Kimi K3', defaultProvider: 'WorkBuddy', providerFamily: 'kimi' },
   'kimi-k3-1': { canonicalModelId: 'kimi-k3', displayName: 'Kimi K3', defaultProvider: 'Moonshot', providerFamily: 'kimi' },
   'kimi-k3': { canonicalModelId: 'kimi-k3', displayName: 'Kimi K3', defaultProvider: 'Moonshot', providerFamily: 'kimi' },
+  'k3.1-pro': { canonicalModelId: 'kimi-k3.1-pro', displayName: 'kimi-k3.1-pro', defaultProvider: 'Moonshot', providerFamily: 'kimi' },
+  'kimi-k3.1-pro': { canonicalModelId: 'kimi-k3.1-pro', displayName: 'kimi-k3.1-pro', defaultProvider: 'Moonshot', providerFamily: 'kimi' },
+  'kimi-k3.1-pro-highspeed': { canonicalModelId: 'kimi-k3.1-pro-highspeed', displayName: 'kimi-k3.1-pro-highspeed', defaultProvider: 'Moonshot', providerFamily: 'kimi' },
 
   // Xiaomi Mimo
   'xiaomi/mimo-v2.6-pro': { canonicalModelId: 'mimo-v2.6-pro', displayName: 'Mimo V2.6 Pro', defaultProvider: 'Xiaomi', providerFamily: 'xiaomi' },
