@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  ArrowUpRight,
   BarChart3,
   FileText,
   Globe,
@@ -8,6 +9,7 @@ import {
   Music,
   Palette,
   Search,
+  Server,
   SlidersHorizontal,
   UserRound,
   X,
@@ -70,6 +72,8 @@ function SectionIcon({ id, active }: { id: string; active: boolean }) {
       return <LayoutGrid aria-hidden="true" className={className} strokeWidth={1.75} />;
     case 'music':
       return <Music aria-hidden="true" className={className} strokeWidth={1.75} />;
+    case 'operations':
+      return <Server aria-hidden="true" className={className} strokeWidth={1.75} />;
     default:
       return <SlidersHorizontal aria-hidden="true" className={className} strokeWidth={1.75} />;
   }
@@ -166,6 +170,11 @@ function SettingsSidebar({ viewerRole }: { viewerRole: 'guest' | 'pro' | 'owner'
   }, []);
 
   const selectSearchResult = (item: SettingsSearchItem) => {
+    if (item.routePath) {
+      setQuery('');
+      router.push(`/${language}${item.routePath}`);
+      return;
+    }
     const href = buildSectionHref(pathname, searchParams, item.sectionId, item.tabId);
     router.replace(href, { scroll: false });
     setQuery('');
@@ -319,6 +328,22 @@ function SettingsSidebar({ viewerRole }: { viewerRole: 'guest' | 'pro' | 'owner'
                     </Link>
                   );
                 })}
+                {group.id === 'admin' && viewerRole === 'owner' && (
+                  <Link
+                    href={`/${language}/operations`}
+                    className="group flex items-center justify-between gap-2 rounded-[var(--radius-md,10px)] px-2.5 py-2 text-[length:var(--text-sm)] text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-nav-item-hover)] hover:text-[var(--color-text)]"
+                  >
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <SectionIcon id="operations" active={false} />
+                      <span className="truncate">{isZh ? '服务器运维' : 'Operations'}</span>
+                    </span>
+                    <ArrowUpRight
+                      aria-hidden="true"
+                      className="size-3.5 shrink-0 text-[var(--color-text-soft)] transition-colors group-hover:text-[var(--color-text)]"
+                      strokeWidth={1.75}
+                    />
+                  </Link>
+                )}
               </div>
             </div>
           ))}
