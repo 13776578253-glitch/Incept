@@ -66,3 +66,14 @@
 - `pricingGeneration` 纳入公开 ETag；相同快照在 release 切换后不会继续返回旧 304，SSR initial validator 与下一次公共 poll 保持一致。
 - 新增 `public-billing.test.ts` 覆盖 Guest/Pro 脱敏、K3.1 已计价投影、总价/日/月/诊断一致性、故障降级、SSR/轮询同口径及 generation 缓存失效。
 - 修复后完整验证：Dashboard 448 passed / 2 skipped；Web 221 passed / 55 skipped；Music 200 passed；Roadmap 77 passed；UI 12 passed；Sync Agent 116 passed；Sync Gateway 2 passed；ops 168 passed / 1 skipped。workspace typecheck 通过，ESLint 0 errors、8 个既有 warnings。
+
+## 第三版制品
+
+- 修复提交：`e93a50624a7e8a96e98f11d36c824f660f62348d`。
+- 从该提交的干净 `git archive` 构建，未包含 `.agents.zip`、`debug.log` 或未跟踪调研导出。Dockerfile 内 typecheck、Lint、完整测试、ops 测试及 Next production build 均通过。
+- 镜像标签：`incept-v4-release:20261129-e93a506`；镜像 ID：`sha256:5318f48177fdd9473851473bfe8fc4b423d98ceaf7e2609a53921c1bb2346f61`；平台 `linux/amd64`，Node `v24.21.0`。
+- 镜像归档：`incept-e93a506.tar`，467,516,416 bytes，SHA-256 `79605e0b53d63038f8bc98c52b882d4cd65f102a6687759dba2bb1f8a316b763`。
+- 部署归档：`release-e93a506.tar.gz`，108,523 bytes，SHA-256 `3c35ffdf0015880440c9420aa0afcb428f93daf00fbf49a97470a233fa274e39`。
+- 本版没有 Prisma migration，不改变已激活 pricing release，不写入 `policy.json`。发布脚本要求当前版本仍为 `20261129-15d334c`，并在切换前运行生产备份、保留私有 env 备份和旧镜像。
+- 六个发布/验收制品已通过 PowerShell SCP 成功上传到授权主机的 `/srv/incept/incoming/`。随后本地自动权限分类器连续拒绝执行 `deploy-uploaded.ps1`，因此远程加载、备份和切换脚本均未运行；当前生产仍是 `20261129-15d334c`，不得把本制品记录视为已发布。
+- 待权限允许后，在本会话执行 `! powershell -NoProfile -File output/release-e93a506/deploy-uploaded.ps1`。脚本会把已上传文件移入独立目录、复核 SHA-256 和镜像 ID、执行备份及切换，再输出账本与公开 API 验收结果。
