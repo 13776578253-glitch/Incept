@@ -111,6 +111,16 @@ This is the reviewable backlog for explicit source-code TODOs. It intentionally 
 - Encapsulate the CommandCode CLI catalog scrape under `pricing/providers/` or a unified catalog discovery module.
 - Move the peak/off-peak billing mutation (`applyCommandCodeQuota`) to `domain/policies/peak-schedule.ts` (or `sync/policies/`) so data retrieval and billing policy are separated.
 
+### B-32 Model Quota Reset Cycle & Safe Probe Boundary
+
+- Source: deferred from `feature/ops-billing-ui` (`2026-11-29` Server & Sync Operations panel delivery).
+- Status: Deferred; intentionally excluded from the Server Operations modal (`apps/web/src/features/operations/`).
+- Architecture boundary: model subscription quota reset cycles belong in the `Dashboard` domain (with low-frequency configuration under `Settings → Dashboard`), NOT inside the top-right Server & Sync Operations infrastructure modal.
+- Pending design alignment before implementation:
+  1. **Reset cycle tracking**: support provider-specific reset windows (e.g. rolling 5h / weekly / monthly subscription quota anchors) and honest visual indicators without conflating estimated usage with upstream billing truth.
+  2. **Open-source probe security boundary**: evaluate whether any upstream quota probe can run safely (zero account-ban / ToS violation / reverse-proxy credential leakage risk), or restrict to local read-only CLI/session telemetry + user-configured reset schedules.
+  3. **Surface & IA boundary doc**: optionally codify the four-surface IA rule (`Top Navigation`, `Settings`, `Dashboard`, `Server Operations`) in `docs/decisions/`.
+
 ## Code-Level Follow-Ups
 
 Registered while verifying `NEXT.md` against the working tree. These are source TODOs, not product features.

@@ -8,6 +8,7 @@ import { NavigationLink as Link } from '@/components/layouts/navigation-link';
 import type { PrimaryNavItem } from '@/components/layouts/navigation.types';
 import { MobileSiteHeader } from '@/components/layouts/site-header-mo';
 import { createSiteNavigation } from '@/components/layouts/site-navigation';
+import { OpsHeaderTrigger } from '@/features/operations';
 import { useAppearance } from '@/hooks/use-appearance';
 import { useLanguage } from '@/hooks/use-language';
 import { useMounted } from '@/hooks/use-mounted';
@@ -351,6 +352,8 @@ export function SiteHeader() {
         </nav>
 
         <div className="ml-auto flex items-center gap-1 md:ml-0 md:justify-self-end">
+          <OpsHeaderTrigger onOpen={() => setMobileOpen(false)} />
+
           <Link
             href={settingsHref}
             title={t('actions.settings')}
