@@ -257,3 +257,44 @@ it('replays a 298s remote job and 115s snapshot lag with automatic recovery and 
   expect(result.current.refreshError).toBe(false);
   expect(jobPostCount).toBe(1);
 });
+
+it('automatically follows up on an already-running server job discovered during mount until it finishes', async () => {
+  let done = false;
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url.endsWith('/devices/status')) {
+      return reply({
+        remoteEnabled: true,
+        readMode: 'v2',
+        intervalMs: 300000,
+        devices: [{
+          id: 'dev-1',
+          name: 'Win',
+          online: true,
+          activity: done ? 'idle' : 'collecting',
+          lastJob: { id: 'bg-job-1', status: done ? 'completed' : 'running', phase: done ? 'committed' : 'collecting', dataRevision: done ? 5000 : null },
+        }],
+      });
+    }
+    if (url.endsWith('/jobs/bg-job-1')) {
+      return reply({
+        job: { id: 'bg-job-1', status: done ? 'completed' : 'running', phase: done ? 'committed' : 'collecting', online: true, dataRevision: done ? 5000 : null, errorCode: null },
+      });
+    }
+    if (url.includes('/usage')) {
+      return reply({ ...initial(), checkedAt: '2026-11-29T18:35:00Z', sync: { remote: true, readMode: 'v2', dataRevision: 5000 }, totals: { ...initial().totals, totalTokens: 500 } });
+    }
+    throw Error('Unexpected URL: ' + url);
+  }));
+
+  const { result } = renderHook(() => useDashboardWindow(initial(), { owner: true, loadRemoteOnMount: true }));
+  await act(async () => {});
+  expect(result.current.activeRemoteJobId).toBe('bg-job-1');
+  expect(result.current.remoteState).toBe('still_syncing');
+
+  // Job completes 12s later -> follow-up timer must automatically clear still_syncing and load rev 50.
+  done = true;
+  await act(async () => { await vi.advanceTimersByTimeAsync(11_000); });
+  expect(result.current.activeRemoteJobId).toBeNull();
+  expect(result.current.remoteState).toBe('committed');
+  expect(result.current.data.totals.totalTokens).toBe(500);
+});

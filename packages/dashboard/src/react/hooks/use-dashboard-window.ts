@@ -95,6 +95,7 @@ export function useDashboardWindow(initialData: TokenDashboardData, options: { r
   const refreshRef = useRef<() => void>(() => {});
   const refreshChartsRef = useRef<() => void>(() => {});
   const triggerRemoteSyncRef = useRef<() => void>(() => {});
+  const followTrackedJobRef = useRef<() => void>(() => {});
   const activeRange = useRef(rangePreset);
 
   const setTrackedJob = useCallback((job: PersistedRemoteJob | null) => {
@@ -122,6 +123,7 @@ export function useDashboardWindow(initialData: TokenDashboardData, options: { r
       if (serverActiveJob && !activeJobRef.current) {
         setTrackedJob(serverActiveJob);
         setRemoteState('still_syncing');
+        followTrackedJobRef.current();
       } else if (nextDevice?.lastJob?.phase && !activeJobRef.current) {
         setRemoteState(nextDevice.lastJob.phase);
       }
@@ -541,6 +543,9 @@ export function useDashboardWindow(initialData: TokenDashboardData, options: { r
     refreshRef.current = () => {
       if (remoteEnabled) void runRemoteCapture();
       else void requestUsage(true, 'manual');
+    };
+    followTrackedJobRef.current = () => {
+      scheduleStillSyncingFollowup();
     };
 
     // Preserve the existing synchronous range/history hydration contract.
