@@ -4,7 +4,16 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { checkDeviceIntegrity, checkSnapshotLag, checkSync504, runProductionChecks } from './production-monitor.mjs';
+import {
+  checkDeviceIntegrity,
+  checkSnapshotLag,
+  checkSync504,
+  computeCpuPercentDelta,
+  parseLinuxMeminfo,
+  parseLinuxProcStatCpu,
+  runProductionChecks,
+  writeOpsTelemetrySnapshot,
+} from './production-monitor.mjs';
 import { summarizeCaddySync504Logs } from './production-monitor-proxy-log.mjs';
 
 async function withTempDir(fn) {
@@ -219,5 +228,75 @@ test('runProductionChecks reports exact failing check for backup, sync_504, snap
     }));
     const cleanIso = await checkDeviceIntegrity({ INCEPT_DEVICE_INTEGRITY_FILE: integrityFile });
     assert.equal(cleanIso.totalBlockedTokens, 0);
+  });
+});
+
+test('parseLinuxMeminfo, parseLinuxProcStatCpu, and computeCpuPercentDelta parse host stats', () => {
+  const mem = parseLinuxMeminfo([
+    'MemTotal:        2048000 kB',
+    'MemFree:          400000 kB',
+    'MemAvailable:    1024000 kB',
+    'SwapTotal:       4096000 kB',
+    'SwapFree:        4000000 kB',
+  ].join('\n'));
+  assert.equal(mem.memTotalBytes, 2048000 * 1024);
+  assert.equal(mem.memAvailableBytes, 1024000 * 1024);
+  assert.equal(mem.memUsedPercent, 50);
+  assert.equal(mem.swapUsedBytes, 96000 * 1024);
+
+  const c1 = parseLinuxProcStatCpu('cpu  100 0 100 800 0 0 0 0');
+  const c2 = parseLinuxProcStatCpu('cpu  200 0 150 1150 0 0 0 0');
+  // total delta = 500, idle delta = 350 -> busy = 150 -> 30.0%
+  assert.equal(computeCpuPercentDelta(c1, c2), 30);
+});
+
+test('writeOpsTelemetrySnapshot writes unified snapshot and caps rolling history at 288 points', async () => {
+  await withTempDir(async (dir) => {
+    const dockerFile = path.join(dir, 'docker-containers.json');
+    const telemetryFile = path.join(dir, 'ops', 'host-telemetry.json');
+    const nowMs = Date.parse('2026-11-29T04:00:00.000Z');
+
+    await fs.writeFile(dockerFile, JSON.stringify({
+      version: 1,
+      collectedAt: new Date(nowMs - 30_000).toISOString(),
+      containers: [
+        { name: 'incept-app-1', role: 'app', state: 'running', health: 'healthy', restartCount: 0, oomKilled: false, cpuPercent: 3.2, memUsageBytes: 300e6, memLimitBytes: 960e6, memPercent: 31.2 },
+        { name: 'incept-proxy-1', role: 'proxy', state: 'running', health: 'none', restartCount: 0, oomKilled: false, cpuPercent: 0.1, memUsageBytes: 24e6, memLimitBytes: 96e6, memPercent: 25.0 },
+      ],
+    }));
+
+    // Seed 288 existing points to verify rolling cap stays at 288
+    const priorHistory = Array.from({ length: 288 }, (_, idx) => ({
+      ts: new Date(nowMs - (288 - idx) * 300_000).toISOString(),
+      hostCpuPercent: 10,
+      hostMemPercent: 40,
+      hostDiskFreePercent: 25,
+      containers: {},
+    }));
+    await fs.mkdir(path.dirname(telemetryFile), { recursive: true });
+    await fs.writeFile(telemetryFile, JSON.stringify({ version: 1, collectedAt: priorHistory.at(-1).ts, history: priorHistory }));
+
+    const snapshot = await writeOpsTelemetrySnapshot(
+      {
+        INCEPT_DATA_DIR: dir,
+        INCEPT_DOCKER_SUMMARY_FILE: dockerFile,
+        INCEPT_OPS_TELEMETRY_FILE: telemetryFile,
+      },
+      { healthy: true, check: null },
+      {
+        nowMs,
+        statfs: async () => ({ blocks: 1000, bavail: 250, bsize: 4096 }),
+      },
+    );
+
+    assert.equal(snapshot.version, 1);
+    assert.equal(snapshot.containersStatus, 'ok');
+    assert.equal(snapshot.containers.length, 2);
+    assert.equal(snapshot.history.length, 288);
+    assert.equal(snapshot.history.at(-1).ts, new Date(nowMs).toISOString());
+    assert.equal(snapshot.history.at(-1).containers.app.cpu, 3.2);
+
+    const diskContent = JSON.parse(await fs.readFile(telemetryFile, 'utf8'));
+    assert.equal(diskContent.history.length, 288);
   });
 });

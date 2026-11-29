@@ -1,9 +1,13 @@
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { notifyProbe } from './production-alert.mjs';
+
+const MAX_TELEMETRY_HISTORY_POINTS = 288;
+const DOCKER_SUMMARY_MAX_STALE_MS = 15 * 60_000;
 
 function parseBoundedNumber(raw, fallback, min, max, label) {
   const value = Number(raw ?? String(fallback));
@@ -13,15 +17,53 @@ function parseBoundedNumber(raw, fallback, min, max, label) {
   return value;
 }
 
-async function persistJsonAtomic(filePath, value) {
-  await fs.mkdir(path.dirname(filePath), { recursive: true, mode: 0o700 });
+async function persistJsonAtomic(filePath, value, { dirMode = 0o700, fileMode = 0o600 } = {}) {
+  await fs.mkdir(path.dirname(filePath), { recursive: true, mode: dirMode });
   const temporary = `${filePath}.${randomUUID()}.tmp`;
   try {
-    await fs.writeFile(temporary, JSON.stringify(value), { flag: 'wx', mode: 0o600 });
+    await fs.writeFile(temporary, JSON.stringify(value), { flag: 'wx', mode: fileMode });
     await fs.rename(temporary, filePath);
   } finally {
     await fs.rm(temporary, { force: true });
   }
+}
+
+export function parseLinuxMeminfo(rawText) {
+  if (typeof rawText !== 'string') return null;
+  const pickKiB = (key) => {
+    const match = new RegExp(`^${key}:\\s+(\\d+)\\s+kB`, 'm').exec(rawText);
+    return match ? Number(match[1]) * 1024 : null;
+  };
+  const memTotalBytes = pickKiB('MemTotal');
+  if (!memTotalBytes || memTotalBytes <= 0) return null;
+  const memAvailableBytes = pickKiB('MemAvailable') ?? pickKiB('MemFree') ?? 0;
+  const swapTotalBytes = pickKiB('SwapTotal') ?? 0;
+  const swapFreeBytes = pickKiB('SwapFree') ?? swapTotalBytes;
+  const swapUsedBytes = Math.max(0, swapTotalBytes - swapFreeBytes);
+  const memUsedPercent = Math.round(((memTotalBytes - memAvailableBytes) / memTotalBytes) * 1000) / 10;
+  return { memTotalBytes, memAvailableBytes, memUsedPercent, swapTotalBytes, swapUsedBytes };
+}
+
+export function parseLinuxProcStatCpu(rawText) {
+  if (typeof rawText !== 'string') return null;
+  const match = /^cpu\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)/m.exec(rawText);
+  if (!match) return null;
+  const values = match.slice(1).map(Number);
+  if (values.some((v) => !Number.isFinite(v))) return null;
+  const total = values.reduce((sum, v) => sum + v, 0);
+  const idle = values[3] + values[4];
+  return { total, idle };
+}
+
+export function computeCpuPercentDelta(previous, current) {
+  if (!previous || !current) return null;
+  const totalDelta = current.total - previous.total;
+  const idleDelta = current.idle - previous.idle;
+  if (!Number.isFinite(totalDelta) || totalDelta <= 0 || !Number.isFinite(idleDelta) || idleDelta < 0) {
+    return null;
+  }
+  const busy = Math.max(0, Math.min(totalDelta, totalDelta - idleDelta));
+  return Math.round((busy / totalDelta) * 1000) / 10;
 }
 
 async function statMtimeMs(filePath) {
@@ -207,6 +249,247 @@ export async function runProductionChecks(configuration = process.env, deps = {}
   }
 }
 
+async function readJsonFileOrNull(filePath, readFileImpl = fs.readFile) {
+  if (!filePath) return null;
+  try {
+    return JSON.parse(await readFileImpl(filePath, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+export async function collectOpsTelemetrySnapshot(configuration = process.env, checkResult = null, deps = {}) {
+  const nowMs = deps.nowMs ?? Date.now();
+  const readFileImpl = deps.readFile ?? fs.readFile;
+  const statfsImpl = deps.statfs ?? fs.statfs;
+  const existingSnapshot = deps.existingSnapshot ?? await readJsonFileOrNull(configuration.INCEPT_OPS_TELEMETRY_FILE, readFileImpl);
+
+  // Host memory & CPU
+  let memInfo = null;
+  try {
+    memInfo = parseLinuxMeminfo(await readFileImpl('/proc/meminfo', 'utf8'));
+  } catch {
+    memInfo = null;
+  }
+  if (!memInfo) {
+    const total = os.totalmem();
+    const free = os.freemem();
+    memInfo = {
+      memTotalBytes: total,
+      memAvailableBytes: free,
+      memUsedPercent: total > 0 ? Math.round(((total - free) / total) * 1000) / 10 : 0,
+      swapTotalBytes: 0,
+      swapUsedBytes: 0,
+    };
+  }
+
+  let cpuCounters = null;
+  try {
+    cpuCounters = parseLinuxProcStatCpu(await readFileImpl('/proc/stat', 'utf8'));
+  } catch {
+    cpuCounters = null;
+  }
+  const cpuUsagePercent = computeCpuPercentDelta(existingSnapshot?._cpuCounters ?? null, cpuCounters);
+  const loadAvg = (deps.loadavg ?? os.loadavg)().map((n) => Math.round(n * 100) / 100);
+  const cpuCount = deps.cpuCount ?? os.cpus().length;
+
+  // Disk
+  let diskTotalBytes = null;
+  let diskFreeBytes = null;
+  let diskFreePercent = null;
+  if (configuration.INCEPT_DATA_DIR) {
+    try {
+      const storage = await statfsImpl(configuration.INCEPT_DATA_DIR);
+      if (Number(storage.blocks) > 0) {
+        const bsize = Number(storage.bsize);
+        diskTotalBytes = Number(storage.blocks) * bsize;
+        diskFreeBytes = Number(storage.bavail) * bsize;
+        diskFreePercent = Math.round((Number(storage.bavail) / Number(storage.blocks)) * 1000) / 10;
+      }
+    } catch {
+      // Leave disk fields null when statfs fails.
+    }
+  }
+
+  // Docker containers summary (written by privileged ExecStartPre)
+  let containersStatus = 'unconfigured';
+  let containersCollectedAt = null;
+  let containers = [];
+  if (configuration.INCEPT_DOCKER_SUMMARY_FILE) {
+    const dockerSummary = await readJsonFileOrNull(configuration.INCEPT_DOCKER_SUMMARY_FILE, readFileImpl);
+    if (dockerSummary?.version === 1 && Array.isArray(dockerSummary.containers)) {
+      const collectedMs = Date.parse(dockerSummary.collectedAt);
+      containersCollectedAt = Number.isFinite(collectedMs) ? new Date(collectedMs).toISOString() : null;
+      containersStatus = Number.isFinite(collectedMs) && nowMs - collectedMs <= DOCKER_SUMMARY_MAX_STALE_MS ? 'ok' : 'stale';
+      containers = dockerSummary.containers;
+    } else {
+      containersStatus = 'missing';
+    }
+  }
+
+  // Non-throwing probe summaries so snapshot still captures all healthy/failing checks
+  const maxBackupAgeHours = Number(configuration.INCEPT_BACKUP_MAX_AGE_HOURS ?? 26);
+  const maxBackupAgeMs = (Number.isFinite(maxBackupAgeHours) ? maxBackupAgeHours : 26) * 60 * 60_000;
+
+  let localBackup = { status: 'unconfigured', createdAt: null, ageMinutes: null, imageTag: null, filesCount: null };
+  if (configuration.INCEPT_LAST_BACKUP_MANIFEST) {
+    const manifest = await readJsonFileOrNull(configuration.INCEPT_LAST_BACKUP_MANIFEST, readFileImpl);
+    const createdMs = Date.parse(manifest?.createdAt ?? '');
+    if (Number.isFinite(createdMs) && createdMs <= nowMs) {
+      const ageMinutes = Math.round((nowMs - createdMs) / 60_000);
+      localBackup = {
+        status: nowMs - createdMs > maxBackupAgeMs ? 'overdue' : 'ok',
+        createdAt: new Date(createdMs).toISOString(),
+        ageMinutes,
+        imageTag: typeof manifest.image === 'string' ? manifest.image : null,
+        filesCount: Array.isArray(manifest.files) ? manifest.files.length : null,
+      };
+    } else {
+      localBackup = { status: 'missing', createdAt: null, ageMinutes: null, imageTag: null, filesCount: null };
+    }
+  }
+
+  let offsiteBackup = { status: 'unconfigured', verifiedAt: null, backupCreatedAt: null, ageMinutes: null, snapshotId: null };
+  if (configuration.INCEPT_LAST_OFFSITE_RECEIPT) {
+    const receipt = await readJsonFileOrNull(configuration.INCEPT_LAST_OFFSITE_RECEIPT, readFileImpl);
+    const verifiedMs = Date.parse(receipt?.verifiedAt ?? '');
+    const backupMs = Date.parse(receipt?.backupCreatedAt ?? '');
+    const snapshotId = typeof receipt?.snapshotId === 'string' ? receipt.snapshotId : null;
+    if (receipt?.version === 1 && snapshotId && Number.isFinite(verifiedMs) && Number.isFinite(backupMs)) {
+      const overdue = nowMs - verifiedMs > maxBackupAgeMs || nowMs - backupMs > maxBackupAgeMs;
+      offsiteBackup = {
+        status: overdue ? 'overdue' : 'ok',
+        verifiedAt: new Date(verifiedMs).toISOString(),
+        backupCreatedAt: new Date(backupMs).toISOString(),
+        ageMinutes: Math.round((nowMs - verifiedMs) / 60_000),
+        snapshotId,
+      };
+    } else {
+      offsiteBackup = { status: 'missing', verifiedAt: null, backupCreatedAt: null, ageMinutes: null, snapshotId };
+    }
+  }
+
+  let proxy504 = { status: 'unconfigured', collectedAt: null, windowMinutes: null, sync504Count: null };
+  if (configuration.INCEPT_SYNC_504_SUMMARY_FILE) {
+    const summary = await readJsonFileOrNull(configuration.INCEPT_SYNC_504_SUMMARY_FILE, readFileImpl);
+    const collectedMs = Date.parse(summary?.collectedAt ?? '');
+    const count = Number(summary?.sync504Count);
+    if (summary?.version === 1 && Number.isFinite(collectedMs) && Number.isInteger(count) && count >= 0) {
+      const stale = nowMs - collectedMs > 10 * 60_000;
+      proxy504 = {
+        status: count >= 1 ? 'alert' : stale ? 'stale' : 'ok',
+        collectedAt: new Date(collectedMs).toISOString(),
+        windowMinutes: typeof summary.windowMinutes === 'number' ? summary.windowMinutes : null,
+        sync504Count: count,
+      };
+    } else {
+      proxy504 = { status: 'missing', collectedAt: null, windowMinutes: null, sync504Count: null };
+    }
+  }
+
+  let snapshotLag = null;
+  if (configuration.INCEPT_SYNC_DATABASE_FILE && configuration.INCEPT_DASHBOARD_CACHE_FILE) {
+    try {
+      snapshotLag = await checkSnapshotLag(configuration, nowMs, deps);
+    } catch {
+      const readRevision = deps.readLedgerRevision ?? readLedgerRevision;
+      try {
+        const ledgerRevision = readRevision(configuration.INCEPT_SYNC_DATABASE_FILE);
+        const cache = await readJsonFileOrNull(configuration.INCEPT_DASHBOARD_CACHE_FILE, readFileImpl);
+        const snapshotRevision = Number(cache?.sync?.revision ?? 0);
+        snapshotLag = {
+          ledgerRevision,
+          snapshotRevision: Number.isFinite(snapshotRevision) ? snapshotRevision : 0,
+          lagRevisions: Math.max(0, ledgerRevision - (Number.isFinite(snapshotRevision) ? snapshotRevision : 0)),
+          lagSeconds: Number(configuration.INCEPT_SNAPSHOT_MAX_LAG_SECONDS ?? 300),
+        };
+      } catch {
+        snapshotLag = null;
+      }
+    }
+  }
+
+  let isolation = null;
+  if (configuration.INCEPT_DEVICE_INTEGRITY_FILE) {
+    const integrity = await readJsonFileOrNull(configuration.INCEPT_DEVICE_INTEGRITY_FILE, readFileImpl);
+    if (integrity?.version === 1 && integrity.devices && typeof integrity.devices === 'object') {
+      let actionableSessions = 0;
+      let totalBlockedTokens = 0;
+      for (const report of Object.values(integrity.devices)) {
+        actionableSessions += Number(report?.actionableSessions ?? 0);
+        totalBlockedTokens += Number(report?.totalBlockedTokens ?? 0);
+      }
+      isolation = { actionableSessions, totalBlockedTokens };
+    } else {
+      isolation = { actionableSessions: 0, totalBlockedTokens: 0 };
+    }
+  }
+
+  const containerPoint = {};
+  for (const item of containers) {
+    if (item && typeof item.role === 'string') {
+      containerPoint[item.role] = {
+        cpu: typeof item.cpuPercent === 'number' ? item.cpuPercent : null,
+        mem: typeof item.memPercent === 'number' ? item.memPercent : null,
+      };
+    }
+  }
+
+  const prevHistory = Array.isArray(existingSnapshot?.history) ? existingSnapshot.history : [];
+  const nextPoint = {
+    ts: new Date(nowMs).toISOString(),
+    hostCpuPercent: cpuUsagePercent,
+    hostMemPercent: memInfo.memUsedPercent,
+    hostDiskFreePercent: diskFreePercent,
+    containers: containerPoint,
+  };
+  const history = [...prevHistory, nextPoint].slice(-MAX_TELEMETRY_HISTORY_POINTS);
+
+  return {
+    version: 1,
+    collectedAt: new Date(nowMs).toISOString(),
+    intervalSeconds: 300,
+    host: {
+      cpuCount,
+      loadAvg,
+      cpuUsagePercent,
+      memTotalBytes: memInfo.memTotalBytes,
+      memAvailableBytes: memInfo.memAvailableBytes,
+      memUsedPercent: memInfo.memUsedPercent,
+      swapTotalBytes: memInfo.swapTotalBytes,
+      swapUsedBytes: memInfo.swapUsedBytes,
+      diskTotalBytes,
+      diskFreeBytes,
+      diskFreePercent,
+    },
+    containersStatus,
+    containersCollectedAt,
+    containers,
+    probes: {
+      healthy: checkResult ? Boolean(checkResult.healthy) : null,
+      failingCheck: checkResult ? (checkResult.check ?? null) : null,
+      localBackup,
+      offsiteBackup,
+      proxy504,
+      snapshotLag,
+      isolation,
+    },
+    history,
+    ...(cpuCounters ? { _cpuCounters: cpuCounters } : {}),
+  };
+}
+
+export async function writeOpsTelemetrySnapshot(configuration = process.env, checkResult = null, deps = {}) {
+  const outputFile = configuration.INCEPT_OPS_TELEMETRY_FILE;
+  if (!outputFile) return null;
+  if (!path.isAbsolute(outputFile)) {
+    throw new Error('INCEPT_OPS_TELEMETRY_FILE must be an absolute path.');
+  }
+  const snapshot = await collectOpsTelemetrySnapshot(configuration, checkResult, deps);
+  await persistJsonAtomic(outputFile, snapshot, { dirMode: 0o755, fileMode: 0o644 });
+  return snapshot;
+}
+
 // A timer can turn a failing exit into the operator's configured alert channel.
 async function main() {
   const result = await runProductionChecks(process.env);
@@ -215,6 +498,11 @@ async function main() {
   } else {
     console.error(JSON.stringify({ event: 'production_probe_failed', check: result.check }));
     process.exitCode = 1;
+  }
+  try {
+    await writeOpsTelemetrySnapshot(process.env, result);
+  } catch {
+    console.error(JSON.stringify({ event: 'production_ops_telemetry_write_failed' }));
   }
   try {
     await notifyProbe(result.healthy, result.healthy ? null : result.check);

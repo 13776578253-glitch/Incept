@@ -1,22 +1,37 @@
 export type OpsHealthStatus = 'healthy' | 'degraded' | 'critical';
-
+export type OpsAccessTier = 'public' | 'pro' | 'owner';
+export type OpsStatusView = 'badge' | 'popover' | 'full';
 export type OpsProbeStatus = 'ok' | 'warning' | 'alert' | 'overdue' | 'stale' | 'missing' | 'unconfigured';
+export type OpsTelemetrySource = 'host_snapshot' | 'host_snapshot_stale' | 'local_fallback';
 
 export type OpsAlertItem = {
   id: string;
   severity: 'warning' | 'critical';
-  category: 'database' | 'disk' | 'memory' | 'backup' | 'offsite' | 'sync' | 'isolation' | 'billing';
+  category: 'database' | 'disk' | 'memory' | 'container' | 'backup' | 'offsite' | 'sync' | 'isolation' | 'telemetry';
   code: string;
   detail: string;
 };
 
-export type OpsCgroupMemory = {
-  currentBytes: number;
-  maximumBytes: number;
-  percent: number;
-  inactiveFileBytes: number | null;
-  workingSetBytes: number | null;
-  workingSetPercent: number | null;
+export type OpsContainerSnapshot = {
+  name: string;
+  role: string;
+  state: string;
+  health: 'healthy' | 'unhealthy' | 'starting' | 'none' | 'unknown';
+  restartCount: number | null;
+  oomKilled: boolean;
+  startedAt: string | null;
+  cpuPercent: number | null;
+  memUsageBytes: number | null;
+  memLimitBytes: number | null;
+  memPercent: number | null;
+};
+
+export type OpsHistoryPoint = {
+  ts: string;
+  hostCpuPercent: number | null;
+  hostMemPercent: number | null;
+  hostDiskFreePercent: number | null;
+  containers: Record<string, { cpu: number | null; mem: number | null }>;
 };
 
 export type OpsDataFileStat = {
@@ -55,9 +70,88 @@ export type OpsSyncJobRow = {
   durationMs: number | null;
 };
 
-export type OpsOverviewResponse = {
-  collectedAt: string;
+// Lightweight badge check (on mount)
+export type OpsBadgeStatusResponse = {
+  view: 'badge';
+  tier: OpsAccessTier;
   overallStatus: OpsHealthStatus;
+  checkedAt: string;
+};
+
+// Tier 1: Guest (strictly public-safe)
+export type OpsPublicStatusResponse = {
+  view: 'popover';
+  tier: 'public';
+  overallStatus: OpsHealthStatus;
+  uptimeSeconds: number;
+  checkedAt: string;
+};
+
+// Tier 2: Pro (sanitized high-level server & sync metrics; no hostnames, paths, IDs, or quotas)
+export type OpsProStatusResponse = {
+  view: 'popover';
+  tier: 'pro';
+  overallStatus: OpsHealthStatus;
+  uptimeSeconds: number;
+  checkedAt: string;
+  metrics: {
+    dbStatus: 'ready' | 'unavailable';
+    dbLatencyMs: number | null;
+    memUsedPercent: number | null;
+    diskFreePercent: number | null;
+  };
+  sync: {
+    state: 'caught_up' | 'lagging' | 'unavailable';
+    updatedAt: string | null;
+    activeDevices: number | null;
+  };
+};
+
+// Tier 3a: Owner Popover quick glance
+export type OpsOwnerPopoverResponse = {
+  view: 'popover';
+  tier: 'owner';
+  overallStatus: OpsHealthStatus;
+  uptimeSeconds: number;
+  checkedAt: string;
+  telemetrySource: OpsTelemetrySource;
+  snapshotAgeMinutes: number | null;
+  alertCount: number;
+  topAlerts: OpsAlertItem[];
+  metrics: {
+    dbStatus: 'ready' | 'unavailable';
+    dbLatencyMs: number | null;
+    memUsedPercent: number | null;
+    diskFreePercent: number | null;
+    diskFreeBytes: number | null;
+  };
+  containers: Array<{
+    role: string;
+    name: string;
+    state: string;
+    health: OpsContainerSnapshot['health'];
+    memPercent: number | null;
+    restartCount: number | null;
+  }>;
+  sync: {
+    ledgerRevision: number | null;
+    snapshotRevision: number | null;
+    lagRevisions: number | null;
+    activeDevices: number;
+    actionableSessions: number;
+    blockedTokens: number;
+  };
+};
+
+// Tier 3b: Owner Full Modal payload
+export type OpsOwnerFullResponse = {
+  view: 'full';
+  tier: 'owner';
+  overallStatus: OpsHealthStatus;
+  checkedAt: string;
+  telemetrySource: OpsTelemetrySource;
+  snapshotCollectedAt: string | null;
+  snapshotAgeMinutes: number | null;
   alerts: OpsAlertItem[];
   runtime: {
     nodeVersion: string;
@@ -70,18 +164,24 @@ export type OpsOverviewResponse = {
       rssBytes: number;
       heapUsedBytes: number;
       heapTotalBytes: number;
-      externalBytes: number;
     };
-    cgroupMemory: OpsCgroupMemory | null;
-    hostResources: {
+    host: {
       cpuCount: number;
-      loadAvg1m: number;
-      loadAvg5m: number;
-      loadAvg15m: number;
-      totalMemBytes: number;
-      freeMemBytes: number;
-      usedMemPercent: number;
+      loadAvg: [number, number, number];
+      cpuUsagePercent: number | null;
+      memTotalBytes: number;
+      memAvailableBytes: number;
+      memUsedPercent: number;
+      swapTotalBytes: number;
+      swapUsedBytes: number;
     };
+    cgroupMemory: {
+      currentBytes: number;
+      maximumBytes: number;
+      percent: number;
+      workingSetBytes: number | null;
+      workingSetPercent: number | null;
+    } | null;
   };
   database: {
     status: 'ready' | 'unavailable';
@@ -104,6 +204,34 @@ export type OpsOverviewResponse = {
     diskFreePercent: number | null;
     diskStatus: 'ok' | 'warning' | 'critical' | 'unavailable';
     files: OpsDataFileStat[];
+  };
+  containersStatus: OpsProbeStatus;
+  containers: OpsContainerSnapshot[];
+  backupsAndProbes: {
+    localBackup: {
+      status: OpsProbeStatus;
+      createdAt: string | null;
+      ageMinutes: number | null;
+      imageTag: string | null;
+      filesCount: number | null;
+    };
+    offsiteBackup: {
+      status: OpsProbeStatus;
+      verifiedAt: string | null;
+      backupCreatedAt: string | null;
+      ageMinutes: number | null;
+      snapshotId: string | null;
+    };
+    proxy504: {
+      status: OpsProbeStatus;
+      collectedAt: string | null;
+      windowMinutes: number | null;
+      sync504Count: number | null;
+    };
+    monitorState: {
+      status: OpsProbeStatus;
+      failingCheck: string | null;
+    };
   };
   sync: {
     enabled: boolean;
@@ -130,122 +258,12 @@ export type OpsOverviewResponse = {
     };
     recentJobs: OpsSyncJobRow[];
   };
-  backupsAndProbes: {
-    localBackup: {
-      status: OpsProbeStatus;
-      createdAt: string | null;
-      ageMinutes: number | null;
-      imageTag: string | null;
-      filesCount: number | null;
-    };
-    offsiteBackup: {
-      status: OpsProbeStatus;
-      verifiedAt: string | null;
-      backupCreatedAt: string | null;
-      ageMinutes: number | null;
-      snapshotId: string | null;
-    };
-    proxy504: {
-      status: OpsProbeStatus;
-      collectedAt: string | null;
-      windowMinutes: number | null;
-      sync504Count: number | null;
-    };
-    monitorState: {
-      status: OpsProbeStatus;
-      lastStatus: string | null;
-      failingCheck: string | null;
-      since: string | null;
-      lastAlertAt: string | null;
-    };
-  };
-  billing: {
-    readMode: string;
-    publicationMode: string;
-    status: 'ready' | 'stale' | 'unconfigured' | 'unavailable';
-    run: string | null;
-    revision: number | null;
-    liveRevision: number | null;
-    asOf: string | null;
-    window30d: {
-      estimatedCostUsd: string;
-      estimatedTokens: number;
-      unpricedTokens: number;
-      excludedTokens: number;
-      totalTokens: number;
-      coveragePercent: number;
-    } | null;
-  };
+  history: OpsHistoryPoint[];
 };
 
-export const QUOTA_RESET_CYCLES = ['rolling_5h', 'daily', 'weekly', 'monthly', 'manual'] as const;
-export type QuotaResetCycle = (typeof QUOTA_RESET_CYCLES)[number];
-
-export const QUOTA_RESET_KINDS = ['reset', 'exhausted', 'topup', 'window_start'] as const;
-export type QuotaResetKind = (typeof QUOTA_RESET_KINDS)[number];
-
-export type QuotaResetRecord = {
-  id: string;
-  provider: string;
-  accountLabel: string;
-  modelScope: string;
-  cycle: QuotaResetCycle;
-  kind: QuotaResetKind;
-  resetAt: string;
-  nextResetAt: string | null;
-  quotaLabel: string;
-  note: string;
-  createdAt: string;
-  updatedAt: string;
-};
-
-export type QuotaResetStoreData = {
-  version: 1;
-  updatedAt: string | null;
-  records: QuotaResetRecord[];
-};
-
-export type QuotaResetCreateInput = {
-  provider: string;
-  accountLabel?: string;
-  modelScope?: string;
-  cycle: QuotaResetCycle;
-  kind: QuotaResetKind;
-  resetAt: string;
-  nextResetAt?: string | null;
-  quotaLabel?: string;
-  note?: string;
-};
-
-export type QuotaResetUpdateInput = Partial<QuotaResetCreateInput>;
-
-export const QUOTA_PROVIDER_PRESETS = [
-  'Claude Code',
-  'Codex',
-  'Antigravity / Gemini',
-  'Kimi',
-  'DeepSeek',
-  'OpenCode',
-  'Cursor',
-] as const;
-
-export function computeNextResetAt(resetAtIso: string, cycle: QuotaResetCycle): string | null {
-  const baseMs = Date.parse(resetAtIso);
-  if (!Number.isFinite(baseMs)) return null;
-  const date = new Date(baseMs);
-  switch (cycle) {
-    case 'rolling_5h':
-      return new Date(baseMs + 5 * 60 * 60_000).toISOString();
-    case 'daily':
-      return new Date(baseMs + 24 * 60 * 60_000).toISOString();
-    case 'weekly':
-      return new Date(baseMs + 7 * 24 * 60 * 60_000).toISOString();
-    case 'monthly': {
-      const next = new Date(date.getTime());
-      next.setUTCMonth(next.getUTCMonth() + 1);
-      return next.toISOString();
-    }
-    case 'manual':
-      return null;
-  }
-}
+export type OpsStatusResponse =
+  | OpsBadgeStatusResponse
+  | OpsPublicStatusResponse
+  | OpsProStatusResponse
+  | OpsOwnerPopoverResponse
+  | OpsOwnerFullResponse;

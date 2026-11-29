@@ -11,7 +11,6 @@ export type SettingsSearchItem = {
   sectionId: string;
   tabId?: string;
   anchorId?: string;
-  routePath?: string;
   title: { zh: string; en: string };
   sectionLabel: { zh: string; en: string };
   keywords: readonly string[];
@@ -391,17 +390,6 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     title: { zh: '项目与功能开关', en: 'Project surface toggles' },
     sectionLabel: { zh: '项目与功能', en: 'Projects & surfaces' },
     keywords: ['roadmap', 'atlas', 'planning board', 'surface', '路线图', '规划图', '功能开关', '删除项目'],
-    ownerOnly: true,
-  },
-
-  // Operations Console (Owner-only direct route)
-  {
-    id: 'operations-console',
-    sectionId: 'operations',
-    routePath: '/operations',
-    title: { zh: '服务器运维与额度重置面板', en: 'Server operations & quota resets' },
-    sectionLabel: { zh: '站点管理', en: 'Administration' },
-    keywords: ['ops', 'operations', 'server', 'backup', 'disk', 'memory', 'quota', 'reset', '运维', '服务器', '备份', '磁盘', '额度', '重置'],
     ownerOnly: true,
   },
 ];
