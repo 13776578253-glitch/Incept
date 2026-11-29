@@ -11,6 +11,7 @@ import { useBillingPreview } from '../react/hooks/use-billing-preview';
 import { buildReferenceTrendDays } from '../react/sections/overview/reference-cost-trend';
 import { ProjectsSection } from '../react/sections/projects/projects-section';
 import { ModelsSection } from '../react/sections/models/models-section';
+import { CompositionAndModels } from '../react/sections/workbench/composition-and-models';
 import { reconcileDashboardWithBilling } from '../react/reconcile-billing-models';
 import { TokenDashboardFeature } from '../react/token-dashboard-feature';
 
@@ -618,4 +619,27 @@ it('reconciles managed billing prices onto model ranking, models table, sources,
   expect(within(autoReviewRowOwner).queryByText(zh.models.table.unpricedBadge)).toBeNull();
   const opusRow = screen.getByText('claude-opus-5-5').closest('tr')!;
   expect(within(opusRow).getByText(zh.models.table.unpricedBadge)).toBeDefined();
+});
+
+it('keeps excluded automatic-review usage out of workbench pricing warnings', () => {
+  const data = emptyDashboard('30d');
+  data.models = [{
+    ...data.totals,
+    modelName: 'codex-auto-review',
+    displayName: 'Codex Auto-review',
+    provider: 'openai',
+    source: 'Codex CLI',
+    totalTokens: 95_590_000,
+    cost: 0,
+    missingPricing: true,
+    shareOfTokens: 1,
+    shareOfCost: 0,
+    cacheHitRate: 0.8,
+    sessionCount: 1,
+    activeDays: 1,
+  }];
+  render(withMessages(<CompositionAndModels data={data} viewMode="range" selectedDay={null} onInspectModelCache={vi.fn()} />));
+  const row = screen.getByText('Codex Auto-review').closest('tr')!;
+  expect(within(row).queryByText(zh.workbench.unpricedBadge)).toBeNull();
+  expect(row.lastElementChild?.textContent).toBe('—');
 });

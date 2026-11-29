@@ -17,6 +17,7 @@ import {
   formatUsd,
 } from '../../formatters';
 import type { BillingPreview } from '../../hooks/use-billing-preview';
+import { isExcludedBillingModelName } from '../../reconcile-billing-models';
 import {
   IconChevronDown,
   IconChevronLeft,
@@ -309,6 +310,7 @@ export function CompositionAndModels({
 
   const renderModelRow = (model: ModelUsageSummary, isExpanded: boolean) => {
     const isSlot = model.slotStatus === 'configured' || model.totalTokens === 0;
+    const isExcluded = isExcludedBillingModelName(model.modelName);
     const costAvailable = !billingPreview || billingPreview.status === 'ready';
     const modelColor =
       modelColorMap.get(model.modelName) ?? 'var(--chart-other-1, #e05275)';
@@ -348,7 +350,7 @@ export function CompositionAndModels({
               <span className="shrink-0 rounded-full border border-[var(--color-border-subtle)] px-1.5 py-0.5 text-[0.62rem] text-[var(--color-text-soft)]">
                 {t('workbench.configuredSlotBadge')}
               </span>
-            ) : model.missingPricing ? (
+            ) : model.missingPricing && !isExcluded ? (
               <span className="shrink-0 rounded-full bg-[var(--badge-amber-bg)] px-1.5 py-0.5 text-[0.62rem] text-[var(--badge-amber-fg)]">
                 {t('workbench.unpricedBadge')}
               </span>
@@ -401,7 +403,7 @@ export function CompositionAndModels({
         </td>
 
         <td className="py-1.5 pl-2 text-right font-mono tabular-nums whitespace-nowrap text-[var(--color-text)]">
-          {!costAvailable || isSlot
+          {!costAvailable || isSlot || isExcluded
             ? '—'
             : formatKnownCost(model.cost, model.missingPricing)}
         </td>
