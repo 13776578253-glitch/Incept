@@ -71,7 +71,7 @@ export function RoadmapToolbar({
           onClick={onCreateEntry}
           aria-label={createEntryLabel ?? 'New entry'}
           title={createEntryLabel ?? 'New entry'}
-          className="inline-flex size-[28px] shrink-0 items-center justify-center rounded-full border border-[var(--color-accent-border)] bg-[var(--color-accent-soft)] text-[var(--color-accent)] shadow-[var(--shadow-card-sm)] transition-colors hover:border-[var(--color-accent-border,var(--roadmap-border-hover))] hover:bg-[var(--roadmap-card-hover-bg,var(--roadmap-lane-bg))] hover:text-[var(--color-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring-focus)] sm:size-[30px]"
+          className="inline-flex size-[28px] shrink-0 items-center justify-center rounded-full border border-[var(--roadmap-border,var(--color-border))] bg-[var(--roadmap-card-bg,var(--color-bg))] text-[var(--color-text-muted)] shadow-[var(--shadow-card-sm)] transition-colors hover:border-[var(--roadmap-border-hover,var(--color-text-soft))] hover:bg-[var(--roadmap-card-hover-bg,var(--roadmap-lane-bg))] hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring-focus)] sm:size-[30px]"
         >
           <svg
             width="13"
@@ -94,11 +94,11 @@ export function RoadmapToolbar({
           aria-haspopup="listbox"
           aria-expanded={open}
           onClick={() => setOpen((prev) => !prev)}
-          className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-accent-border)] bg-[var(--color-accent-soft)] px-2.5 py-1 text-[length:var(--text-xs)] font-medium text-[var(--color-text)] shadow-[var(--shadow-card-sm)] transition-colors hover:border-[var(--roadmap-border-hover,var(--color-text-soft))] hover:bg-[var(--roadmap-card-hover-bg,var(--roadmap-lane-bg))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring-focus)] sm:px-3.5 sm:py-1.5"
+          className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-border-subtle)] bg-[var(--roadmap-card-bg,var(--roadmap-lane-bg))] px-2.5 py-1 text-[length:var(--text-xs)] font-medium text-[var(--color-text)] shadow-[var(--shadow-card-sm)] transition-colors hover:border-[var(--roadmap-border-hover,var(--color-text-soft))] hover:bg-[var(--roadmap-card-hover-bg,var(--roadmap-lane-bg))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring-focus)] sm:px-3.5 sm:py-1.5"
         >
           <span
             aria-hidden="true"
-            className="inline-flex shrink-0 text-[var(--color-accent)]"
+            className="inline-flex shrink-0 text-[var(--color-text-muted)]"
           >
             <IconProjectTag />
           </span>
