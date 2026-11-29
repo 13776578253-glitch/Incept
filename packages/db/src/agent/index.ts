@@ -3,7 +3,7 @@ import { prisma } from '../client';
 import { requireRecentOwnerSession, OwnerAuthError } from '../owner';
 import { RECENT_AUTH_MS } from '../owner/security';
 
-export const AGENT_SOURCES = ['codex','commandcode','claudeCode','geminiCli','antigravity','opencode','zcode','deepseekHarness'] as const;
+export const AGENT_SOURCES = ['codex','commandcode','claudeCode','geminiCli','antigravity','opencode','zcode','deepseekHarness','kimiCode'] as const;
 export class AgentAuthError extends Error {
   constructor(readonly status:number, readonly code:string) { super(code); }
 }

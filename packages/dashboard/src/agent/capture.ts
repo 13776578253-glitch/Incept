@@ -7,6 +7,7 @@ import {decodeHarnessZstd} from '../adapters/local/collectors/harness-zstd';
 import {join,relative,dirname,basename} from 'node:path';
 import {collectCommandCodeEvents} from '../adapters/local/collectors/commandcode';
 import {collectAiusageAndRawAgentEvents} from '../adapters/local/collectors/agents';
+import {kimiCodeEvidence,kimiCodeSessions} from '../adapters/local/collectors/kimi-code';
 import {loadLocalPricingMap, lookupPricing} from '../adapters/local/pricing';
 import {normalizeFile} from '../adapters/local/collectors/common';
 import {hash,nativeEventId} from '../adapters/local/imports/identity';
@@ -30,8 +31,17 @@ const roots:Record<string,string[]>={codex:['.codex/sessions','.codex/archived_s
   antigravity:['antigravity','antigravity-cli','antigravity-ide'].map(x=>'.gemini/'+x+'/conversations'),opencode:['.local/share/opencode'],zcode:['.zcode/cli/db'],deepseekHarness:['.dsh/sessions'],aiusage:['.aiusage']};
 const binary=(value:unknown):unknown=>value instanceof Uint8Array?{blobHash:hash(Buffer.from(value).toString('base64'))}:value;
 const quote=(s:string)=>'"'+s.replaceAll('"','""')+'"';
-function inventory(home:string){return Object.entries(roots).flatMap(([source,dirs])=>dirs.flatMap(dir=>existsSync(join(home,dir))?readdirSync(join(home,dir),{recursive:true,withFileTypes:true}).filter(r=>r.isFile()).map(r=>({source,locator:relative(home,join(r.parentPath,r.name)).replaceAll('\\','/')})):[]))
-  .filter(r=>r.source==='aiusage'?r.locator.endsWith('cache.db'):r.source==='antigravity'?r.locator.endsWith('.db'):/\.(jsonl|json|db|sqlite|jsonl\.zst|jsonl\.zstd)$/.test(r.locator)).sort((a,b)=>a.locator.localeCompare(b.locator));}
+type InventoryItem={source:string;locator:string;sessionId?:string;journalIdentity?:string};
+function inventory(home:string,allowed:TransferSource[]):InventoryItem[]{
+  const native=Object.entries(roots).flatMap(([source,dirs])=>dirs.flatMap(dir=>existsSync(join(home,dir))?readdirSync(join(home,dir),{recursive:true,withFileTypes:true}).filter(r=>r.isFile()).map(r=>({source,locator:relative(home,join(r.parentPath,r.name)).replaceAll('\\','/')})):[]))
+    .filter(r=>r.source==='aiusage'?r.locator.endsWith('cache.db'):r.source==='antigravity'?r.locator.endsWith('.db'):/\.(jsonl|json|db|sqlite|jsonl\.zst|jsonl\.zstd)$/.test(r.locator));
+  const kimi=allowed.includes('kimiCode')?kimiCodeSessions(home).flatMap(({sessionId,state,wires})=>[
+    {source:'kimiCode',locator:relative(home,state).replaceAll('\\','/'),sessionId},
+    ...wires.map(({path,agentId})=>({source:'kimiCode',locator:relative(home,path).replaceAll('\\','/'),sessionId,
+      journalIdentity:hash(['kimi-code-wire/1',sessionId,agentId])})),
+  ]):[];
+  return [...native,...kimi].sort((a,b)=>a.locator.localeCompare(b.locator));
+}
 function dbRows(path:string,scope?:{source:TransferSource;sessionId:string},reader?:string,mask=false){
   const db=new DatabaseSync(path,{readOnly:true});
   try{
@@ -78,6 +88,7 @@ function fileProof(file:File,scope:{source:TransferSource;sessionId:string},read
     const primaryCodexMetaId=scope.source==='codex'?rows.find(r=>r.type==='session_meta'&&typeof r.payload?.id==='string'&&r.payload.id.trim())?.payload?.id:undefined;
     if(scope.source==='codex'&&primaryCodexMetaId===scope.sessionId||scope.source==='claudeCode'&&rows.every(r=>!r.sessionId||r.sessionId===scope.sessionId)&&rows.some(r=>r.sessionId===scope.sessionId)
       ||scope.source==='deepseekHarness'&&rows.some(r=>r.type==='session'&&r.id===scope.sessionId)
+      ||scope.source==='kimiCode'&&file.locator.split('/').at(-4)===scope.sessionId
       ||scope.source==='commandcode'&&'cc-'+basename(file.locator,'.jsonl')===scope.sessionId)anchor=hash(scope.sessionId);
   }else throw Error('UNSUPPORTED_EVIDENCE');
   return {range:{locatorHash:hash(file.locator),identityHash:file.identity,root,envelopeRoot,byteLength:file.byteLength,kind:parts?(reader==='geminiCli'?'json':'sqlite'):'jsonl',...(anchor?{sessionAnchorHash:anchor}:{})},...(parts?{parts}:{})};
@@ -85,7 +96,7 @@ function fileProof(file:File,scope:{source:TransferSource;sessionId:string},read
 // Caller supplies a private disposable snapshot directory and cleans it even on worker termination.
 export async function captureHome(home:string,snapshot:string,allowed:TransferSource[],parents:ParentCapture[]=[],options:CaptureOptions={}):Promise<CaptureResult>{
   mkdirSync(snapshot,{recursive:true,mode:0o700});const files:File[]=[],issues:string[]=[],failed=new Set<string>(),isolations:SessionIsolation[]=[];let bytes=0,snapshotBytes=0;
-  const list=inventory(home).filter(item=>!options.sessionIds?.length||item.source!=='antigravity'||options.sessionIds.includes(basename(item.locator,'.db')));
+  const list=inventory(home,allowed).filter(item=>!options.sessionIds?.length||item.source!=='antigravity'||options.sessionIds.includes(basename(item.locator,'.db')));
   for(const item of list){if(item.source!=='aiusage'&&!allowed.includes(item.source as TransferSource))continue;
     try{const input=join(home,item.locator),st=lstatSync(input),database=/\.(db|sqlite)$/.test(input);
       if(st.isSymbolicLink()||st.size>256*1024**2||(snapshotBytes+=st.size)>4*1024**3||(!database&&(bytes+=st.size)>1024*1024**2))throw Error('CAPTURE_LIMIT');
@@ -94,13 +105,15 @@ export async function captureHome(home:string,snapshot:string,allowed:TransferSo
       if(/\.(db|sqlite)$/.test(input)){const db=new DatabaseSync(input,{readOnly:true});try{db.exec('PRAGMA query_only=ON; PRAGMA busy_timeout=5000;');await backup(db,path);}finally{db.close();}root=hash(dbRows(path));const after=lstatSync(input);if(after.size!==st.size||after.mtimeMs!==st.mtimeMs)throw Error('CHANGED_DURING_READ');}
       else {if(item.source==='deepseekHarness'&&input.endsWith('.zstd')){const compressed=readFileSync(input),decoded=decodeHarnessZstd(compressed);data=Buffer.from(decoded.text);filePath=path.replace(/\.zstd$/,'');writeFileSync(filePath,data,{mode:0o600});root=hash(data.toString('base64'));if(!compressed.equals(readFileSync(input)))throw Error('CHANGED_DURING_READ');if(decoded.error){isolations.push({source:'deepseekHarness',sessionId:'unidentified-file:'+hash(item.locator),reason:'UNREADABLE_COMPRESSED_SUFFIX',affectedRecords:0,unattributedTokens:0,coverage:'prefix',locatorHashes:[hash(item.locator)]});issues.push('deepseekHarness:INTERVAL_ISOLATED');}}
         else if(input.endsWith('.jsonl.zst')){const compressed=readFileSync(input);data=zstdDecompressSync(compressed,{maxOutputLength:256*1024**2});filePath=path.replace(/\.zst$/,'');writeFileSync(filePath,data,{mode:0o600});root=hash(data.toString('base64'));}
-        else {if(input.endsWith('.zst'))throw Error('COMPRESSED_ARCHIVE_REVIEW');data=readFileSync(input);root=hash(data.toString('base64'));writeFileSync(path,data,{mode:0o600});if(root!==hash(readFileSync(input).toString('base64')))throw Error('CHANGED_DURING_READ');}
+        else {if(input.endsWith('.zst'))throw Error('COMPRESSED_ARCHIVE_REVIEW');const raw=readFileSync(input);
+          data=item.source==='kimiCode'&&input.endsWith('wire.jsonl')?kimiCodeEvidence(raw):raw;
+          root=hash(data.toString('base64'));writeFileSync(path,data,{mode:0o600});if(!raw.equals(readFileSync(input)))throw Error('CHANGED_DURING_READ');}
         if(filePath.endsWith('.jsonl')){if(item.source!=='codex'&&item.source!=='deepseekHarness')data.toString('utf8').split('\n').filter(r=>r.trim()).forEach(r=>JSON.parse(r));}else JSON.parse(data.toString('utf8'));}
-      files.push({...item,path:filePath,identity:hash([String(st.dev),String(st.ino),st.birthtimeMs]),byteLength:data?.length??st.size,root,bytes:data});
+      files.push({...item,path:filePath,identity:item.journalIdentity??hash([String(st.dev),String(st.ino),st.birthtimeMs]),byteLength:data?.length??st.size,root,bytes:data});
     }catch(error){if(process.env.INCEPT_CAPTURE_DEBUG)console.error('CAPTURE_FILE_FAILED',item.locator,String(error));rmSync(join(snapshot,item.locator),{force:true});
       if(item.source==='aiusage'){failed.add(item.source);continue;}
       const related=parents.filter(p=>p.header.manifest.scope.source===item.source&&p.proofs.some(p=>p.range.locatorHash===hash(item.locator)));
-      for(const sessionId of related.length?related.map(p=>p.header.manifest.scope.sessionId):['unidentified-file:'+hash(item.locator)])isolations.push({source:item.source as TransferSource,sessionId,reason:'SOURCE_FILE_UNREADABLE',affectedRecords:0,unattributedTokens:0,coverage:'session',locatorHashes:[hash(item.locator)]});
+      for(const sessionId of related.length?related.map(p=>p.header.manifest.scope.sessionId):[item.sessionId??'unidentified-file:'+hash(item.locator)])isolations.push({source:item.source as TransferSource,sessionId,reason:'SOURCE_FILE_UNREADABLE',affectedRecords:0,unattributedTokens:0,coverage:'session',locatorHashes:[hash(item.locator)]});
       issues.push(item.source+':SESSION_ISOLATED');}}
   // Pricing configuration is read-only. It is never part of the uploaded raw snapshot.
   const pricing=loadLocalPricingMap(home,{aliases:{},prices:{},updatedAt:0});
@@ -113,7 +126,7 @@ export async function captureHome(home:string,snapshot:string,allowed:TransferSo
   for(const diagnostic of agents.harnessDiagnostics){isolations.push({source:'deepseekHarness',sessionId:diagnostic.sessionId??'unidentified-file:'+hash(diagnostic.sourceFile),reason:diagnostic.reason,affectedRecords:diagnostic.affectedRecords,unattributedTokens:0,coverage:'prefix',locatorHashes:files.filter(file=>normalizeFile(file.path)===normalizeFile(diagnostic.sourceFile)).map(file=>hash(file.locator))});issues.push('deepseekHarness:INTERVAL_ISOLATED');}
   if(cc.errors.length)failed.add('commandcode');for(const error of agents.errors){
     if(process.env.INCEPT_CAPTURE_DEBUG)console.error('COLLECTOR_FAILED',error);
-    const source=Object.entries({codex:/codex/i,geminiCli:/gemini/i,antigravity:/antigravity/i,claudeCode:/claude/i,opencode:/opencode/i,zcode:/zcode/i,deepseekHarness:/harness/i,aiusage:/indexed|aiusage/i}).find(([,pattern])=>pattern.test(error))?.[0];
+    const source=Object.entries({codex:/codex/i,geminiCli:/gemini/i,antigravity:/antigravity/i,claudeCode:/claude/i,opencode:/opencode/i,zcode:/zcode/i,deepseekHarness:/harness/i,kimiCode:/^kimiCode:/,aiusage:/indexed|aiusage/i}).find(([,pattern])=>pattern.test(error))?.[0];
     if(source&&allowed.includes(source as TransferSource)){if(options.tolerantIncomplete){issues.push(source+':INCOMPLETE_DATA');if(/session openings/i.test(error))issues.push(source+':UNKNOWN_OPENING');}else failed.add(source);issues.push(source+':COLLECTOR_INCOMPLETE');}else if(!source){issues.push('sources:COLLECTOR_INCOMPLETE');for(const item of allowed)failed.add(item);}
   }
   const rows=[...cc.events,...agents.events.filter(r=>r.sourceId!=='commandcode'||!r.sourceFile||!commandFiles.has(normalizeFile(r.sourceFile)))];

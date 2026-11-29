@@ -1,5 +1,6 @@
 'use client';
 import {useEffect,useState} from 'react';
+import {TRANSFER_SOURCES} from '@incept/dashboard/domain';
 type Device={id:string;name:string;tokenHint:string;revokedAt:string|null;lastUsedAt:string|null;allowedSources:string[]};
 type SyncReview={id:number|string;source:string;sessionSummary:string;code:string;createdAt:string;oldDataRetained:boolean;nextStep:string};
 export function SyncDevicesPanel({language,embedded=false}:{language:'zh'|'en';embedded?:boolean}) {
@@ -9,8 +10,8 @@ export function SyncDevicesPanel({language,embedded=false}:{language:'zh'|'en';e
   const [legacyId,setLegacyId]=useState('');
   const [reviews,setReviews]=useState<SyncReview[]|null>(null);
   const [editingSources,setEditingSources]=useState(''),[sourceDraft,setSourceDraft]=useState<string[]>([]);
-  const sources=['codex','commandcode','claudeCode','geminiCli','antigravity','opencode','zcode','deepseekHarness'];
-  const [allowedSources,setAllowedSources]=useState(sources);
+  const sources=TRANSFER_SOURCES;
+  const [allowedSources,setAllowedSources]=useState<string[]>([...sources]);
   useEffect(()=>{const clear=()=>{if(document.visibilityState!=='visible')setSecret(null);};document.addEventListener('visibilitychange',clear);return()=>document.removeEventListener('visibilitychange',clear);},[]);
   async function request(path='',method='GET',body?:unknown) {
     const result=await fetch('/api/dashboard/sync/devices'+path,{method,credentials:'same-origin',cache:'no-store',headers:body===undefined?{}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});

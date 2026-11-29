@@ -92,7 +92,8 @@ export type SourceDescriptionKey =
   | 'opencode'
   | 'zcode'
   | 'geminiCli'
-  | 'deepseekHarness';
+  | 'deepseekHarness'
+  | 'kimiCode';
 
 export type SourceUsageSummary = TokenBreakdown & {
   collectionMode?: 'native' | 'ccusage' | 'indexed' | 'imported' | 'mixed';

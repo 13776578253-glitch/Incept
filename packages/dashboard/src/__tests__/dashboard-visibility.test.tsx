@@ -669,3 +669,20 @@ it('displays published unit rates when expanding a priced Kimi row', () => {
   expect(screen.queryByText(zh.workbench.pricingUnavailable)).toBeNull();
   expect(screen.getByText('$25.24')).toBeDefined();
 });
+
+it.each([0, 2])('inserts model detail immediately after row %s without replacing neighboring models', (index) => {
+  const data = emptyDashboard('30d');
+  const names = ['first-model', 'middle-model', 'last-model'];
+  data.models = names.map((modelName, rank) => ({
+    ...data.totals, modelName, displayName: modelName, provider: 'other', source: 'Kimi Code',
+    totalTokens: (3 - rank) * 1_000_000, missingPricing: false,
+    shareOfTokens: 1 / 3, shareOfCost: 0, cacheHitRate: 0, sessionCount: 1, activeDays: 1,
+  }));
+  const { container } = render(withMessages(<CompositionAndModels data={data} viewMode="range" selectedDay={null} onInspectModelCache={vi.fn()} />));
+  const button = screen.getByRole('button', { name: zh.workbench.expandRow.replace('{model}', names[index]) });
+  const parent = button.closest('tr');
+  const before = [...container.querySelectorAll('tbody tr')];
+  fireEvent.click(button);
+  expect(parent?.nextElementSibling?.getAttribute('data-expanded-detail')).toBe('true');
+  expect([...container.querySelectorAll('tbody tr:not([data-expanded-detail])')]).toEqual(before);
+});

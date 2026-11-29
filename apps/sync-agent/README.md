@@ -1,6 +1,8 @@
 # Incept Windows Sync Agent
 
-Windows 当前登录用户的便携 Node.js 应用。默认每 300 秒扫描一次，复用 Dashboard 的七来源 collectors，通过 HTTPS 上传 v2 manifest/分页数据。Dashboard 的默认 v1 读取与人工 Import 保持原状。
+Windows 当前登录用户的便携 Node.js 应用。默认每 300 秒扫描一次，复用 Dashboard 的采集器，通过 HTTPS 上传 v2 manifest 和分页数据。
+
+Kimi Code 桌面版与 CLI 共用 `~/.kimi-code/sessions`。Agent 将两端的逐次 Token 用量归入 `kimiCode`，同一会话跨端续用时继续按原会话同步。升级已有设备后，在 Owner 设置的「Token 同步设备」中为该设备授权 `kimiCode`。
 
 ## 构建与绑定
 

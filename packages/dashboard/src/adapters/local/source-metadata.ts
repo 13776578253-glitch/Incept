@@ -14,4 +14,5 @@ export const SOURCE_META: Array<{
     { sourceId: 'zcode', label: 'ZCode', descriptionKey: 'zcode' },
     { sourceId: 'geminiCli', label: 'Gemini CLI', descriptionKey: 'geminiCli' },
     { sourceId: 'deepseekHarness', label: 'DeepSeek Harness', descriptionKey: 'deepseekHarness' },
+    { sourceId: 'kimiCode', label: 'Kimi Code', descriptionKey: 'kimiCode' },
   ];

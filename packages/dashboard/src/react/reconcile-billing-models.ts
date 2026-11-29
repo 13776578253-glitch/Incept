@@ -45,6 +45,7 @@ const SOURCE_LABEL_TO_CHANNEL = new Map<string, TransferSource>([
   ['Antigravity', 'antigravity'],
   ['Claude Code', 'claudeCode'],
   ['DeepSeek Harness', 'deepseekHarness'],
+  ['Kimi Code', 'kimiCode'],
   ['Gemini CLI', 'geminiCli'],
   ['OpenCode', 'opencode'],
   ['ZCode', 'zcode'],

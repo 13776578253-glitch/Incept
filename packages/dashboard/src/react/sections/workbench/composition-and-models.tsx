@@ -251,15 +251,6 @@ export function CompositionAndModels({
   const visibleModels = filteredModels.slice(pageStart, pageStart + MODELS_PAGE_SIZE);
   const maxModelTokens = Math.max(1, ...filteredModels.map((m) => m.totalTokens || 0));
 
-  const expandedIdx = expandedModel
-    ? visibleModels.findIndex((m) => m.modelName === expandedModel)
-    : -1;
-  const isLastRowUpwardOverlay =
-    expandedIdx >= 1 && expandedIdx === visibleModels.length - 1;
-  const replacedNextIdx =
-    expandedIdx >= 0 && expandedIdx < visibleModels.length - 1 ? expandedIdx + 1 : -1;
-  const appendRowPricing = expandedIdx === 0 && visibleModels.length === 1;
-
   const switchPage = (nextPage: number) => {
     const clamped = Math.max(1, Math.min(totalPages, nextPage));
     setPage(clamped);
@@ -466,49 +457,12 @@ export function CompositionAndModels({
               </tr>
             </thead>
             <tbody>
-              {visibleModels.map((model, idx) => {
-                // Upward in-place overlay when the bottom-most row is expanded: lift it into idx - 1 and show pricing below
-                if (isLastRowUpwardOverlay) {
-                  const lastModel = visibleModels[expandedIdx];
-                  if (idx === expandedIdx - 1) {
-                    return <Fragment key={lastModel.modelName}>{renderModelRow(lastModel, true)}</Fragment>;
-                  }
-                  if (idx === expandedIdx) {
-                    return (
-                      <tr
-                        key={`pricing-${lastModel.modelName}`}
-                        data-expanded-detail="true"
-                        className="h-[40px]"
-                      >
-                        <td colSpan={9} className="px-4 py-1.5 text-[0.71rem]">
-                          {renderPricingContent(lastModel)}
-                        </td>
-                      </tr>
-                    );
-                  }
-                }
-
-                // Downward in-place overlay: when an earlier row is expanded, replace the next row's slot directly
-                if (idx === replacedNextIdx && expandedIdx >= 0) {
-                  const ownerModel = visibleModels[expandedIdx];
-                  return (
-                    <tr
-                      key={`pricing-${ownerModel.modelName}`}
-                      data-expanded-detail="true"
-                      className="h-[40px]"
-                    >
-                      <td colSpan={9} className="px-4 py-1.5 text-[0.71rem]">
-                        {renderPricingContent(ownerModel)}
-                      </td>
-                    </tr>
-                  );
-                }
-
-                const isExpanded = expandedIdx === idx;
+              {visibleModels.map((model) => {
+                const isExpanded = expandedModel === model.modelName;
                 return (
                   <Fragment key={model.modelName}>
                     {renderModelRow(model, isExpanded)}
-                    {isExpanded && appendRowPricing ? (
+                    {isExpanded ? (
                       <tr
                         key={`pricing-${model.modelName}`}
                         data-expanded-detail="true"

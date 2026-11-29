@@ -16,13 +16,14 @@ import {resumeReviewed} from './review';
 import {reconcileHeads} from './review';
 import {resumeHeld} from './resume';
 import {verifyLineage} from './verify-lineage';
+import {version} from '../package.json';
 const argv=process.argv.slice(2),command=argv[0],option=(key:string)=>{const i=argv.indexOf('--'+key);return i<0?undefined:argv[i+1];};
 const directory=resolve(option('state')??join(process.env.LOCALAPPDATA??homedir(),'Incept','sync-agent'));
 const output=(v:unknown)=>console.log(JSON.stringify(v));
 function log(code:string){const file=join(directory,'agent.log');try{if(existsSync(file)&&statSync(file).size>512*1024){for(let i=2;i>=0;i--){const from=i?file+'.'+i:file;if(existsSync(from))renameSync(from,file+'.'+(i+1));}}appendFileSync(file,JSON.stringify({at:new Date().toISOString(),code})+'\n',{mode:0o600});}catch{}}
 async function stdinToken(){let value='';for await(const chunk of process.stdin){value+=chunk.toString();if(value.length>256)throw Error('TOKEN_INPUT_LIMIT');}return value.trim();}
 async function main(){
-  if(command==='version'){output({version:'0.1.0',node:process.version});return;}
+  if(command==='version'){output({version,node:process.version});return;}
   if(command==='status'){if(!existsSync(join(directory,'config.json'))){output({configured:false,running:false,paused:false});return;}const state=new AgentState(directory);try{const running=await isRunning(directory);output({configured:true,...state.status(),running,paused:state.get('paused')===true,remoteOnline:running&&state.get('remoteOnline')===true});}finally{state.close();}return;}
   if(command==='pause'||command==='resume'){
     if(!existsSync(join(directory,'config.json')))throw Error('AGENT_NOT_CONFIGURED');
