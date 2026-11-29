@@ -1004,6 +1004,14 @@ html.dark[data-accent='amber'] {
   --color-accent-fg: #231708;
 }
 
+[data-roadmap-surface] {
+  --roadmap-entry-secondary-fg: color-mix(in oklab, var(--color-text) 68%, transparent);
+  --roadmap-entry-summary-fg: color-mix(in oklab, var(--color-text) 76%, transparent);
+  --roadmap-entry-meta-fg: color-mix(in oklab, var(--color-text) 64%, transparent);
+  --roadmap-entry-chip-bg: color-mix(in oklab, var(--color-text) 3%, transparent);
+  --roadmap-entry-chip-border: color-mix(in oklab, var(--color-text) 8%, transparent);
+}
+
 [data-roadmap-surface='roadmap'] {
   --roadmap-entry-card-bg: light-dark(color-mix(in oklab, var(--roadmap-card-bg) 25%, var(--color-surface)), var(--roadmap-card-bg));
   --roadmap-entry-card-hover-bg: light-dark(color-mix(in oklab, var(--roadmap-card-hover-bg) 15%, var(--color-surface)), var(--roadmap-card-hover-bg));
