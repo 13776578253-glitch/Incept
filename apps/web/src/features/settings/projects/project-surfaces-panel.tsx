@@ -1,13 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-
-type Project = {
-  key: string;
-  name: { en: string; zh: string };
-  roadmapEnabled: boolean;
-  atlasEnabled: boolean;
-};
+import type { RoadmapProject as Project } from '@incept/roadmap/domain';
+import { RoadmapImportSettings } from './roadmap-import-settings';
 
 // 常见中英双向映射词典
 const ZH_EN_EXACT_MAP: Record<string, string> = {
@@ -229,9 +224,13 @@ function resolveUniqueKey(base: string, existingKeys: string[]): string {
 export function ProjectSurfacesPanel({
   initialProjects,
   language,
+  returnTo,
+  onRoadmapImported,
 }: {
   initialProjects: Project[];
   language: 'en' | 'zh';
+  returnTo?: string | null;
+  onRoadmapImported?: () => void;
 }) {
   const [projects, setProjects] = useState(initialProjects);
   const [pending, setPending] = useState<string | null>(null);
@@ -541,6 +540,7 @@ export function ProjectSurfacesPanel({
           </div>
         )}
       </div>
+      <RoadmapImportSettings projects={projects} language={language} returnTo={returnTo} onImported={onRoadmapImported} />
     </section>
   );
 }

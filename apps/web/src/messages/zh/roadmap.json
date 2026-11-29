@@ -7,7 +7,6 @@
   "switcherLabel": "Roadmaps",
   "boardLabel": "Roadmap board",
   "lanePickerLabel": "选择阶段列",
-  "importLabel": "导入",
   "createEntryLabel": "新建提议",
   "projectSelectLabel": "选择项目",
   "emptyState": "暂无包含看板的路线图项目",
@@ -25,15 +24,6 @@
     "lastUpdated": "最后更新于",
     "createdLabel": "创建于",
     "pendingDetail": "待补充说明"
-  },
-  "importSucceeded": "导入完成",
-  "importFailed": "导入失败",
-  "importFeedback": {
-    "successEyebrow": "导入完成",
-    "successTitle": "条目已成功追加",
-    "successDescription": "清单中的条目已成功写入数据库并追加至当前看板",
-    "errorEyebrow": "导入未完成",
-    "errorTitle": "未能导入条目"
   },
   "error": {
     "title": "路线图未能加载",

@@ -20,11 +20,13 @@ describe('searchSettingsItems', () => {
     expect(searchSettingsItems('曲库', 'zh', 'guest')).toEqual([]);
     expect(searchSettingsItems('授权码', 'zh', 'guest')).toEqual([]);
     expect(searchSettingsItems('路线图', 'zh', 'guest')).toEqual([]);
+    expect(searchSettingsItems('roadmap import', 'en', 'pro')).toEqual([]);
 
     expect(searchSettingsItems('曲库', 'zh', 'owner').map((item) => item.id)).toContain('music-libraries');
     expect(searchSettingsItems('授权码', 'zh', 'owner').map((item) => item.id)).toContain('account-grants');
     expect(searchSettingsItems('同步设备', 'zh', 'owner').map((item) => item.id)).toContain('account-devices');
     expect(searchSettingsItems('路线图', 'zh', 'owner').map((item) => item.id)).toContain('projects-list');
+    expect(searchSettingsItems('路线图导入', 'zh', 'owner').map((item) => item.id)).toContain('projects-import');
     expect(searchSettingsItems('Owner 登录', 'zh', 'owner')).toEqual([]);
   });
 });

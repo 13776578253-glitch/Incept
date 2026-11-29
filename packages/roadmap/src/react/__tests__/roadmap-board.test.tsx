@@ -37,22 +37,16 @@ const chrome: RoadmapChrome = {
   },
   confirmDelete: 'Delete this proposal? This cannot be undone.',
   saveFailed: 'Save failed — changes were rolled back.',
-  importSucceeded: 'Import complete.',
-  importFailed: 'Import failed.',
   lastUpdated: 'Last updated',
   createdLabel: 'Created',
   pendingDetail: 'Pending specification',
-  importLabel: 'Import',
   createEntryLabel: 'New proposal',
   projectSelectLabel: 'Select project',
 };
 
 const zhChrome: RoadmapChrome = {
   ...chrome,
-  importLabel: '导入',
   projectSelectLabel: '选择项目',
-  importSucceeded: '导入完成',
-  importFailed: '导入失败',
 };
 
 afterEach(() => {
@@ -508,7 +502,7 @@ describe('RoadmapSwitcher', () => {
 
 describe('RoadmapToolbar', () => {
   // 项目切换下拉：选项跳转至对应项目的默认首板。
-  it('renders the import button and project dropdown as anchor navigation', async () => {
+  it('renders the project dropdown as anchor navigation', async () => {
     const repository = createFixtureRoadmapRepository();
     const projects = await repository.listProjects();
 
@@ -526,7 +520,6 @@ describe('RoadmapToolbar', () => {
       />,
     );
 
-    expect(screen.getByRole('button', { name: '导入' })).toBeTruthy();
     // 右侧下拉展示项目名，选项指向项目内首板。
     const trigger = screen.getByRole('button', { name: '项目一' });
     fireEvent.click(trigger);
@@ -539,57 +532,7 @@ describe('RoadmapToolbar', () => {
   });
 
   // 导入门禁与交互：非 Owner 隐藏导入按钮；选择文件后自动绑定当前项目并发起 POST 导入。
-  it('hides Import for non-owners and uploads a JSON manifest for the owner', async () => {
-    const repository = createFixtureRoadmapRepository();
-    const roadmaps = await repository.listRoadmaps();
-    const projects = await repository.listProjects();
-    const props = {
-      projects,
-      currentProjectKey: projects[0].key,
-      locale: 'zh' as const,
-      chrome: zhChrome,
-      hrefs: {
-        'project-one': '/zh/roadmap?project=project-one',
-        'project-two': '/zh/roadmap?project=project-two',
-      },
-    };
-
-    const anonymous = render(<RoadmapToolbar {...props} canEdit={false} />);
-    expect(anonymous.queryByRole('button', { name: '导入' })).toBeNull();
-    anonymous.unmount();
-
-    const spy = stubFetchEcho({
-      key: 'imported',
-      roadmap: 'sample-roadmap',
-      order: 10,
-      status: 'reviewing',
-      type: 'feature',
-      priority: 'middle',
-      title: { en: 'Imported', zh: '导入条目' },
-      summary: { en: 'From manifest', zh: '来自清单' },
-    });
-    render(<RoadmapToolbar {...props} canEdit />);
-
-    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
-    const file = new File(['{}'], 'manifest.json', { type: 'application/json' });
-    Object.defineProperty(file, 'text', {
-      value: async () => JSON.stringify({ entries: [] }),
-    });
-
-    fireEvent.change(input, { target: { files: [file] } });
-
-    await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
-
-    const [url, init] = spy.mock.calls[0];
-
-    expect(String(url)).toBe('/api/internal/roadmap/import?projectKey=project-one');
-    expect(init?.method).toBe('POST');
-    expect(await screen.findByText('导入完成')).toBeTruthy();
-    expect(await screen.findByText('已成功向当前看板追加 1 个条目')).toBeTruthy();
-  });
-
-  // 新建入口固定在 Import 左侧，只有宿主注入回调时才渲染。
-  it('puts the create action immediately left of Import', async () => {
+  it('keeps the create action and project selector without an import action', async () => {
     const repository = createFixtureRoadmapRepository();
     const projects = await repository.listProjects();
     const onCreateEntry = vi.fn();
@@ -615,14 +558,8 @@ describe('RoadmapToolbar', () => {
     );
 
     const createButton = screen.getByRole('button', { name: '新建提议' });
-    const importButton = screen.getByRole('button', { name: '导入' });
-
-    expect(
-      createButton.compareDocumentPosition(importButton) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(
-      importButton.compareDocumentPosition(createButton) & Node.DOCUMENT_POSITION_PRECEDING,
-    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '导入' })).toBeNull();
+    expect(screen.getByRole('button', { name: projects[0].name.zh })).toBeTruthy();
 
     fireEvent.click(createButton);
     expect(onCreateEntry).toHaveBeenCalledTimes(1);

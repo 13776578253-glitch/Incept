@@ -69,7 +69,7 @@ function fakeDeps(
     reader: {
       listProjects: async () => [board.roadmap.project],
       getProject: async () => board.roadmap.project,
-      listRoadmaps: async () => [board.roadmap],
+      listRoadmaps: async () => [board.roadmap, { ...board.roadmap, key: 'sample-atlas' }],
       listBoard: async () => board,
     },
     writer,
@@ -275,6 +275,23 @@ describe('roadmap route handlers', () => {
     expect(boundRes.status).toBe(200);
     const boundPayload = (await boundRes.json()) as { entries: RoadmapEntry[] };
     expect(boundPayload.entries[0].roadmap).toBe('sample-roadmap');
+
+    const settingsImport = await createRoadmapImportRoute(fakeDeps(true)).POST(new Request(
+      'http://localhost/api/internal/roadmap/import?projectKey=project-one&surface=atlas',
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ entries: [{
+          status: 'reviewing',
+          type: 'feature',
+          priority: 'middle',
+          title: { en: 'Planning entry', zh: '规划条目' },
+          summary: { en: 'From Settings', zh: '来自设置' },
+        }] }),
+      },
+    ));
+    expect(settingsImport.status).toBe(200);
+    expect(await settingsImport.json()).toMatchObject({ entries: [{ roadmap: 'sample-atlas' }] });
 
     // 字段不匹配直接报错拒绝测试：条目 roadmapKey 与目标不符
     const mismatchReq = new Request(

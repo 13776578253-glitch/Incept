@@ -120,7 +120,7 @@ export function SettingsPageContent({
         ) : selectedSection.id === 'docs' && viewerRole === 'owner' && docs ? (
           <DocsSettingsPanel page={docs} />
         ) : selectedSection.id === 'projects' && viewerRole === 'owner' ? (
-          <ProjectSurfacesPanel initialProjects={projects} language={language} />
+          <ProjectSurfacesPanel initialProjects={projects} language={language} returnTo={returnTo} onRoadmapImported={() => router.refresh()} />
         ) : selectedSection.id === 'language' ? (
           <LanguageSettingsPanel documentLanguage={documentLanguage} />
         ) : selectedSection.id === 'account' ? (

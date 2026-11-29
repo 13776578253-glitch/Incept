@@ -8,14 +8,14 @@
 
 1. **纯人工清单维护（No Auto-Derivation）**：
    导入功能仅消费用户显式上传的结构化 JSON 清单，绝不自动读取、抓取或解析 `docs/*` 中的 Markdown 文档（反自动派生硬性约束）。
-2. **上下文自动绑定（Context-Bound）**：
-   导入按钮严格绑定当前用户所在的「项目」以及「页面表面」（路线图或规划图）。默认导入的数据自动写入当前选中的看板；如果上传文件中的字段声明了项目或看板，必须与当前环境一致，否则直接抛错阻断。
+2. **目标自动绑定（Target-Bound）**：
+   导入弹窗严格绑定用户选择的「项目」以及「页面表面」（路线图或规划图）。从某个看板进入设置时会预选对应目标，用户也可以改选其他已启用的项目和看板。如果上传文件中的字段声明了项目或看板，必须与所选目标一致，否则直接抛错阻断。
 3. **纯追加、绝不覆盖（Append-Only, No Overwrite）**：
    导入是纯增量追加逻辑，绝不是整板重置或覆盖替换。若导入清单中指定的 `key` 与数据库中已有条目产生冲突，事务立即全量回滚并报错，禁止静默覆盖已有条目。
 4. **完整双语对等校验（Bilingual Parity）**：
    所有文本字段（标题、摘要、详情、链接显示名）必须严格成对提供中文（`zh`）与英文（`en`），严禁缺损单侧。
-5. **交互提示对齐（Toast Alignment）**：
-   无论成功还是失败，均采用右上角悬浮毛玻璃卡片（严格复用 `DocsImportSuccessToast` 设计规范），清晰展示导入结果或精确报错原因。
+5. **弹窗内联反馈（Inline Dialog Feedback）**：
+   成功数量与失败原因直接显示在导入弹窗中，不再使用右上角 Toast。
 
 ---
 
@@ -23,22 +23,22 @@
 
 ```
 [前端操作]
-1. 用户在 /zh/atlas/roadmap?project=xxx&surface=roadmap (或 surface=atlas) 页面
-2. 点击顶栏右侧「导入 (Import)」按钮，选择本地 .json 清单文件
-3. RoadmapToolbar 读取文件，解析 JSON
-4. 前端拼接上下文参数：
-   POST /api/internal/roadmap/import?projectKey=${currentProjectKey}&surface=${activeSurface}&roadmapKey=${currentRoadmapKey}
+1. 用户进入「设置 → 项目与功能 → 数据导入」；从看板进入时 returnTo 会带上来源项目和表面
+2. 点击「打开导入」，确认或改选目标项目和看板，再选择本地 .json 清单文件
+3. RoadmapImportSettings 读取文件，解析 JSON
+4. 前端拼接目标参数，由服务端解析实际看板：
+   POST /api/internal/roadmap/import?projectKey=${selectedProjectKey}&surface=${selectedSurface}
    Body: 清单 JSON 内容
 
 [服务端校验与写入 - 单事务]
 5. 身份鉴权：guardOwner() 验证必须具备 owner 权限且同源请求，非 owner 返回 404
-6. 上下文校验：
+6. 目标校验：
    - 检查 projectKey 是否存在，且该项目对应的 surface 功能未被锁定/禁用
-   - 检查 roadmapKey 是否存在，且确实属于该 projectKey
+   - 根据 projectKey + surface 查找目标 roadmapKey；兼容显式 roadmapKey 参数并检查项目归属
 7. 清单解析与字段强校验 (parseImportManifest)：
-   - 顶层若声明 projectKey / surface / roadmapKey，必须与 Query 参数完全一致
-   - 遍历 entries 数组：若条目声明了 roadmapKey / projectKey / surface，必须与当前目标匹配
-   - 若条目未指定 roadmapKey，自动补全为当前上下文看板标识
+   - 顶层若声明 projectKey / surface / roadmapKey，必须与所选目标完全一致
+   - 遍历 entries 数组：若条目声明了 roadmapKey / projectKey / surface，必须与所选目标匹配
+   - 若条目未指定 roadmapKey，自动补全为所选目标看板标识
    - 校验 status 是否在目标看板的列定义中存在
    - 校验 type / priority 枚举合法性
    - 校验 title / summary 双语非空
@@ -52,21 +52,20 @@
 
 [前端反馈]
 10. 导入成功：
-    - 右上角弹出 Emerald 绿色悬浮卡片（展示导入条目总数）
-    - 4.2 秒后自动收起
-    - 触发 onChanged() 回调，无刷新更新看板卡片列表
+    - 在弹窗中显示追加条目数量
+    - 清空文件选择并调用 router.refresh() 更新服务端数据
 11. 导入失败：
-    - 右上角弹出 Rose 红色悬浮卡片（展示后端返回的具体原因，如标识冲突、字段不匹配等）
-    - 支持手动点击 ✕ 关闭，或 6 秒后自动收起
+    - 在弹窗中显示后端返回的具体原因，如标识冲突、字段不匹配等
+    - 保留弹窗和当前目标，便于修正后重试
 ```
 
 ---
 
 ## 3. 接受的 JSON 数据结构
 
-### 3.1 极简推荐结构（缺省看板标识，自动绑定当前页面）
+### 3.1 极简推荐结构（缺省看板标识，自动绑定所选目标）
 
-最推荐的清单格式。条目中无需硬编码项目或看板标识，上传至哪个项目的哪个看板，就会自动追加到该看板下：
+最推荐的清单格式。条目中无需硬编码项目或看板标识，在导入弹窗中选择哪个项目的哪个看板，就会自动追加到该看板下：
 
 ```json
 {
@@ -160,7 +159,7 @@
 | :--- | :--- | :--- | :--- |
 | `entries` | `Array<Entry>` | **是** | 待追加导入的条目列表，不能为空数组。 |
 | `projectKey` | `string` | 否 | 显式声明目标项目标识。**若提供，必须与当前所在项目严格一致**，否则报错。 |
-| `surface` | `"roadmap" \| "atlas"` | 否 | 显式声明页面表面类型（`roadmap` 为路线图，`atlas` 为规划图）。**若提供，必须与当前页面表面严格一致**。 |
+| `surface` | `"roadmap" \| "atlas"` | 否 | 显式声明目标表面类型（`roadmap` 为路线图，`atlas` 为规划图）。**若提供，必须与所选表面严格一致**。 |
 | `roadmapKey` | `string` | 否 | 显式声明看板标识。**若提供，必须与当前选中的看板完全一致**。 |
 
 ### 4.2 条目字段（Entry Object）
@@ -173,9 +172,9 @@
 | `type` | `string` | **是** | 条目类型，仅限：`"feature"`（功能）、`"improvement"`（改进）、`"maintenance"`（维护）。 |
 | `priority` | `string` | **是** | 优先级，仅限：`"high"`（高）、`"middle"`（中）、`"low"`（低）、`"none"`（无）。 |
 | `key` | `string` | 否 | 条目全局唯一自定义标识（仅限小写英文、数字与中划线）。**若提供且数据库已存在，将直接报错拒绝导入（防覆盖）**；若不提供，系统会自动根据英文标题生成防碰撞 slug。 |
-| `roadmapKey` | `string` | 否 | 归属看板标识。**默认自动填充为当前看板标识**。若显式提供，必须与当前看板标识一致，否则报错拒绝。 |
-| `projectKey` | `string` | 否 | 归属项目标识。默认不检查；若显式提供，必须与当前项目一致。 |
-| `surface` | `string` | 否 | 归属表面标识。默认不检查；若显式提供，必须与当前页面一致。 |
+| `roadmapKey` | `string` | 否 | 归属看板标识。**默认自动填充为所选目标看板标识**。若显式提供，必须与所选目标看板标识一致，否则报错拒绝。 |
+| `projectKey` | `string` | 否 | 归属项目标识。默认不检查；若显式提供，必须与所选项目一致。 |
+| `surface` | `string` | 否 | 归属表面标识。默认不检查；若显式提供，必须与所选表面一致。 |
 | `detail` | `LocalizedText` | 否 | 详情弹窗长说明对象 `{ "en": "...", "zh": "..." }`。如无需要可省略。 |
 | `order` | `number` | 否 | 卡片在列内的排序位置。若不提供，系统自动计算为该看板当前最大位置 `+ 10`。 |
 | `links` | `Array<Link>` | 否 | 关联链接列表。每项包含 `{ label: LocalizedText, href: string }`。 |
@@ -221,7 +220,7 @@
 | 错误信息 (Error Message) | 触发原因 | 解决办法 |
 | :--- | :--- | :--- |
 | `the entry "xxx" already exists; import only appends new entries and does not overwrite` | 清单中指定的 `key` 已经在数据库中存在。导入为纯追加模式，严禁覆盖现有卡片。 | 移除清单中的 `key` 字段让系统自动生成全新唯一标识，或修改为未占用的自定义 key。 |
-| `"entries[0].roadmapKey" ("xxx") does not match current target roadmap "yyy"` | 条目中填写的 `roadmapKey` 与当前浏览器正在查看的看板不匹配。 | 切换至对应的看板后再点击导入，或者直接在条目中删除 `roadmapKey` 字段（缺省会自动绑定当前看板）。 |
+| `"entries[0].roadmapKey" ("xxx") does not match current target roadmap "yyy"` | 条目中填写的 `roadmapKey` 与导入弹窗选择的看板不匹配。 | 在弹窗中改选对应看板，或者直接在条目中删除 `roadmapKey` 字段（缺省会自动绑定所选看板）。 |
 | `Manifest projectKey "xxx" does not match current project "yyy"` | 清单顶层或条目中声明的 `projectKey` 与当前选择的项目不一致。 | 切换至目标项目，或者从 JSON 清单中删除 `projectKey` 声明。 |
 | `Planning board surface is disabled for project "xxx"` | 当前项目在「设置 -> 项目与功能」中已关闭/屏蔽了规划图功能。 | 在管理员设置中重新开启该项目的规划图，或将数据导入已启用的功能表面。 |
 | `"title" must carry both languages; a missing half is rejected.` | 标题或摘要仅提供了英文或仅提供了中文。 | 确保所有包含文本的字段同时提供完整的 `en` 与 `zh` 键值。 |

@@ -8,14 +8,14 @@ This document is intended for system administrators, engineers, and maintainers.
 
 1. **Human-Maintained Manifests Only (No Auto-Derivation)**:
    The import process only consumes explicitly uploaded JSON files. It strictly never scans, parses, or derives data from `docs/*` Markdown files (mandatory anti-derivation red line).
-2. **Context-Bound Import**:
-   The import action is strictly bound to the active project and current surface (Roadmap or Planning Board). Data is imported into the currently active board by default. If the JSON file declares `projectKey`, `surface`, or `roadmapKey`, these values must strictly match the current active view, or the request is immediately rejected.
+2. **Target-Bound Import**:
+   The import dialog is strictly bound to the selected project and surface (Roadmap or Planning Board). Entering Settings from a board preselects that target, and the user can choose another enabled project and board. If the JSON file declares `projectKey`, `surface`, or `roadmapKey`, these values must strictly match the selected target, or the request is immediately rejected.
 3. **Append-Only, No Overwrite**:
    Import is strictly incremental. It never replaces an entire board. If an entry `key` declared in the manifest already exists in the database, the transaction is immediately rolled back and an error is returned. Silent overwrites are strictly prohibited.
 4. **Bilingual Parity Enforcement**:
    All localized text fields (`title`, `summary`, `detail`, link labels) must provide non-empty values for both English (`en`) and Chinese (`zh`). Missing half of a pair is rejected.
-5. **Toast UI Alignment**:
-   Success and error feedback toasts use a top-right floating card with frosted glass backdrop, rounded corners, and shadow, strictly matching the `DocsImportSuccessToast` visual design.
+5. **Inline Dialog Feedback**:
+   Success counts and error details appear directly inside the import dialog instead of a top-right toast.
 
 ---
 
@@ -23,22 +23,22 @@ This document is intended for system administrators, engineers, and maintainers.
 
 ```
 [Frontend Client]
-1. User navigates to /<locale>/atlas/roadmap?project=<key>&surface=roadmap (or surface=atlas)
-2. User clicks the top-right "Import" button and selects a local .json file
-3. RoadmapToolbar reads and parses the JSON manifest
-4. The client injects the current page context into query parameters:
-   POST /api/internal/roadmap/import?projectKey=${currentProjectKey}&surface=${activeSurface}&roadmapKey=${currentRoadmapKey}
+1. User opens Settings → Projects & surfaces → Data import; returnTo carries the originating project and surface when arriving from a board
+2. User clicks "Open import", confirms or changes the target project and board, then selects a local .json file
+3. RoadmapImportSettings reads and parses the JSON manifest
+4. The client sends the selected target and lets the server resolve its board:
+   POST /api/internal/roadmap/import?projectKey=${selectedProjectKey}&surface=${selectedSurface}
    Body: JSON manifest content
 
 [Backend Validation & Single-Transaction Write]
 5. Authorization: guardOwner() verifies the user is an owner and the request is same-origin; non-owners receive a 404
-6. Context Validation:
+6. Target Validation:
    - Verifies projectKey exists and the target surface is enabled for this project
-   - Verifies roadmapKey exists and belongs to the projectKey
+   - Resolves roadmapKey from projectKey + surface; an explicit roadmapKey remains supported and is checked for project ownership
 7. Manifest Parsing & Strict Field Validation (parseImportManifest):
-   - If the root object specifies projectKey / surface / roadmapKey, it must strictly match query parameters
-   - Iterates through entries: if an entry specifies roadmapKey / projectKey / surface, it must match the active target
-   - If an entry omits roadmapKey, it defaults to the active roadmapKey automatically
+   - If the root object specifies projectKey / surface / roadmapKey, it must strictly match the selected target
+   - Iterates through entries: if an entry specifies roadmapKey / projectKey / surface, it must match the selected target
+   - If an entry omits roadmapKey, it defaults to the selected target roadmapKey automatically
    - Verifies each status maps to an existing column on the target board
    - Validates type and priority enum values
    - Validates title and summary bilingual text pairs
@@ -52,21 +52,20 @@ This document is intended for system administrators, engineers, and maintainers.
 
 [Frontend Feedback]
 10. On Success:
-    - Displays an Emerald floating card at top-right with the count of appended items
-    - Auto-dismisses after 4.2 seconds
-    - Triggers onChanged() to refresh the board smoothly without a page reload
+    - Displays the appended entry count inside the dialog
+    - Clears the file input and calls router.refresh() for fresh server data
 11. On Failure:
-    - Displays a Rose floating card at top-right with the exact failure explanation
-    - Can be dismissed manually via ✕ button, or auto-dismisses after 6 seconds
+    - Displays the exact failure explanation inside the dialog
+    - Keeps the dialog and selected target open for correction and retry
 ```
 
 ---
 
 ## 3. Accepted JSON Structures
 
-### 3.1 Minimal Recommended Structure (Auto-Bound to Active View)
+### 3.1 Minimal Recommended Structure (Auto-Bound to Selected Target)
 
-This is the recommended manifest format. Entries do not need to hardcode the project or board key. Whatever board the user is currently viewing, the items will be appended directly there:
+This is the recommended manifest format. Entries do not need to hardcode the project or board key. Items are appended to the project and board selected in the import dialog:
 
 ```json
 {

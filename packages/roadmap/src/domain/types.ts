@@ -6,6 +6,10 @@ export type LocalizedText = {
 
 export type RoadmapLocale = keyof LocalizedText;
 
+export function isAtlasBoardKey(key: string): boolean {
+  return key.endsWith('-atlas');
+}
+
 // 阶段状态枚举：状态集合保持稳定，显示名称由各看板映射为独立列。
 export const ROADMAP_STATUSES = [
   'reviewing',

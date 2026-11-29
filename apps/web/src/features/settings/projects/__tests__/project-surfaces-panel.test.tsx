@@ -22,6 +22,9 @@ const mockProjects = [
 describe('ProjectSurfacesPanel', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    if (!HTMLDialogElement.prototype.showModal) {
+      HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) { this.open = true; };
+    }
   });
 
   it('renders project list with keys, names and surface toggles', () => {
@@ -37,6 +40,30 @@ describe('ProjectSurfacesPanel', () => {
     expect(zhInputs).toHaveLength(2);
     expect(zhInputs[0]).toHaveValue('项目一');
     expect(zhInputs[1]).toHaveValue('项目二');
+  });
+
+  it('opens import in Settings and submits to the selected project and surface', async () => {
+    const manifest = { entries: [{ title: { zh: '验收条目', en: 'Acceptance entry' } }] };
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json({ entries: manifest.entries }));
+    const onRoadmapImported = vi.fn();
+    render(<ProjectSurfacesPanel initialProjects={mockProjects} language="zh"
+      returnTo="/zh/roadmap?project=project-one&surface=atlas" onRoadmapImported={onRoadmapImported} />);
+
+    fireEvent.click(screen.getByRole('button', { name: '打开导入' }));
+    expect(screen.getByRole('combobox', { name: '目标看板' })).toHaveValue('atlas');
+    fireEvent.change(screen.getByRole('combobox', { name: '目标项目' }), { target: { value: 'project-two' } });
+    expect(screen.getByRole('combobox', { name: '目标看板' })).toHaveValue('roadmap');
+    expect(screen.getByRole('option', { name: '规划图' })).toBeDisabled();
+
+    const file = new File([JSON.stringify(manifest)], 'roadmap.json', { type: 'application/json' });
+    Object.defineProperty(file, 'text', { value: async () => JSON.stringify(manifest) });
+    fireEvent.change(screen.getByLabelText('JSON 文件'), { target: { files: [file] } });
+    fireEvent.click(screen.getByRole('button', { name: '导入' }));
+    expect(await screen.findByText('已追加 1 个条目')).toBeInTheDocument();
+    expect(fetchSpy).toHaveBeenCalledWith('/api/internal/roadmap/import?projectKey=project-two&surface=roadmap', expect.objectContaining({
+      method: 'POST', body: JSON.stringify(manifest),
+    }));
+    expect(onRoadmapImported).toHaveBeenCalledOnce();
   });
 
   it('allows toggling surfaces and prevents turning off both surfaces', async () => {

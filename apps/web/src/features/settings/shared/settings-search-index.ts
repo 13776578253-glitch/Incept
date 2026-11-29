@@ -375,6 +375,15 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
 
   // Projects
   {
+    id: 'projects-import',
+    sectionId: 'projects',
+    anchorId: 'projects-import',
+    title: { zh: '路线图条目导入', en: 'Roadmap entry import' },
+    sectionLabel: { zh: '项目与功能', en: 'Projects & surfaces' },
+    keywords: ['roadmap import', 'planning board import', 'JSON', '路线图导入', '规划图导入', '批量导入'],
+    ownerOnly: true,
+  },
+  {
     id: 'projects-create',
     sectionId: 'projects',
     anchorId: 'projects-create',

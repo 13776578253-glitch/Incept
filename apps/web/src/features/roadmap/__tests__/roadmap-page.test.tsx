@@ -94,8 +94,6 @@ describe('standalone roadmap page', () => {
     }));
     expect(mocks.toolbar.mock.calls[0]?.[0]).toEqual(expect.objectContaining({
       currentProjectKey: project.key,
-      activeSurface: surface,
-      currentRoadmapKey: key,
       canEdit,
       hrefs: { [project.key]: `/${locale}/roadmap?project=project%20one&surface=${surface}` },
     }));

@@ -1,10 +1,4 @@
-import type { Roadmap, RoadmapProject } from '@incept/roadmap/domain';
-
-// 规划图看板标识判定：规划图看板 key 严格以 '-atlas' 结尾。
-// history: 早期以 includes('atlas') 判断导致包含 atlas 字符串的项目 key 产生误判，修正为严格后缀匹配。
-export function isAtlasBoardKey(key: string): boolean {
-  return key.endsWith('-atlas');
-}
+import { isAtlasBoardKey, type Roadmap, type RoadmapProject } from '@incept/roadmap/domain';
 
 export function resolveRoadmapSelection(
   projects: readonly RoadmapProject[],

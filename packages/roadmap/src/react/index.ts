@@ -8,4 +8,5 @@ export * from './roadmap-lane';
 export * from './roadmap-states';
 export * from './roadmap-switcher';
 export * from './roadmap-toolbar';
+export { roadmapRequest } from './request';
 

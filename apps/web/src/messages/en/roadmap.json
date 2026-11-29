@@ -7,7 +7,6 @@
   "switcherLabel": "Roadmaps",
   "boardLabel": "Roadmap board",
   "lanePickerLabel": "Choose a column",
-  "importLabel": "Import",
   "createEntryLabel": "New proposal",
   "projectSelectLabel": "Select project",
   "emptyState": "No roadmap project has a board yet.",
@@ -25,15 +24,6 @@
     "lastUpdated": "Last updated",
     "createdLabel": "Created",
     "pendingDetail": "Pending specification"
-  },
-  "importSucceeded": "Import complete.",
-  "importFailed": "Import failed.",
-  "importFeedback": {
-    "successEyebrow": "Import complete",
-    "successTitle": "Entries successfully appended",
-    "successDescription": "The entries from the manifest have been written to the database and appended to this board.",
-    "errorEyebrow": "Import failed",
-    "errorTitle": "Could not import entries"
   },
   "error": {
     "title": "This map could not be drawn",

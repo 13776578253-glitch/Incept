@@ -59,8 +59,6 @@ export function RoadmapSurface({
         <RoadmapToolbar
           projects={projects}
           currentProjectKey={currentProject.key}
-          activeSurface={activeSurface}
-          currentRoadmapKey={currentRoadmapKey}
           locale={locale}
           chrome={chrome}
           canEdit={canEdit}

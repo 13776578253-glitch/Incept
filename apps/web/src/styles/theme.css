@@ -1004,6 +1004,11 @@ html.dark[data-accent='amber'] {
   --color-accent-fg: #231708;
 }
 
+[data-roadmap-surface='roadmap'] {
+  --roadmap-entry-card-bg: light-dark(color-mix(in oklab, var(--roadmap-card-bg) 25%, var(--color-surface)), var(--roadmap-card-bg));
+  --roadmap-entry-card-hover-bg: light-dark(color-mix(in oklab, var(--roadmap-card-hover-bg) 15%, var(--color-surface)), var(--roadmap-card-hover-bg));
+}
+
 /* Re-derive accent dependent tokens whenever preset, accent, or accent contrast changes (nav active stays neutral) */
 :root,
 html[data-theme-preset],

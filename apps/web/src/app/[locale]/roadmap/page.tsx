@@ -1,12 +1,12 @@
 import { getTranslations } from 'next-intl/server';
 
 import type { RoadmapChrome } from '@incept/roadmap/react';
+import { isAtlasBoardKey } from '@incept/roadmap/domain';
 
 import { WorkspaceShell } from '@/components/layouts/containers/workspace-shell';
 import type { AppLocale } from '@/i18n/config/locales';
 import { withLocalePath } from '@/i18n/utils/locale-path';
 import { createRoadmapRepository, isRoadmapOwner } from '@/server/roadmap/assembly';
-import { isAtlasBoardKey } from '@/server/roadmap/resolve-selection';
 import { RoadmapSurface, SurfaceNavigation } from '@/features/roadmap';
 
 // 路线图与规划图页面：由 ?project= 选定项目，?surface= 选定表面（roadmap | atlas），兼容 ?rd= 参数。
@@ -112,16 +112,9 @@ export default async function RoadmapMapPage({
     },
     confirmDelete: t('modal.confirmDelete'),
     saveFailed: t('modal.saveFailed'),
-    importSucceeded: t('importSucceeded'),
-    importFailed: t('importFailed'),
-    importSuccessEyebrow: t('importFeedback.successEyebrow'),
-    importSuccessTitle: t('importFeedback.successTitle'),
-    importErrorEyebrow: t('importFeedback.errorEyebrow'),
-    importErrorTitle: t('importFeedback.errorTitle'),
     lastUpdated: t('modal.lastUpdated'),
     createdLabel: t('modal.createdLabel'),
     pendingDetail: t('modal.pendingDetail'),
-    importLabel: t('importLabel'),
     createEntryLabel: t('createEntryLabel'),
     projectSelectLabel: t('projectSelectLabel'),
   };
@@ -154,7 +147,7 @@ export default async function RoadmapMapPage({
 
   return (
     <WorkspaceShell>
-      <div className="mx-auto w-full max-w-[1480px] px-4 pt-4 pb-24 sm:px-6 md:pt-7 md:pb-16 min-[1180px]:flex min-[1180px]:h-[calc(100dvh-var(--navbar-height,64px))] min-[1180px]:min-h-[560px] min-[1180px]:flex-col min-[1180px]:overflow-hidden min-[1180px]:px-8 min-[1180px]:pt-8 min-[1180px]:pb-16 xl:px-10 xl:pt-9 xl:pb-20">
+      <div data-roadmap-surface={activeSurface} className="mx-auto w-full max-w-[1480px] px-4 pt-4 pb-24 sm:px-6 md:pt-7 md:pb-16 min-[1180px]:flex min-[1180px]:h-[calc(100dvh-var(--navbar-height,64px))] min-[1180px]:min-h-[560px] min-[1180px]:flex-col min-[1180px]:overflow-hidden min-[1180px]:px-8 min-[1180px]:pt-8 min-[1180px]:pb-16 xl:px-10 xl:pt-9 xl:pb-20">
         <h1 className="sr-only">
           {activeSurface === 'atlas' ? (current?.name[locale] ?? (locale === 'zh' ? '规划图' : 'Planning Board')) : t('page.title')}
         </h1>

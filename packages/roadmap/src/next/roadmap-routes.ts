@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 
+import { isAtlasBoardKey } from '../domain';
 import type { RoadmapEntryPatch } from '../ports';
 
 import {
@@ -186,8 +187,11 @@ export function createRoadmapImportRoute(deps: RoadmapRouteDeps) {
     try {
       const url = new URL(request.url);
       const queryProjectKey = url.searchParams.get('projectKey')?.trim() || undefined;
-      const querySurface = (url.searchParams.get('surface')?.trim() as 'roadmap' | 'atlas' | undefined) || undefined;
+      const querySurface = url.searchParams.get('surface')?.trim() || undefined;
       const queryRoadmapKey = url.searchParams.get('roadmapKey')?.trim() || undefined;
+      if (querySurface !== undefined && querySurface !== 'roadmap' && querySurface !== 'atlas') {
+        return badRequest('Unknown roadmap surface.');
+      }
 
       if (queryProjectKey) {
         const projects = await deps.reader.listProjects();
@@ -203,21 +207,25 @@ export function createRoadmapImportRoute(deps: RoadmapRouteDeps) {
         }
       }
 
-      if (queryRoadmapKey) {
+      let targetRoadmapKey = queryRoadmapKey;
+      if (queryRoadmapKey || (queryProjectKey && querySurface)) {
         const roadmaps = await deps.reader.listRoadmaps();
-        const targetRoadmap = roadmaps.find((item) => item.key === queryRoadmapKey);
+        const targetRoadmap = queryRoadmapKey
+          ? roadmaps.find((item) => item.key === queryRoadmapKey)
+          : roadmaps.find((item) => item.project.key === queryProjectKey && isAtlasBoardKey(item.key) === (querySurface === 'atlas'));
         if (!targetRoadmap) {
-          return badRequest(`Roadmap "${queryRoadmapKey}" does not exist.`);
+          return badRequest(queryRoadmapKey ? `Roadmap "${queryRoadmapKey}" does not exist.` : 'The selected project has no board for this surface.');
         }
         if (queryProjectKey && targetRoadmap.project.key !== queryProjectKey) {
           return badRequest(`Roadmap "${queryRoadmapKey}" does not belong to project "${queryProjectKey}".`);
         }
+        targetRoadmapKey = targetRoadmap.key;
       }
 
       const manifest = parseImportManifest(body, {
         projectKey: queryProjectKey,
         surface: querySurface,
-        roadmapKey: queryRoadmapKey,
+        roadmapKey: targetRoadmapKey,
       });
       const entries = await deps.writer.importEntries(manifest);
 
