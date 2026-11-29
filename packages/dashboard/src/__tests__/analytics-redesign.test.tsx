@@ -234,21 +234,19 @@ describe('dashboard analytics derivation & workbench redesign', () => {
     expect(screen.getByRole('heading', { name: zh.workbench.singleDayTitle })).toBeDefined();
     expect(screen.getByText(zh.workbench.hourlyReadyTitle)).toBeDefined();
 
-    // Return to window view, toggle <1M curated filter off to reveal low-volume test models, expand row in place, and jump to multi-model cache comparison
+    // Return to the range view, reveal low-volume models, and open their inline details.
     fireEvent.click(screen.getByRole('button', { name: zh.workbench.backToRange }));
     fireEvent.click(screen.getByRole('button', { name: zh.workbench.curatedFilterOn }));
     fireEvent.click(screen.getByRole('button', { name: '展开 claude-sonnet 详情' }));
     expect(screen.getByText(new RegExp(zh.workbench.pricingSingleLineLabel))).toBeDefined();
-    // In-place overlay keeps total tbody rows equal to the page model count (2 models -> 2 tr, covering row 2)
-    expect(screen.queryByText('GPT-5')).toBeNull();
+    expect(screen.getByText('GPT-5')).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: '收起 claude-sonnet 详情' }));
     expect(screen.getByText('GPT-5')).toBeDefined();
-    // Expand bottom-most row (gpt-5): overlays the row above in place cleanly and keeps full-width pricing row visible
     const modelsTable = screen.getByRole('table');
     fireEvent.click(screen.getByRole('button', { name: '展开 gpt-5 详情' }));
     expect(screen.getByText(new RegExp(zh.workbench.pricingSingleLineLabel))).toBeDefined();
-    expect(within(modelsTable).queryByText('Claude Sonnet')).toBeNull();
-    expect(within(modelsTable).getByText('GPT-5')).toBeDefined();
+    expect(within(modelsTable).getByText('Claude Sonnet')).toBeDefined();
+    expect(within(modelsTable).getByText('GPT-5').closest('tr')?.nextElementSibling?.getAttribute('data-expanded-detail')).toBe('true');
     fireEvent.click(screen.getByRole('button', { name: '收起 gpt-5 详情' }));
     expect(within(modelsTable).getByText('Claude Sonnet')).toBeDefined();
 

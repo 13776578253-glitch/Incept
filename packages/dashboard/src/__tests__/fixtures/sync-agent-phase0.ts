@@ -75,6 +75,15 @@ export function writePhase0Source(home: string, source: TransferSource, options:
         usage: { inputTokens: input, outputTokens: 20, cacheReadTokens: 10, cacheWriteTokens: 0, totalTokens: input + 30 },
       } })),
     ].map(row => JSON.stringify(row)).join('\n') + '\n');
+  } else if (source === 'kimiCode') {
+    const id = session.startsWith('session_') ? session : 'session_' + session;
+    const directory = join(home, '.kimi-code', 'sessions', 'wd_phase0', id);
+    write(join(directory, 'state.json'), JSON.stringify({ id, cwd }));
+    write(join(directory, 'agents', 'main', 'wire.jsonl'), [
+      { type: 'metadata', protocol_version: '1.5' },
+      ...rows.map(({ at }) => ({ type: 'usage.record', time: at, model,
+        usage: { inputOther: input, output: 20, inputCacheRead: 10, inputCacheCreation: 0 } })),
+    ].map(row => JSON.stringify(row)).join('\n') + '\n');
   } else if (source === 'geminiCli') {
     write(join(home, '.gemini', 'tmp', 'phase0-project', 'chats', 'session-' + session + '.json'), JSON.stringify({
       sessionId: session, messages: rows.map(({ at, id }) => ({ id, model, timestamp: new Date(at).toISOString(),
@@ -122,9 +131,9 @@ export function writePhase0Index(home: string, source: TransferSource, options: 
       options.cost ?? 0, options.session ?? 'phase0-' + source, 'D:/synthetic-index/source.jsonl', options.cwd ?? 'D:/synthetic-project');
   });
 }
-export function writePhase0Home(home: string, count = 1) {
+export function writePhase0Home(home: string, count = 1, sources: readonly TransferSource[] = TRANSFER_SOURCES.filter(source => source !== 'kimiCode')) {
   writePhase0Pricing(home);
-  for (const source of TRANSFER_SOURCES) writePhase0Source(home, source, { count });
+  for (const source of sources) writePhase0Source(home, source, { count });
 }
 export function phase0Export(home: string) { return exportTokenData({ home, deviceId: PHASE0_DEVICE, label: 'Synthetic device' }); }
 export function phase0Rehash(bundle: TransferBundle): TransferBundle { return { ...bundle, checksum: hash({ ...bundle, checksum: undefined }) }; }
