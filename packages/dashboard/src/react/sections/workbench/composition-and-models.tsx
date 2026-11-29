@@ -268,26 +268,31 @@ export function CompositionAndModels({
 
   const renderPricingContent = (model: ModelUsageSummary) => {
     const isSlot = model.slotStatus === 'configured' || model.totalTokens === 0;
-    const pricingText = model.unitPricing
-      ? `${t('workbench.colInput')} ${formatUsd(model.unitPricing.inputPerMillion)} · ${t('workbench.colOutput')} ${formatUsd(model.unitPricing.outputPerMillion)} · ${t('workbench.colCacheRead')} ${
-          model.unitPricing.cacheReadPerMillion !== undefined
-            ? formatUsd(model.unitPricing.cacheReadPerMillion)
-            : '—'
-        } · ${t('workbench.colCacheWrite')} ${
-          model.unitPricing.cacheWritePerMillion !== undefined
-            ? formatUsd(model.unitPricing.cacheWritePerMillion)
-            : '—'
-        }`
+    const price = model.unitPricing;
+    const label = t(price?.basis === 'published-base' ? 'workbench.pricingPublishedBaseLabel'
+      : price?.basis === 'published' ? 'workbench.pricingPublishedLabel' : 'workbench.pricingSingleLineLabel');
+    const usd = (value?: number) => value === undefined ? '—' : price?.basis
+      ? '$' + value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 12 })
+      : formatUsd(value);
+    const pricingText = price
+      ? [
+          `${t('workbench.colInput')} ${usd(price.inputPerMillion)}`,
+          `${t('workbench.colOutput')} ${usd(price.outputPerMillion)}`,
+          `${t('workbench.colCacheRead')} ${usd(price.cacheReadPerMillion)}`,
+          `${t('workbench.colCacheWrite')} ${price.cacheWriteTtlPerMillion
+            ? t('workbench.pricingCacheWriteTtl', { five: usd(price.cacheWriteTtlPerMillion['5m']), hour: usd(price.cacheWriteTtlPerMillion['1h']) })
+            : usd(price.cacheWritePerMillion)}`,
+        ].join(' · ')
       : t('workbench.pricingUnavailable');
 
     return (
       <div className="flex h-[28px] flex-nowrap items-center justify-between gap-3 overflow-hidden">
         <span
-          title={`${t('workbench.pricingSingleLineLabel')}：${pricingText}`}
+          title={`${label}：${pricingText}`}
           className="min-w-0 truncate font-mono tabular-nums text-[var(--color-text-muted)]"
         >
-          {t('workbench.pricingSingleLineLabel')}：
-          {model.unitPricing ? (
+          {label}：
+          {price ? (
             <span className="text-[var(--color-text)]">{pricingText}</span>
           ) : (
             <span>{pricingText}</span>

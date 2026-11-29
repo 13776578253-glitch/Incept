@@ -37,7 +37,7 @@ export function usageComponentRates(event: BillingUsage, rate: BillingRate) {
   return event.timestampPrecision === 'day' ? undefined : rate.longPrompt.perMillion;
 }
 
-export function billingInterval(event: BillingUsage): readonly [number, number] {
+export function billingInterval(event: Pick<BillingUsage, 'timestampMs' | 'timestampPrecision'>): readonly [number, number] {
   if (event.timestampPrecision !== 'day') return [event.timestampMs, event.timestampMs + 1];
   const start = Date.parse(dashboardDate(event.timestampMs) + 'T00:00:00+08:00');
   return [start, start + 86_400_000];

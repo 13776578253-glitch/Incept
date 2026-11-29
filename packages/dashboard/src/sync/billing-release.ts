@@ -76,8 +76,8 @@ export function readPricingRelease(root: string, id: string): Release {
   return { id, ...release };
 }
 
-function input(source: string, state: string, r: Pick<Release, 'id' | 'rules' | 'digest' | 'ledger' | 'revision' | 'asOf'>): ManagedBillingInput {
-  const loaded = loadBillingRules(r.rules);
+function input(source: string, state: string, r: Pick<Release, 'id' | 'rules' | 'digest' | 'ledger' | 'revision' | 'asOf'>,
+  loaded = loadBillingRules(r.rules)): ManagedBillingInput {
   if (loaded.digest !== r.digest) throw Error('BILLING_RULES_CHANGED');
   return { source, state, portable: { rules: r.rules, release: r.id, digest: r.digest }, approvedWindows: [],
     approved: { revision: r.revision, ledger: r.ledger, catalog: loaded.rates.version,
@@ -88,7 +88,8 @@ export function readPricingRuntime(root: string, source: string) {
   const pointer = readPricingPointer(root);
   if (!pointer) return undefined;
   const release = readPricingRelease(root, pointer.id);
-  return { pointer, release, input: input(source, statePath(root, pointer), release) };
+  const loaded = loadBillingRules(release.rules);
+  return { pointer, release, rates: loaded.rates, input: input(source, statePath(root, pointer), release, loaded) };
 }
 
 export function runPricingWorker(root: string, release: Pick<Release, 'algorithm'>, input: ManagedBillingInput,

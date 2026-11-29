@@ -68,7 +68,10 @@ export function publicDashboardSummary(data: TokenDashboardData, canViewDetails 
       shareOfTokens: model.shareOfTokens, shareOfCost: model.shareOfCost, cacheHitRate: model.cacheHitRate,
       missingPricing: model.missingPricing, slotStatus: model.slotStatus, sessionCount: model.sessionCount, activeDays: model.activeDays,
       unitPricing: model.unitPricing ? { inputPerMillion: model.unitPricing.inputPerMillion, outputPerMillion: model.unitPricing.outputPerMillion,
-        cacheReadPerMillion: model.unitPricing.cacheReadPerMillion, cacheWritePerMillion: model.unitPricing.cacheWritePerMillion } : undefined })),
+        cacheReadPerMillion: model.unitPricing.cacheReadPerMillion, cacheWritePerMillion: model.unitPricing.cacheWritePerMillion,
+        cacheWriteTtlPerMillion: model.unitPricing.cacheWriteTtlPerMillion ? {
+          '5m': model.unitPricing.cacheWriteTtlPerMillion['5m'], '1h': model.unitPricing.cacheWriteTtlPerMillion['1h'],
+        } : undefined, basis: model.unitPricing.basis } : undefined })),
     sources: data.sources.map(source => ({ ...tokens(source), sourceId: source.sourceId, label: source.label,
       descriptionKey: source.descriptionKey, collectionMode: source.collectionMode, shareOfTokens: source.shareOfTokens,
       shareOfCost: source.shareOfCost, sessionCount: source.sessionCount, modelsUsed: [...source.modelsUsed], status: source.status })),

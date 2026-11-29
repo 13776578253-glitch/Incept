@@ -145,7 +145,7 @@ export function readUsageRates(db: DatabaseSync) {
   }
   return {
     version: hash(['usage-reference-rate-catalog/1', versions]),
-    select(model: string, event: BillingUsage) {
+    select<T extends Pick<BillingUsage, 'timestampMs' | 'timestampPrecision'>>(model: string, event: T) {
       if (!Number.isSafeInteger(event.timestampMs) || event.timestampMs <= 0) return undefined;
       const [start, end] = billingInterval(event);
       return byModel.get(model)?.find(({ rate }) =>

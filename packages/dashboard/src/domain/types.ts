@@ -55,6 +55,15 @@ export type ModelProviderFamily =
   | 'xai'
   | 'other';
 
+export type ModelUnitPricing = {
+  inputPerMillion: number;
+  outputPerMillion: number;
+  cacheReadPerMillion?: number;
+  cacheWritePerMillion?: number;
+  cacheWriteTtlPerMillion?: { '5m': number; '1h': number };
+  basis?: 'published' | 'published-base';
+};
+
 export type ModelUsageSummary = TokenBreakdown & {
   billing?: BillingBreakdown;
   modelName: string;
@@ -72,12 +81,7 @@ export type ModelUsageSummary = TokenBreakdown & {
   slotStatus?: 'measured' | 'configured';
   sessionCount: number;
   activeDays: number;
-  unitPricing?: {
-    inputPerMillion: number;
-    outputPerMillion: number;
-    cacheReadPerMillion?: number;
-    cacheWritePerMillion?: number;
-  };
+  unitPricing?: ModelUnitPricing;
 };
 
 export type SourceDescriptionKey =

@@ -643,3 +643,29 @@ it('keeps excluded automatic-review usage out of workbench pricing warnings', ()
   expect(within(row).queryByText(zh.workbench.unpricedBadge)).toBeNull();
   expect(row.lastElementChild?.textContent).toBe('—');
 });
+
+it('displays published unit rates when expanding a priced Kimi row', () => {
+  const data = emptyDashboard('30d');
+  data.models = [{
+    ...data.totals,
+    modelName: 'kimi-k3.1-pro',
+    displayName: 'kimi-k3.1-pro',
+    provider: 'kimi',
+    source: 'Claude Code',
+    totalTokens: 107_080_000,
+    cost: 25.24,
+    missingPricing: false,
+    shareOfTokens: 1,
+    shareOfCost: 1,
+    cacheHitRate: 0.991,
+    sessionCount: 1,
+    activeDays: 1,
+    unitPricing: { inputPerMillion: 2, outputPerMillion: 10, cacheReadPerMillion: 0.2,
+      cacheWriteTtlPerMillion: { '5m': 2, '1h': 4 }, basis: 'published' },
+  }];
+  render(withMessages(<CompositionAndModels data={data} viewMode="range" selectedDay={null} onInspectModelCache={vi.fn()} />));
+  fireEvent.click(screen.getByRole('button', { name: zh.workbench.expandRow.replace('{model}', 'kimi-k3.1-pro') }));
+  expect(screen.getByText(/输入 \$2\.00 · 输出 \$10\.00/).textContent).toContain('5 分钟 $2.00 / 1 小时 $4.00');
+  expect(screen.queryByText(zh.workbench.pricingUnavailable)).toBeNull();
+  expect(screen.getByText('$25.24')).toBeDefined();
+});

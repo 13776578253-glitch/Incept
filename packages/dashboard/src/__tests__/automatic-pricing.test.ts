@@ -82,6 +82,12 @@ it('discovers and manually confirms the observed Kimi alias, then rebuilds with 
   expect(readManagedBillingCheckpoint(old.input, 'all')).toMatchObject({ estimatedCostUsd: '0', unpricedTokens: 26185 });
   const result = readManagedBillingCheckpoint(active.input, 'all');
   expect(result).toMatchObject({ estimatedCostUsd: '0.023058', estimatedTokens: 26185, pricingRelease: active.release.id });
+  vi.stubEnv('INCEPT_BILLING_PRICING_ROOT', f.root);
+  vi.stubEnv('INCEPT_BILLING_PUBLICATION_MODE', 'managed');
+  const published = await readPublishedBilling('all', f.source, '');
+  expect(published.breakdown?.models[0]).toMatchObject({ model: 'kimi-k3.1-pro', estimatedCostUsd: '0.023058',
+    unitPricing: { inputPerMillion: 2, outputPerMillion: 10, cacheReadPerMillion: 0.2,
+      cacheWriteTtlPerMillion: { '5m': 2, '1h': 4 }, basis: 'published' } });
   expect(readManagedBillingCheckpoint({ ...old.input, state: active.input.state }, 'all')).toBeUndefined();
   const fresh = fixture(['k3.1-pro']);
   const rebuiltRoot = join(fresh.root, 'offline');
@@ -95,6 +101,8 @@ it('discovers and manually confirms the observed Kimi alias, then rebuilds with 
   expect(await withPricingWriter(f.root, () => publishPricingRules({ ...f, rules: old.release.rules, approval,
     algorithm: fakeAlgorithm, now, rollback: true }))).toMatchObject({ status: 'published' });
   expect(readManagedBillingCheckpoint(readPricingRuntime(f.root, f.source)!.input, 'all')?.estimatedCostUsd).toBe('0');
+  const rolledBack = await readPublishedBilling('all', f.source, '');
+  expect(rolledBack.breakdown?.models.every(model => model.unitPricing === undefined)).toBe(true);
 });
 
 it('automatically publishes exact Kimi tiers and retains the active pointer on source or publication failure', async () => {

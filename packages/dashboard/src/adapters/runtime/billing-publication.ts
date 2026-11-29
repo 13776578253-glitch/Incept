@@ -3,6 +3,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { dirname, isAbsolute, join } from 'node:path';
 import { usageRanges, type UsageRange } from '../../domain/window';
 import type { BillingReadResponse } from '../../domain/usage-billing-read';
+import type { ModelUnitPricing } from '../../domain/types';
 import type { BillingPublication } from '../../sync/usage-billing-publication';
 import { readBillingLedgerVersion } from '../../sync/billing-ledger-version';
 import { readSyncDatabaseVersion } from '../../sync/database-version';
@@ -55,6 +56,26 @@ export async function readPublishedBilling(range: UsageRange, database: string, 
       if (!snapshot || snapshot.revision > live.revision) throw Error('MANAGED_BILLING_BOOTSTRAP_REQUIRED');
       if (snapshot.revision < live.revision || Date.now() - Date.parse(snapshot.asOf) >= 60_000) {
         scheduleManagedRefresh(database, publication, 1500);
+      }
+      const timestampMs = Date.parse(snapshot.asOf);
+      const breakdown = snapshot.breakdown;
+      if (breakdown) {
+        breakdown.models = breakdown.models.map(model => {
+          const rate = model.estimatedTokens > 0 ? active.rates.select(model.model, { timestampMs })?.rate : undefined;
+          if (!rate || rate.perMillion.input === undefined || rate.perMillion.output === undefined) return model;
+          const price = rate.perMillion;
+          const unitPricing: ModelUnitPricing = {
+            inputPerMillion: Number(price.input),
+            outputPerMillion: Number(price.output),
+            cacheReadPerMillion: price.cacheRead === undefined ? undefined : Number(price.cacheRead),
+            cacheWritePerMillion: price.cacheWrite === undefined ? undefined : Number(price.cacheWrite),
+            ...(rate.cacheWriteTtl && { cacheWriteTtlPerMillion: {
+              '5m': Number(rate.cacheWriteTtl['5m']), '1h': Number(rate.cacheWriteTtl['1h']),
+            } }),
+            basis: rate.schedule || rate.longPrompt ? 'published-base' : 'published',
+          };
+          return { ...model, unitPricing };
+        });
       }
       return { ...snapshot, pricingGeneration: active.pointer.generation, liveRevision: live.revision };
     }

@@ -1,5 +1,6 @@
 import type { UsageRange } from './window';
 import type { TransferSource } from './imports';
+import type { ModelUnitPricing } from './types';
 
 export type BillingCostBreakdown = {
   estimatedCostUsd: string;
@@ -10,7 +11,11 @@ export type BillingCostBreakdown = {
 
 export type BillingDailyCost = BillingCostBreakdown & { day: string };
 export type BillingChannelCost = BillingCostBreakdown & { channel: TransferSource };
-export type BillingModelCost = BillingCostBreakdown & { model: string; channels: BillingChannelCost[] };
+export type BillingModelCost = BillingCostBreakdown & {
+  model: string;
+  channels: BillingChannelCost[];
+  unitPricing?: ModelUnitPricing;
+};
 export type BillingUnpricedGroup = { channel: TransferSource; model: string; reason: string; observations: number };
 
 export type BillingReadBreakdown = {

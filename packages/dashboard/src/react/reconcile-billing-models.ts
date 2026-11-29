@@ -175,10 +175,10 @@ function reconcileModels(
     }
   }
 
-  const updates = new Map<ModelUsageSummary, { cost: number; missingPricing: boolean }>();
+  const updates = new Map<ModelUsageSummary, { cost: number; missingPricing: boolean; unitPricing?: ModelUsageSummary['unitPricing'] }>();
   for (const { billingModel, members } of groups.values()) {
     for (const [member, update] of allocateGroupCosts(members, billingModel)) {
-      updates.set(member, update);
+      updates.set(member, { ...update, unitPricing: billingModel.unitPricing });
     }
   }
 
@@ -197,6 +197,7 @@ function reconcileModels(
       cost: update.cost,
       missingPricing: update.missingPricing,
       shareOfCost: totalCostDenominator > 0 ? update.cost / totalCostDenominator : 0,
+      ...(update.unitPricing && { unitPricing: update.unitPricing }),
     };
   });
 

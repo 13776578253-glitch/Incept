@@ -90,7 +90,9 @@ function billing(generation = 2): BillingReadResponse {
     run: 'test', revision: 10, catalog: 'test-catalog', pricingGeneration: generation,
     breakdown: {
       days: [{ day: '2026-11-01', estimatedCostUsd: '12.50', estimatedTokens: 1000, unpricedTokens: 0, excludedTokens: 0 }],
-      models: [{ model: 'kimi-k3.1-pro', ...channel, channels: [channel] }],
+      models: [{ model: 'kimi-k3.1-pro', ...channel, channels: [channel],
+        unitPricing: { inputPerMillion: 2, outputPerMillion: 10, cacheReadPerMillion: 0.2,
+          cacheWriteTtlPerMillion: { '5m': 2, '1h': 4 }, basis: 'published' } }],
       unpriced: [],
     },
   };
@@ -115,6 +117,7 @@ describe('public managed billing projection', () => {
 
     expect(projection.pricingGeneration).toBe(2);
     expect(visible.models[0]).toMatchObject({ modelName: 'k3.1-pro', cost: 12.5, missingPricing: false, shareOfCost: 1 });
+    expect(visible.models[0].unitPricing).toEqual(billing().breakdown!.models[0].unitPricing);
     expect(visible.sources[0]).toMatchObject({ cost: 12.5, missingPricing: false });
     expect(visible.daily[0]).toMatchObject({ cost: 12.5, missingPricing: false });
     expect(visible.daily[0].modelBreakdowns[0]).toMatchObject({ cost: 12.5, missingPricing: false });
@@ -149,6 +152,7 @@ describe('public managed billing projection', () => {
     const firstBody = await first.json();
     const tag = first.headers.get('etag')!;
     expect(firstBody.models[0]).toMatchObject({ cost: 12.5, missingPricing: false });
+    expect(firstBody.models[0].unitPricing).toEqual(billing().breakdown!.models[0].unitPricing);
     expect(firstBody.totals.cost).toBe(12.5);
     expect(firstBody.costs.unpricedModels).toEqual([]);
 
