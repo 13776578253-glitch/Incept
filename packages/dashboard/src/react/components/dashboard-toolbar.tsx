@@ -4,8 +4,8 @@ import { useTranslations } from 'next-intl';
 import type { TokenDashboardData } from '../../domain';
 import { formatCompactTokens, formatDateTimeShort } from '../formatters';
 import { DASHBOARD_REFRESH_INTERVAL, type DashboardWindow, type SnapshotLagState } from '../hooks/use-dashboard-window';
-import type { RemoteStatus } from '../hooks/remote-refresh';
-import { IconRefresh } from '../sections/workbench/workbench-icons';
+import { isRetryableRemoteJobStatus, type RemoteStatus } from '../hooks/remote-refresh';
+import { IconDiagnostics, IconRefresh, IconUpload } from '../sections/workbench/workbench-icons';
 
 type DashboardToolbarProps = {
   rangePreset: DashboardWindow['rangePreset'];
@@ -20,6 +20,7 @@ type DashboardToolbarProps = {
   data: TokenDashboardData;
   isRefreshing: boolean;
   isRemoteSyncing?: boolean;
+  activeRemoteJobId?: string | null;
   snapshotLag?: SnapshotLagState | null;
   refreshError: boolean;
   onRefresh: () => void;
@@ -30,6 +31,7 @@ type DashboardToolbarProps = {
   onOpenImport?: () => void;
   hasSnapshot?: boolean;
   showingHistory?: boolean;
+  remoteAvailable?: boolean;
   remoteInfo?: RemoteStatus | null;
   remoteDevice?: string;
   setRemoteDevice?: (id: string) => void;
@@ -51,6 +53,7 @@ export function DashboardToolbar({
   data,
   isRefreshing,
   isRemoteSyncing = false,
+  activeRemoteJobId,
   snapshotLag = null,
   refreshError,
   onRefresh,
@@ -60,25 +63,32 @@ export function DashboardToolbar({
   isPollingPaused,
   hasSnapshot = true,
   showingHistory = false,
+  remoteAvailable,
   remoteInfo,
   remoteDevice,
   setRemoteDevice,
   remoteState,
   refreshInterval = DASHBOARD_REFRESH_INTERVAL,
+  lastPageUpdatedAt,
 }: DashboardToolbarProps) {
   const t = useTranslations('dashboard');
+  const canUpload = remoteAvailable ?? Boolean(remoteInfo);
   const selectedDevice = remoteInfo?.devices.find((d) => d.id === remoteDevice);
-  const job = selectedDevice?.lastJob;
+  const lastJob = selectedDevice?.lastJob;
+  const job = (activeRemoteJobId && lastJob?.id !== activeRemoteJobId) || (remoteState === 'failed' && lastJob?.status !== 'failed')
+    ? undefined
+    : lastJob;
   const chartRevision = data.sync?.readMode === 'v2' && typeof data.sync.dataRevision === 'number'
     ? data.sync.dataRevision
     : undefined;
   // "offline" describes the remote link, not the device, so it gets its own wording.
   const phaseLabel = (state?: string) =>
     t(state === 'offline' ? 'remote.unreachable' : 'remote.' + (state || 'idle'));
-  const remoteText = remoteInfo
-    ? [t(selectedDevice?.online ? 'remote.online' : 'remote.offline'), phaseLabel(remoteState)].join(' · ')
+  const currentPhase = remoteState && remoteState !== 'idle' ? remoteState : job?.phase;
+  const refreshState = phaseLabel(currentPhase);
+  const remoteText = canUpload
+    ? [remoteInfo && t(selectedDevice?.online ? 'remote.online' : 'remote.offline'), refreshState].filter(Boolean).join(' · ')
     : '';
-  const refreshState = phaseLabel(remoteState || job?.phase);
   const historyReviews = job?.reviewTotal ?? 0;
   const preCommitIntegrity = selectedDevice?.integrity ?? null;
   const preCommitIsolatedSessions = preCommitIntegrity?.actionableSessions ?? 0;
@@ -93,29 +103,30 @@ export function DashboardToolbar({
       remoteState === 'offline' ||
       !selectedDevice?.online);
   const remoteBusy = isRemoteSyncing || (Boolean(remoteInfo) && isRefreshing && ['requesting', 'collecting', 'uploading', 'committing', 'reading'].includes(remoteState ?? ''));
+  const uploadFailed = !remoteBusy && isRetryableRemoteJobStatus(currentPhase);
+  const chartFailed = refreshError && hasSnapshot;
   const remoteActionLabel = remoteBusy
     ? phaseLabel(remoteState)
     : remoteState === 'still_syncing'
       ? t('remote.still_syncing')
-      : remoteState === 'updating_charts'
-        ? t('remote.updating_charts')
-        : t('remote.collectNow');
-  const chartRefreshAriaLabel = remoteInfo
-    ? t(isRefreshing && !remoteBusy ? 'page.refreshing' : 'page.refreshCharts')
-    : t(isRefreshing ? 'page.refreshing' : 'page.refresh');
+      : t(uploadFailed ? 'page.retryUpload' : 'remote.collectNow');
+  const chartRefreshAriaLabel = t(isRefreshing ? 'page.refreshing' : chartFailed ? 'page.retryCharts' : canUpload ? 'page.refreshCharts' : 'page.refresh');
   const updatedTimeLabel = t('page.updatedAt', {
-    time: data.updatedAt ? formatDateTimeShort(data.updatedAt) : '—',
+    time: lastPageUpdatedAt || data.updatedAt ? formatDateTimeShort(lastPageUpdatedAt || data.updatedAt) : '—',
   });
   const refreshIntervalSeconds = Math.max(1, Math.round(refreshInterval / 1000));
-  const updateStateLine = snapshotLag
-    ? t('remote.updating_charts')
-    : showingHistory
-      ? t('page.showingHistory')
-      : isRefreshing
-        ? t('page.refreshing')
-        : isPollingPaused
-          ? t('page.autoRefreshPaused')
-          : t('page.autoRefreshInterval', { seconds: refreshIntervalSeconds });
+  const updateStateLine = chartFailed
+    ? t('page.refreshFailed')
+    : snapshotLag
+      ? t('remote.updating_charts')
+      : showingHistory
+        ? t('page.showingHistory')
+        : isRefreshing
+          ? t('page.refreshing')
+          : isPollingPaused
+            ? t('page.autoRefreshPaused')
+            : null;
+  const uploadDetails = [remoteActionLabel, t(selectedDevice?.online ? 'remote.online' : 'remote.offline'), refreshState, job?.errorCode].filter(Boolean).join(' · ');
 
   return (
     <header className="pb-3.5">
@@ -126,7 +137,7 @@ export function DashboardToolbar({
       <p
         role="status"
         aria-atomic="true"
-        data-remote-phase={remoteInfo ? remoteState || 'idle' : undefined}
+        data-remote-phase={canUpload ? currentPhase || 'idle' : undefined}
         data-remote-online={remoteInfo ? String(!!selectedDevice?.online) : undefined}
         className="sr-only"
       >
@@ -162,21 +173,13 @@ export function DashboardToolbar({
           ))}
         </div>
 
-        <div className="flex flex-wrap items-center justify-end gap-2.5">
-          {refreshError && hasSnapshot ? (
-            <span
-              role="status"
-              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--badge-rose-border)] bg-[var(--badge-rose-bg)] px-2.5 text-[0.7rem] font-medium text-[var(--badge-rose-fg)]"
-            >
-              <span aria-hidden="true" className="size-1.5 rounded-full bg-[var(--badge-rose-dot)]" />
-              <span>{t('page.refreshFailed')}</span>
-            </span>
-          ) : null}
+        <div className="relative ml-auto flex max-w-full items-center justify-end gap-2">
+          <span role="status" className="sr-only">{chartFailed ? t('page.refreshFailed') : ''}</span>
 
-          <div className="group relative flex items-center">
+          <div className="group flex shrink-0 items-center">
             <button
               type="button"
-              aria-label={updatedTimeLabel}
+              aria-label={`${t('page.autoRefreshInterval', { seconds: refreshIntervalSeconds })} · ${updatedTimeLabel}`}
               className="dashboard-update-ring-btn cursor-default"
             >
               <svg
@@ -217,39 +220,36 @@ export function DashboardToolbar({
               ) : null}
             </button>
 
-            <div className="dashboard-update-popover space-y-1 text-[0.7rem] leading-snug tabular-nums">
-              <div className="text-[0.66rem] font-medium text-[var(--color-text-soft)]">
-                {t('page.updateStatusTitle')}
-              </div>
+            <div className="dashboard-update-popover space-y-0.5 text-[0.7rem] leading-snug tabular-nums">
               <div className="font-mono font-medium text-[var(--color-text)]">
                 {updatedTimeLabel}
               </div>
-              <div className="text-[0.67rem] text-[var(--color-text-muted)]">
-                {updateStateLine}
-              </div>
+              {updateStateLine ? <div className="text-[0.67rem] text-[var(--color-text-muted)]">{updateStateLine}</div> : null}
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"
               aria-label={chartRefreshAriaLabel}
-              title={chartRefreshAriaLabel}
-              onClick={remoteInfo ? (onRefreshCharts ?? onRefresh) : onRefresh}
-              disabled={isRefreshing && !remoteBusy}
+              title={chartFailed ? `${chartRefreshAriaLabel} · ${t('page.refreshFailed')}` : chartRefreshAriaLabel}
+              onClick={onRefreshCharts ?? onRefresh}
+              disabled={isRefreshing}
+              data-tone={chartFailed ? 'error' : undefined}
               className="dashboard-refresh-icon-btn cursor-pointer"
             >
-              <IconRefresh className={isRefreshing && !remoteBusy ? 'size-3.5 animate-spin' : 'size-3.5'} />
+              <IconRefresh className={isRefreshing ? 'size-4 motion-safe:animate-spin' : 'size-4'} />
+              {chartFailed ? <span aria-hidden="true" className="dashboard-action-dot" /> : null}
             </button>
 
-            {remoteInfo ? (
-              <div className="group relative flex items-center gap-2">
-                {remoteInfo.devices.length > 1 ? (
+            {canUpload ? (
+              <div className="group flex min-w-0 items-center gap-2">
+                {remoteInfo && remoteInfo.devices.length > 1 ? (
                   <select
                     aria-label={t('remote.device')}
-                    className="dashboard-refresh-button"
+                    className="dashboard-refresh-button min-w-0 max-w-24 truncate sm:max-w-40"
                     value={remoteDevice}
-                    disabled={isRefreshing}
+                    disabled={remoteBusy}
                     onChange={(e) => setRemoteDevice?.(e.target.value)}
                   >
                     {remoteInfo.devices.map((d) => (
@@ -263,27 +263,15 @@ export function DashboardToolbar({
                 <button
                   type="button"
                   aria-label={remoteActionLabel}
-                  title={`${t('remote.device')} · ${t(selectedDevice?.online ? 'remote.online' : 'remote.offline')}`}
+                  title={uploadDetails}
                   onClick={onTriggerRemoteSync ?? onRefresh}
                   disabled={remoteBusy}
-                  className="dashboard-refresh-button cursor-pointer"
+                  aria-busy={remoteBusy}
+                  data-tone={uploadFailed ? 'error' : needsRemoteAttention ? 'attention' : selectedDevice?.online ? 'online' : undefined}
+                  className="dashboard-refresh-icon-btn cursor-pointer"
                 >
-                  <span
-                    aria-hidden="true"
-                    className={`size-1.5 rounded-full ${
-                      needsRemoteAttention
-                        ? 'bg-[var(--badge-amber-dot)]'
-                        : selectedDevice?.online
-                          ? 'bg-[var(--badge-emerald-dot)]'
-                          : 'bg-[var(--color-text-soft)]'
-                    }`}
-                  />
-                  <span>{remoteActionLabel}</span>
-                  {remoteState === 'needs_review' ? (
-                    <span className="rounded-full bg-[var(--badge-amber-bg)] px-1.5 py-0 text-[0.64rem] text-[var(--badge-amber-fg)]">
-                      {phaseLabel('needs_review')}
-                    </span>
-                  ) : null}
+                  {remoteBusy ? <IconRefresh className="size-4 motion-safe:animate-spin" /> : <IconUpload />}
+                  <span aria-hidden="true" className="dashboard-action-dot" />
                 </button>
 
                 <div
@@ -294,7 +282,7 @@ export function DashboardToolbar({
                     <span className="shrink-0 whitespace-nowrap">
                       {t('remote.device')} · {t(selectedDevice?.online ? 'remote.online' : 'remote.offline')}
                     </span>
-                    <span className="text-right text-[var(--color-text-soft)]">{refreshState}</span>
+                    <span className="truncate text-right text-[var(--color-text-soft)]" title={refreshState}>{refreshState}</span>
                   </div>
                   <div className="flex items-baseline justify-between gap-4">
                     <span className="shrink-0 whitespace-nowrap">{t('remote.collected')} </span>
@@ -310,10 +298,14 @@ export function DashboardToolbar({
                   </div>
                   <div className="flex items-baseline justify-between gap-4">
                     <span className="shrink-0 whitespace-nowrap">{t('remote.thisRefresh')} </span>
-                    <span className="text-right font-mono text-[var(--color-text)]">
-                      {refreshState}
-                      {job?.dataRevision !== null && job?.dataRevision !== undefined ? ` · rev ${job.dataRevision}` : ''}
-                      {job?.newTokens ? ` · +${job.newTokens} tokens` : ''}
+                    <span className="flex min-w-0 items-baseline gap-1.5 font-mono text-[var(--color-text)]">
+                      <span className="min-w-0 truncate" title={job?.errorCode ? `${refreshState} · ${job.errorCode}` : refreshState}>{refreshState}</span>
+                      {job?.dataRevision !== null && job?.dataRevision !== undefined ? <span className="shrink-0 whitespace-nowrap">rev {job.dataRevision}</span> : null}
+                      {job?.newTokens ? (
+                        <span className="shrink-0 whitespace-nowrap" title={t('page.refreshTokens', { tokens: job.newTokens })}>
+                          {t('page.refreshTokens', { tokens: formatCompactTokens(job.newTokens) })}
+                        </span>
+                      ) : null}
                     </span>
                   </div>
                   {chartRevision !== undefined || snapshotLag ? (
@@ -362,19 +354,14 @@ export function DashboardToolbar({
               <button
                 type="button"
                 aria-label={t('workbench.diagnosticsOpen')}
+                title={t('workbench.diagnosticsOpen')}
+                aria-haspopup="dialog"
                 onClick={onOpenDiagnostics}
-                className="dashboard-import-button cursor-pointer"
+                data-tone={alertCount > 0 ? 'attention' : undefined}
+                className="dashboard-refresh-icon-btn cursor-pointer"
               >
-                <span>{t('workbench.diagnosticsOpen')}</span>
-                {alertCount > 0 ? (
-                  <span
-                    aria-hidden="true"
-                    className="inline-flex items-center gap-1 rounded-full bg-[var(--badge-amber-bg)] px-1.5 py-0.5 font-mono text-[0.65rem] font-medium leading-none text-[var(--badge-amber-fg)]"
-                  >
-                    <span className="size-1.5 rounded-full bg-[var(--badge-amber-dot)]" />
-                    {diagnosticsAlertCount > 0 ? diagnosticsAlertCount : null}
-                  </span>
-                ) : null}
+                <IconDiagnostics />
+                {alertCount > 0 ? <span aria-hidden="true" className="dashboard-action-dot" /> : null}
               </button>
             ) : null}
           </div>

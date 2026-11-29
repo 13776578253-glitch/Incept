@@ -77,3 +77,5 @@ dashboard-snapshots.json*
 
 # Local build scratch, not release evidence.
 /.tmp/
+
+/.claude/

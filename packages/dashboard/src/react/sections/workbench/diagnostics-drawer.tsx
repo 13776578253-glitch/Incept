@@ -339,7 +339,7 @@ export function DiagnosticsDrawer({
           {/* 2. Unpriced Models */}
           <section className="space-y-1.5">
             <div className="flex items-center justify-between gap-2 text-[0.7rem] font-medium text-[var(--color-text-soft)]">
-              <span className="flex min-w-0 items-center gap-1.5">
+              <span className="flex min-w-0 flex-1 items-center gap-1.5">
                 <span>{t('workbench.diagnosticsSectionUnpriced')}</span>
                 <span className="truncate rounded-full border border-[var(--color-border-faint)] bg-[var(--surface-chip-bg,var(--color-row-bg))] px-1.5 py-0.5 text-[0.62rem] font-normal text-[var(--color-text-muted)]">
                   {t(pricingBasisKey)}
@@ -449,15 +449,19 @@ export function DiagnosticsDrawer({
 
           {remoteInfo ? (
             <div className="flex items-center justify-between gap-2 border-t border-[var(--color-border-faint)] pt-2.5 font-mono text-[0.68rem] tabular-nums text-[var(--color-text-muted)]">
-              <span>
-                {selectedDevice?.name || t('remote.device')} ·{' '}
-                {t(selectedDevice?.online ? 'remote.online' : 'remote.offline')}
+              <span className="flex min-w-0 items-center gap-1.5">
+                <span className="min-w-0 truncate" title={selectedDevice?.name}>{selectedDevice?.name || t('remote.device')}</span>
+                <span className="shrink-0 whitespace-nowrap">{t(selectedDevice?.online ? 'remote.online' : 'remote.offline')}</span>
               </span>
-              <span>
-                {phaseLabel(remoteState || selectedDevice?.lastJob?.phase)}
-                {selectedDevice?.lastCommittedAt
-                  ? ` · ${formatDateTimeShort(selectedDevice.lastCommittedAt)}`
-                  : ''}
+              <span className="flex min-w-0 max-w-[65%] shrink-0 items-center gap-1.5">
+                <span className="min-w-0 truncate" title={phaseLabel(remoteState || selectedDevice?.lastJob?.phase)}>
+                  {phaseLabel(remoteState || selectedDevice?.lastJob?.phase)}
+                </span>
+                {selectedDevice?.lastCommittedAt ? (
+                  <time className="shrink-0 whitespace-nowrap" dateTime={selectedDevice.lastCommittedAt}>
+                    {formatDateTimeShort(selectedDevice.lastCommittedAt)}
+                  </time>
+                ) : null}
               </span>
             </div>
           ) : null}

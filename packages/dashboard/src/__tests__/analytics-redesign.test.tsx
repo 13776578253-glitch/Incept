@@ -447,7 +447,8 @@ describe('dashboard analytics derivation & workbench redesign', () => {
 
     // Inline diagnostics button absorbs warning count without rendering the removed standalone warning banner
     const diagBtn = screen.getByRole('button', { name: zh.workbench.diagnosticsOpen });
-    expect(diagBtn.textContent).toContain('2');
+    expect(diagBtn.getAttribute('data-tone')).toBe('attention');
+    expect(diagBtn.textContent).toBe('');
     expect(screen.queryByText(/项采集警告/)).toBeNull();
 
     // Toolbar shows circular progressbar + hover freshness info + compact refresh button, without Import button

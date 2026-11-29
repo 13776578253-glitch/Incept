@@ -55,16 +55,19 @@ function parseRetryAfterMs(response: Response, fallbackMs = SNAPSHOT_LAG_DEFAULT
 export function useDashboardWindow(initialData: TokenDashboardData, options: { refreshOnMount?: boolean; initialHasSnapshot?: boolean; owner?: boolean; canViewDetails?: boolean; initialValidator?: string; loadRemoteOnMount?: boolean } = {}) {
   const remoteEnabled = !!options.owner && !!initialData.sync?.remote;
   const scope = (options.owner ? 'owner' : options.canViewDetails ? 'pro' : 'public') + (remoteEnabled ? ':remote:' + initialData.sync?.readMode : '');
+  const [persistedJob] = useState(() => remoteEnabled ? loadActiveRemoteJob() : null);
   const [remoteInfo, setRemoteInfo] = useState<RemoteStatus | null>(null);
-  const [remoteDevice, setRemoteDevice] = useState('');
+  const [remoteDevice, setRemoteDevice] = useState(persistedJob?.deviceId ?? '');
   const [remoteState, setRemoteState] = useState('idle');
   const [isRemoteSyncing, setIsRemoteSyncing] = useState(false);
-  const [activeRemoteJobId, setActiveRemoteJobId] = useState<string | null>(() => (remoteEnabled ? loadActiveRemoteJob()?.jobId ?? null : null));
+  const [activeRemoteJobId, setActiveRemoteJobId] = useState(persistedJob?.jobId ?? null);
   const [snapshotLag, setSnapshotLag] = useState<SnapshotLagState | null>(null);
   const remoteInfoRef = useRef<RemoteStatus | null>(null);
   const deviceRef = useRef(remoteDevice);
   useEffect(() => { deviceRef.current = remoteDevice; }, [remoteDevice]);
-  const activeJobRef = useRef<PersistedRemoteJob | null>(remoteEnabled ? loadActiveRemoteJob() : null);
+  const activeJobRef = useRef<PersistedRemoteJob | null>(persistedJob);
+  const failedDispatchDevice = useRef<string | null>(null);
+  const remoteStatusEpoch = useRef(0);
   const pendingTargetRevisionRef = useRef<number | null>(null);
   const pendingCompletedPhaseRef = useRef<string>('');
   const pendingCompletedStatusRef = useRef<string>('');
@@ -103,8 +106,9 @@ export function useDashboardWindow(initialData: TokenDashboardData, options: { r
   useEffect(() => {
     if (!remoteEnabled || !options.loadRemoteOnMount) return;
     const controller = new AbortController();
+    const statusEpoch = remoteStatusEpoch.current;
     void remoteStatus(controller.signal).then(info => {
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || statusEpoch !== remoteStatusEpoch.current) return;
       remoteInfoRef.current = info;
       setRemoteInfo(info);
       const nextDevice = info.devices.find(device => device.id === deviceRef.current) ?? info.devices[0];
@@ -209,16 +213,32 @@ export function useDashboardWindow(initialData: TokenDashboardData, options: { r
         scheduleStillSyncingFollowup();
         return;
       }
-      if (!keepCurrentPhase && !activeJobRef.current && pendingTargetRevisionRef.current === null && selected?.lastJob?.phase) {
+      if (!keepCurrentPhase && !isRemoteBusy && !activeJobRef.current && pendingTargetRevisionRef.current === null
+        && failedDispatchDevice.current !== selected?.id && selected?.lastJob?.phase) {
         setRemoteState(selected.lastJob.phase);
       }
     }
 
-    async function handleTerminalJob(job: RemoteJob) {
+    async function handleTerminalJob(job: RemoteJob, deviceId: string) {
+      remoteStatusEpoch.current += 1;
       setTrackedJob(null);
       clearJobFollowTimer();
       const completedStatus = job.status;
       const completedPhase = job.phase ?? job.status;
+      if (completedStatus === 'failed') {
+        const info = remoteInfoRef.current;
+        if (info) {
+          applyRemoteInfo({ ...info, devices: info.devices.map(device => device.id === deviceId ? {
+            ...device,
+            lastJob: {
+              ...(device.lastJob?.id === job.id ? device.lastJob : undefined),
+              id: job.id, status: job.status, phase: 'failed', dataRevision: job.dataRevision, errorCode: job.errorCode,
+            },
+          } : device) }, true);
+        }
+        if (deviceRef.current === deviceId) setRemoteState('failed');
+        return;
+      }
       if (completedStatus === 'completed' || completedStatus === 'completed_no_change') {
         const targetRevision = job.dataRevision !== null ? job.dataRevision : undefined;
         pendingTargetRevisionRef.current = targetRevision ?? null;
@@ -229,6 +249,8 @@ export function useDashboardWindow(initialData: TokenDashboardData, options: { r
         if (targetRevision !== undefined && currentChartRev !== undefined && currentChartRev < targetRevision) {
           setSnapshotLag({ targetRevision, publishedRevision: currentChartRev });
           setRemoteState('updating_charts');
+        } else {
+          setRemoteState(completedPhase);
         }
         await requestUsage(false, 'manual', {
           minRevision: targetRevision,
@@ -238,20 +260,21 @@ export function useDashboardWindow(initialData: TokenDashboardData, options: { r
         return;
       }
       if (['partial', 'review_required', 'offline', 'expired', 'cancelled'].includes(completedStatus)) {
+        const phase = completedStatus === 'review_required' ? 'review_required' : completedPhase;
+        setRemoteState(phase);
         pendingTargetRevisionRef.current = null;
         setSnapshotLag(null);
         await requestUsage(false, 'manual', {
           completedStatus,
-          completedPhase: completedStatus === 'review_required' ? 'review_required' : completedPhase,
+          completedPhase: phase,
         });
         return;
       }
-      throw Error('REMOTE_JOB_' + completedStatus);
     }
 
     async function checkTrackedJobOnce() {
       const tracked = activeJobRef.current;
-      if (!tracked || disposed || isRemoteBusy) return;
+      if (!tracked || disposed || isRemoteBusy || remoteJobController) return;
       clearJobFollowTimer();
       const checkController = new AbortController();
       remoteJobController = checkController;
@@ -259,10 +282,9 @@ export function useDashboardWindow(initialData: TokenDashboardData, options: { r
         const job = await fetchRemoteJob(tracked.jobId, checkController.signal);
         if (disposed || checkController.signal.aborted) return;
         if (isTerminalRemoteJobStatus(job.status)) {
-          await handleTerminalJob(job);
+          await handleTerminalJob(job, tracked.deviceId);
         } else {
           setRemoteState('still_syncing');
-          setRefreshError(false);
           scheduleStillSyncingFollowup();
         }
       } catch {
@@ -276,13 +298,12 @@ export function useDashboardWindow(initialData: TokenDashboardData, options: { r
 
     async function runRemoteCapture() {
       if (!remoteEnabled || isRemoteBusy) return;
-      clearTimer();
       clearJobFollowTimer();
-      clearSnapshotLagTimer();
       isRemoteBusy = true;
+      remoteStatusEpoch.current += 1;
       setIsRemoteSyncing(true);
-      setIsRefreshing(true);
-      setRefreshError(false);
+      failedDispatchDevice.current = null;
+      setRemoteState('requesting');
       remoteJobController?.abort();
       const jobController = new AbortController();
       remoteJobController = jobController;
@@ -291,11 +312,12 @@ export function useDashboardWindow(initialData: TokenDashboardData, options: { r
         if (disposed || jobController.signal.aborted) return;
         applyRemoteInfo(info, true);
         if (!deviceRef.current) throw Error('NO_REMOTE_DEVICE');
-        const existingJobId = activeJobRef.current?.deviceId === deviceRef.current ? activeJobRef.current.jobId : null;
-        const initialJob = await startOrResumeRemoteJob(deviceRef.current, existingJobId, jobController.signal);
+        const deviceId = deviceRef.current;
+        const existingJobId = activeJobRef.current?.deviceId === deviceId ? activeJobRef.current.jobId : null;
+        const initialJob = await startOrResumeRemoteJob(deviceId, existingJobId, jobController.signal);
         if (disposed || jobController.signal.aborted) return;
         if (!isTerminalRemoteJobStatus(initialJob.status)) {
-          setTrackedJob({ jobId: initialJob.id, deviceId: deviceRef.current, startedAt: activeJobRef.current?.startedAt ?? Date.now() });
+          setTrackedJob({ jobId: initialJob.id, deviceId, startedAt: activeJobRef.current?.startedAt ?? Date.now() });
         }
         const { job, timedOut } = await pollRemoteJob(initialJob, j => {
           const phase = j.phase ?? (['completed', 'completed_no_change'].includes(j.status) ? 'reading' : j.status);
@@ -306,23 +328,25 @@ export function useDashboardWindow(initialData: TokenDashboardData, options: { r
         if (disposed || jobController.signal.aborted) return;
         if (timedOut) {
           // Retain Job ID and keep tracking in the background instead of showing a generic failure.
-          setTrackedJob({ jobId: job.id, deviceId: deviceRef.current, startedAt: activeJobRef.current?.startedAt ?? Date.now() });
+          setTrackedJob({ jobId: job.id, deviceId, startedAt: activeJobRef.current?.startedAt ?? Date.now() });
           setRemoteState('still_syncing');
-          setRefreshError(false);
           return;
         }
-        await handleTerminalJob(job);
+        await handleTerminalJob(job, deviceId);
       } catch {
         if (!disposed && !jobController.signal.aborted) {
-          setRefreshError(true);
-          setRemoteState(previous => ['offline', 'expired', 'cancelled', 'review_required', 'partial', 'still_syncing', 'updating_charts'].includes(previous) ? previous : 'failed');
+          if (activeJobRef.current?.deviceId === deviceRef.current) {
+            setRemoteState('still_syncing');
+          } else {
+            failedDispatchDevice.current = deviceRef.current || null;
+            setRemoteState('failed');
+          }
         }
       } finally {
         if (remoteJobController === jobController) remoteJobController = undefined;
         isRemoteBusy = false;
         if (!disposed && !jobController.signal.aborted) {
           setIsRemoteSyncing(false);
-          setIsRefreshing(false);
           if (activeJobRef.current) scheduleStillSyncingFollowup();
         }
       }
@@ -345,6 +369,7 @@ export function useDashboardWindow(initialData: TokenDashboardData, options: { r
       let retryLagMs: number | null = null;
       controller?.abort();
       const current = new AbortController();
+      const statusEpoch = remoteStatusEpoch.current;
       controller = current;
       inFlightForce = force || reason === 'manual';
       if (reason !== 'recheck' && reason !== 'snapshot_retry') setIsRefreshing(true);
@@ -357,7 +382,7 @@ export function useDashboardWindow(initialData: TokenDashboardData, options: { r
         }
         if (remoteEnabled && !isRemoteBusy && (reason === 'poll' || reason === 'visible' || reason === 'manual' && !extra.completedStatus || !remoteInfoRef.current)) {
           void remoteStatus(current.signal).then(info => {
-            if (disposed || current.signal.aborted) return;
+            if (disposed || current.signal.aborted || statusEpoch !== remoteStatusEpoch.current) return;
             applyRemoteInfo(info, false);
           }).catch(() => {});
         } else if (!remoteEnabled && force && options.owner) {
@@ -409,7 +434,7 @@ export function useDashboardWindow(initialData: TokenDashboardData, options: { r
               if (!disposed && !current.signal.aborted) {
                 pendingTargetRevisionRef.current = target;
                 setSnapshotLag({ targetRevision: target, publishedRevision: published });
-                setRemoteState('updating_charts');
+                if (statusEpoch === remoteStatusEpoch.current) setRemoteState('updating_charts');
                 setRefreshError(false);
                 retryLagMs = parseRetryAfterMs(response, (body.retryAfterSeconds ?? 3) * 1_000);
               }
@@ -428,7 +453,7 @@ export function useDashboardWindow(initialData: TokenDashboardData, options: { r
           if (!disposed && !current.signal.aborted) {
             pendingTargetRevisionRef.current = requestedMinRevision;
             setSnapshotLag({ targetRevision: requestedMinRevision, publishedRevision: next.sync.dataRevision ?? 0 });
-            setRemoteState('updating_charts');
+            if (statusEpoch === remoteStatusEpoch.current) setRemoteState('updating_charts');
             setRefreshError(false);
             retryLagMs = SNAPSHOT_LAG_DEFAULT_RETRY_MS;
           }
@@ -461,28 +486,27 @@ export function useDashboardWindow(initialData: TokenDashboardData, options: { r
           if (resolvedStatus) {
             pendingCompletedStatusRef.current = '';
             pendingCompletedPhaseRef.current = '';
-            setRemoteState(next.sync?.readMode === 'v2' ? resolvedPhase : resolvedStatus === 'completed' ? 'stored_v2' : resolvedPhase);
-            void remoteStatus(current.signal).then(info => {
-              if (!disposed && !current.signal.aborted) {
-                remoteInfoRef.current = info;
-                setRemoteInfo(info);
-              }
-            }).catch(() => {});
+            if (statusEpoch === remoteStatusEpoch.current) {
+              setRemoteState(next.sync?.readMode === 'v2' ? resolvedPhase : resolvedStatus === 'completed' ? 'stored_v2' : resolvedPhase);
+              void remoteStatus(current.signal).then(info => {
+                if (!disposed && !current.signal.aborted && statusEpoch === remoteStatusEpoch.current) {
+                  remoteInfoRef.current = info;
+                  setRemoteInfo(info);
+                }
+              }).catch(() => {});
+            }
           }
         }
       } catch {
         if (!disposed && !current.signal.aborted) {
           setRefreshError(true);
-          if ((force || extra.completedStatus) && remoteEnabled) {
-            setRemoteState(previous => ['offline', 'expired', 'cancelled', 'review_required', 'partial', 'still_syncing', 'updating_charts'].includes(previous) ? previous : 'failed');
-          }
         }
       } finally {
         if (controller === current) {
           inFlightForce = false;
         }
         if (!disposed && !current.signal.aborted) {
-          if (!isRemoteBusy) setIsRefreshing(false);
+          setIsRefreshing(false);
           if (retryLagMs !== null) {
             scheduleSnapshotLagRetry(retryLagMs);
           } else if (shouldFastRecheck) {
@@ -522,6 +546,7 @@ export function useDashboardWindow(initialData: TokenDashboardData, options: { r
     // Preserve the existing synchronous range/history hydration contract.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setIsRefreshing(false);
+    setIsRemoteSyncing(false);
     if (activeRange.current !== rangePreset) {
       activeRange.current = rangePreset;
       const previous = clientSnapshot(rangePreset, scope);
@@ -548,7 +573,7 @@ export function useDashboardWindow(initialData: TokenDashboardData, options: { r
         if (!inFlightForce && controller) {
           controller.abort();
           controller = undefined;
-          if (!isRemoteBusy) setIsRefreshing(false);
+          setIsRefreshing(false);
         }
       } else {
         if (remoteEnabled && activeJobRef.current && !isRemoteBusy) {

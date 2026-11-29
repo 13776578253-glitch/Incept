@@ -447,8 +447,7 @@ details[open] > .dashboard-disclosure-summary::before { rotate: 0deg; color: var
   top: calc(100% + 6px);
   right: 0;
   z-index: 40;
-  min-width: 310px;
-  max-width: min(380px, calc(100vw - 32px));
+  width: min(340px, calc(100vw - 32px));
   padding: 10px 12px;
   border: 1px solid var(--color-border-strong, var(--color-border));
   border-radius: 12px;
@@ -609,7 +608,6 @@ details[open] > .dashboard-disclosure-summary::before { rotate: 0deg; color: var
   background: var(--color-row-bg);
   border-color: var(--color-border-faint, var(--color-border));
   color: var(--color-text);
-  outline: none;
 }
 
 .dashboard-update-ring-arc {
@@ -639,10 +637,10 @@ details[open] > .dashboard-disclosure-summary::before { rotate: 0deg; color: var
   top: calc(100% + 8px);
   right: 0;
   z-index: 45;
-  min-width: 196px;
-  max-width: 260px;
-  padding: 10px 12px;
-  border-radius: 12px;
+  width: max-content;
+  max-width: min(240px, calc(100vw - 32px));
+  padding: 6px 9px;
+  border-radius: 9px;
   border: 1px solid var(--color-border);
   background: var(--color-surface-card, var(--color-bg));
   color: var(--color-text);
@@ -661,7 +659,9 @@ details[open] > .dashboard-disclosure-summary::before { rotate: 0deg; color: var
 }
 
 .dashboard-refresh-icon-btn {
+  position: relative;
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
   width: 32px;
@@ -680,7 +680,30 @@ details[open] > .dashboard-disclosure-summary::before { rotate: 0deg; color: var
   color: var(--color-text);
 }
 
-.dashboard-refresh-icon-btn:focus-visible {
+.dashboard-refresh-icon-btn[data-tone="error"],
+.dashboard-refresh-icon-btn[data-tone="error"]:hover:not(:disabled) {
+  border-color: var(--badge-rose-border);
+  background: var(--badge-rose-bg);
+  color: var(--badge-rose-fg);
+}
+
+.dashboard-action-dot {
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-end: 2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-text-soft);
+  box-shadow: 0 0 0 1px var(--color-surface-card, var(--color-bg));
+}
+
+[data-tone="error"] > .dashboard-action-dot { background: var(--badge-rose-dot); }
+[data-tone="attention"] > .dashboard-action-dot { background: var(--badge-amber-dot); }
+[data-tone="online"] > .dashboard-action-dot { background: var(--badge-emerald-dot); }
+
+.dashboard-refresh-icon-btn:focus-visible,
+.dashboard-update-ring-btn:focus-visible {
   outline: 2px solid var(--color-ring-focus, var(--color-accent));
   outline-offset: 2px;
 }
@@ -688,6 +711,14 @@ details[open] > .dashboard-disclosure-summary::before { rotate: 0deg; color: var
 .dashboard-refresh-icon-btn:disabled {
   opacity: .55;
   cursor: default;
+}
+
+@media (pointer: coarse) {
+  .dashboard-update-ring-btn,
+  .dashboard-refresh-icon-btn {
+    width: 44px;
+    height: 44px;
+  }
 }
 
 .dashboard-models-page-frame {

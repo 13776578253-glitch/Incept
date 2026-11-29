@@ -66,6 +66,23 @@ export function IconRefresh({ className = 'size-3.5' }: { className?: string }) 
   );
 }
 
+export function IconUpload({ className = 'size-4' }: { className?: string }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <path d="M8 10V2.5M5 5.5l3-3 3 3M2.5 9.5v3a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-3" />
+    </svg>
+  );
+}
+
+export function IconDiagnostics({ className = 'size-4' }: { className?: string }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" className={className}>
+      <circle cx="8" cy="8" r="5.75" />
+      <path d="M8 4.75v3.5m0 2.75h.01" />
+    </svg>
+  );
+}
+
 export function IconSearch({ className = 'size-3.5' }: { className?: string }) {
   return (
     <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className={className}>

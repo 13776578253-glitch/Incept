@@ -2,7 +2,7 @@ export type RemoteActivity='idle'|'collecting'|'uploading';
 export type RemotePhase='requesting'|'collecting'|'uploading'|'still_syncing'|'updating_charts'|'committed'|'no_change'|'partial'|'review'|'failed'|'offline'|'expired'|'cancelled';
 export type DeviceIntegrityItem={source:string;sessionHash:string;models:string[];reason:string;affectedRecords:number;blockedRecords:number;blockedTokens:number;firstAffectedAt:string|null;lastAffectedAt:string|null;lastConfirmedRevision:number|null};
 export type DeviceIntegrityReport={version:1;collectedAt:string;reportedAt:string;outcome:string;lastConfirmedRevision:number|null;totalIsolatedSessions:number;actionableSessions:number;totalBlockedRecords:number;totalBlockedTokens:number;earliestAffectedAt:string|null;items:DeviceIntegrityItem[]};
-export type RemoteDevice={id:string;name:string;online:boolean;activity?:RemoteActivity;lastCollectedAt?:string;lastReportAt?:string;lastCommittedAt?:string;integrity?:DeviceIntegrityReport|null;lastJob?:{id?:string;status:string;phase?:RemotePhase;dataRevision?:number|null;reviewTotal?:number;reviewNew?:number;held?:number;warnings?:number;blockingIssues?:number;newTokens?:number}|null};
+export type RemoteDevice={id:string;name:string;online:boolean;activity?:RemoteActivity;lastCollectedAt?:string;lastReportAt?:string;lastCommittedAt?:string;integrity?:DeviceIntegrityReport|null;lastJob?:{id?:string;status:string;phase?:RemotePhase;dataRevision?:number|null;errorCode?:string|null;reviewTotal?:number;reviewNew?:number;held?:number;warnings?:number;blockingIssues?:number;newTokens?:number}|null};
 export type RemoteStatus={remoteEnabled:boolean;readMode:string;intervalMs:number;devices:RemoteDevice[]};
 export type RemoteJob={id:string;status:string;phase?:RemotePhase;online?:boolean;dataRevision:number|null;errorCode:string|null};
 export type PersistedRemoteJob={jobId:string;deviceId:string;startedAt:number};
@@ -12,9 +12,14 @@ export const REMOTE_ACTIVE_POLL_MS=180_000;
 export const REMOTE_POLL_INTERVAL_MS=750;
 const ACTIVE_JOB_STORAGE_KEY='incept.dashboard.activeRemoteJob.v1';
 const terminal=new Set(['completed','completed_no_change','partial','review_required','failed','offline','expired','cancelled']);
+const retryable=new Set(['failed','offline','expired','cancelled']);
 
 export function isTerminalRemoteJobStatus(status?:string|null):boolean{
   return !!status&&terminal.has(status);
+}
+
+export function isRetryableRemoteJobStatus(status?:string|null):boolean{
+  return !!status&&retryable.has(status);
 }
 
 export function loadActiveRemoteJob():PersistedRemoteJob|null{
@@ -60,7 +65,7 @@ export async function startOrResumeRemoteJob(deviceId:string,existingJobId?:stri
   if(existingJobId){
     try{
       const existing=await fetchRemoteJob(existingJobId,signal);
-      if(!isTerminalRemoteJobStatus(existing.status))return existing;
+      if(!isRetryableRemoteJobStatus(existing.status))return existing;
     }catch(error){
       if(signal?.aborted)throw Error('ABORTED');
       // If the prior Job ID is no longer retrievable, fall through to create a fresh Job.

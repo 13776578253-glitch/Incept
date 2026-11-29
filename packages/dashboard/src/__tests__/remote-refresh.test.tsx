@@ -2,6 +2,7 @@
 import {act,cleanup,renderHook} from '@testing-library/react';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {useDashboardWindow} from '../react/hooks/use-dashboard-window';
+import {saveActiveRemoteJob} from '../react/hooks/remote-refresh';
 import {emptyDashboard} from '../domain';
 beforeEach(()=>{window.sessionStorage.clear();vi.useFakeTimers();vi.spyOn(document,'visibilityState','get').mockReturnValue('visible');});
 afterEach(()=>{cleanup();vi.useRealTimers();vi.restoreAllMocks();vi.unstubAllGlobals();});
@@ -100,6 +101,62 @@ it('refreshCharts re-reads usage snapshots without triggering a remote Agent cap
   expect(calls.some(c => c.includes('/usage'))).toBe(true);
   expect(result.current.data.totals.totalTokens).toBe(999);
   expect(result.current.data.sync?.dataRevision).toBe(9);
+});
+
+it('surfaces a failed tracked job, keeps chart refresh read-only, and retries through a new Agent job', async () => {
+  saveActiveRemoteJob({ jobId: 'failed-job', deviceId: 'device', startedAt: Date.now() });
+  let posts = 0;
+  const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.endsWith('/devices/status')) {
+      return reply({ devices: [{ id: 'device', name: 'Windows', online: true, lastJob: posts
+        ? { id: 'retry-job', status: 'completed', phase: 'committed', dataRevision: 9 }
+        : { id: 'failed-job', status: 'failed', phase: 'failed', errorCode: 'UPLOAD_PENDING' } }] });
+    }
+    if (url.endsWith('/jobs/failed-job')) {
+      return reply({ job: { id: 'failed-job', status: 'failed', phase: 'failed', dataRevision: null, errorCode: 'UPLOAD_PENDING' } });
+    }
+    if (url.endsWith('/jobs') && init?.method === 'POST') {
+      posts += 1;
+      expect(JSON.parse(String(init.body)).deviceId).toBe('device');
+      return reply({ job: { id: 'retry-job', status: 'completed', phase: 'committed', dataRevision: 9 } });
+    }
+    return reply({ ...initial(), sync: { readMode: 'v2', dataRevision: posts ? 9 : 8 } });
+  });
+  vi.stubGlobal('fetch', fetch);
+  const { result } = renderHook(() => useDashboardWindow(initial(), { owner: true, loadRemoteOnMount: true }));
+  await act(async () => {});
+  expect(result.current.remoteState).toBe('failed');
+  expect(result.current.activeRemoteJobId).toBeNull();
+  expect(result.current.refreshError).toBe(false);
+  await act(async () => { result.current.refreshCharts(); });
+  expect(posts).toBe(0);
+  expect(result.current.remoteState).toBe('failed');
+  await act(async () => { result.current.triggerRemoteSync(); });
+  expect(posts).toBe(1);
+  expect(fetch.mock.calls.some(([url]) => url.includes('minRevision=9'))).toBe(true);
+  expect(result.current.data.sync?.dataRevision).toBe(9);
+  expect(result.current.remoteState).toBe('committed');
+});
+
+it('reuses a tracked job that completed just before upload was clicked', async () => {
+  saveActiveRemoteJob({ jobId: 'tracked', deviceId: 'device', startedAt: Date.now() });
+  let completed = false;
+  const fetch = vi.fn(async (url: string) => {
+    if (url.endsWith('/devices/status')) return reply({ devices: [{ id: 'device', name: 'Windows', online: true }] });
+    if (url.endsWith('/jobs/tracked')) return reply({ job: completed
+      ? { id: 'tracked', status: 'completed', phase: 'committed', dataRevision: 4 }
+      : { id: 'tracked', status: 'running', phase: 'uploading', dataRevision: null } });
+    if (url.endsWith('/jobs')) throw Error('Unexpected duplicate job');
+    return reply({ ...initial(), sync: { readMode: 'v2', dataRevision: 4 } });
+  });
+  vi.stubGlobal('fetch', fetch);
+  const { result } = renderHook(() => useDashboardWindow(initial(), { owner: true, loadRemoteOnMount: true }));
+  await act(async () => {});
+  expect(result.current.activeRemoteJobId).toBe('tracked');
+  completed = true;
+  await act(async () => { result.current.triggerRemoteSync(); });
+  expect(fetch.mock.calls.some(([url]) => url.endsWith('/jobs'))).toBe(false);
+  expect(result.current.remoteState).toBe('committed');
 });
 
 it('replays a 298s remote job and 115s snapshot lag with automatic recovery and zero duplicate jobs', async () => {

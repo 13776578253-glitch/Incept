@@ -23,8 +23,30 @@ it('shows the verified remote phase, backlog, refresh delta and all synchronizat
   expect(screen.getByTestId('sync-timeline').textContent).not.toContain('Dashboard');
   expect(screen.getByTestId('sync-timeline').textContent).toContain('刷新 正在上传');
   expect(screen.getByTestId('sync-timeline').textContent).toContain('待审阅 40');
-  expect(screen.getByTestId('sync-timeline').textContent).toContain('+18371 tokens');
+  expect(screen.getByText('+18.4K Tokens').getAttribute('title')).toBe('+18371 Tokens');
   expect(screen.getByRole('button',{name:'正在上传'})).toBeDefined();
+});
+
+it('keeps both retry controls compact and sends each failure to its own handler', () => {
+  const refresh = vi.fn(), refreshCharts = vi.fn(), trigger = vi.fn();
+  const data = emptyDashboard('7d');
+  render(<NextIntlClientProvider locale="zh" messages={{ dashboard: zh }}><DashboardToolbar
+    rangePreset="7d" setRangePreset={() => {}} setSelectedTrendIndex={() => {}} data={data}
+    isRefreshing={false} refreshError onRefresh={refresh} onRefreshCharts={refreshCharts} onTriggerRemoteSync={trigger}
+    onOpenDiagnostics={() => {}} refreshCycle={1} isPollingPaused={false} remoteAvailable remoteState="failed"
+  /></NextIntlClientProvider>);
+  expect(screen.getByRole('progressbar', { name: zh.page.autoRefresh })).toBeDefined();
+  expect(screen.queryByText(/s\/refresh/)).toBeNull();
+  const chartRetry = screen.getByRole('button', { name: zh.page.retryCharts });
+  const uploadRetry = screen.getByRole('button', { name: zh.page.retryUpload });
+  const diagnostics = screen.getByRole('button', { name: zh.workbench.diagnosticsOpen });
+  for (const button of [chartRetry, uploadRetry, diagnostics]) expect(button.textContent).toBe('');
+  fireEvent.click(chartRetry);
+  expect(refreshCharts).toHaveBeenCalledTimes(1);
+  expect(trigger).not.toHaveBeenCalled();
+  fireEvent.click(uploadRetry);
+  expect(trigger).toHaveBeenCalledTimes(1);
+  expect(refresh).not.toHaveBeenCalled();
 });
 it('shows completed_no_change with a separate historical review count',()=>{
   render(<NextIntlClientProvider locale="zh" messages={{dashboard:zh}}><DashboardToolbar

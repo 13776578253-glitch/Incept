@@ -84,6 +84,7 @@ export function TokenDashboardFeature({
     data,
     isRefreshing,
     isRemoteSyncing,
+    activeRemoteJobId,
     snapshotLag,
     refreshError,
     refresh,
@@ -198,6 +199,7 @@ export function TokenDashboardFeature({
         data={data}
         isRefreshing={isRefreshing}
         isRemoteSyncing={isRemoteSyncing}
+        activeRemoteJobId={activeRemoteJobId}
         snapshotLag={snapshotLag}
         refreshError={refreshError}
         onRefresh={refresh}
@@ -207,6 +209,7 @@ export function TokenDashboardFeature({
         isPollingPaused={isPollingPaused}
         hasSnapshot={hasSnapshot}
         showingHistory={showingHistory}
+        remoteAvailable={effectiveOwner && !!initialData.sync?.remote}
         remoteInfo={remoteInfo}
         remoteDevice={remoteDevice}
         setRemoteDevice={setRemoteDevice}
