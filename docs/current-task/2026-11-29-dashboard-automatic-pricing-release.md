@@ -75,5 +75,19 @@
 - 镜像归档：`incept-e93a506.tar`，467,516,416 bytes，SHA-256 `79605e0b53d63038f8bc98c52b882d4cd65f102a6687759dba2bb1f8a316b763`。
 - 部署归档：`release-e93a506.tar.gz`，108,523 bytes，SHA-256 `3c35ffdf0015880440c9420aa0afcb428f93daf00fbf49a97470a233fa274e39`。
 - 本版没有 Prisma migration，不改变已激活 pricing release，不写入 `policy.json`。发布脚本要求当前版本仍为 `20261129-15d334c`，并在切换前运行生产备份、保留私有 env 备份和旧镜像。
-- 六个发布/验收制品已通过 PowerShell SCP 成功上传到授权主机的 `/srv/incept/incoming/`。随后本地自动权限分类器连续拒绝执行 `deploy-uploaded.ps1`，因此远程加载、备份和切换脚本均未运行；当前生产仍是 `20261129-15d334c`，不得把本制品记录视为已发布。
-- 待权限允许后，在本会话执行 `! powershell -NoProfile -File output/release-e93a506/deploy-uploaded.ps1`。脚本会把已上传文件移入独立目录、复核 SHA-256 和镜像 ID、执行备份及切换，再输出账本与公开 API 验收结果。
+- 用户明确允许生产发布后，六个制品完成校验、镜像加载、发布前备份和切换。`current -> /srv/incept/releases/20261129-e93a506`，App 镜像 ID 与上述制品一致；App、Gateway、PostgreSQL、Caddy 均 healthy，ready=200，25 个 migration 无待执行项。
+- 首次验收脚本只在 `docker cp` 阶段因容器只读 rootfs 退出，服务切换已经完成；改用标准输入执行同一脚本后验收成功，没有修改容器只读配置或重复部署。
+- generation 2 账本 `k3.1-pro -> kimi-k3.1-pro` 为 `estimated`，346 条、89,639,064 Tokens，SQLite quick_check=ok。公开 API 的 K3.1 费用为 `$21.3647632`、`missingPricing=false`；总价 `$1235.049918113` 与模型和日费用求和一致，`unpricedTokens=0`、未定价清单为空。Guest projects/sessions 均为 0，不暴露 Billing breakdown。
+- 真实 Guest 浏览器显示总价 `$1,235.12`，K3.1 行显示 `Kimi`、`kimi-k3.1-pro`、`$21.44` 且没有未定价徽标；公共 HTTPS API 同 ETag 条件请求返回 304。pricing timer 为 active/waiting，最近 service Result=success，`policy.json` 仍不存在。
+- 浏览器收尾检查发现内部排除的 `codex-auto-review` 仍有旧缺价徽标；后续 `6691f60` 统一 workbench 排除规则，费用保持 `—` 但不显示缺价警告。最终 Dashboard 449 passed / 2 skipped，完整 workspace、ops、typecheck 通过。
+
+## 最终收尾制品
+
+- 收尾提交：`6691f60f476e031a1cacd452e645b4739db26ef8`。
+- 镜像标签：`incept-v4-release:20261129-6691f60`；镜像 ID：`sha256:081d79bc129a1fd63aa48c030ba0b1d7409f1c01b11d221f76bb335a5a74ff9c`；平台 `linux/amd64`。
+- 镜像归档：467,524,608 bytes，SHA-256 `3509dec0d18eec94ac93b807757197077dda5f4548ade58b8caf5d27c5a68c47`；部署归档：108,523 bytes，SHA-256 `9c0339e3b52187bf6885cf98dcf313ee25e4c1242bec094e7db75374efbc2b8c`。
+- 从该提交的干净 `git archive` 构建，Dockerfile 内完整验证和生产构建通过。发布前置版本固定为 `20261129-e93a506`，切换前再次执行生产备份，验收脚本通过标准输入运行以兼容只读 rootfs。
+- 用户明确授权 `6691f60` 发布后，最终切换成功：`current -> /srv/incept/releases/20261129-6691f60`，App 镜像为 `sha256:081d79bc129a1fd63aa48c030ba0b1d7409f1c01b11d221f76bb335a5a74ff9c`。四容器 healthy、ready=200，无待执行 migration。
+- 最终账本 generation 2 的 K3.1 为 `estimated`，426 条、104,154,996 Tokens，quick_check=ok。公开 API K3.1 费用 `$24.6061072`、`missingPricing=false`；总价 `$1238.291262113` 与模型和日费用求和一致，未定价 Token 和清单均为 0。Guest 仍无项目、会话或原始 Billing breakdown。
+- 最终公共 HTTPS API 同 ETag 条件请求返回 304。真实 Guest 浏览器总价为 `$1,238.38`，K3.1 行显示 `$24.69` 且无未定价徽标；`codex-auto-review` 仅显示 `—`，不再显示缺价警告。验收截图为 `output/playwright/public-pricing-6691f60.png`。
+- pricing timer 保持 active/waiting，最近 service Result=success，`policy.json` 不存在；本轮没有启用自动改价预授权。
