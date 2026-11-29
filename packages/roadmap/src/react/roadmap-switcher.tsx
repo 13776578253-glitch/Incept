@@ -32,7 +32,7 @@ export function RoadmapSwitcher({
             aria-current={current ? 'true' : undefined}
             className={`inline-flex items-center rounded-full px-3.5 py-1 text-[0.8rem] font-medium transition-all ${
               current
-                ? 'border border-[var(--roadmap-border,var(--color-border))] bg-[var(--roadmap-card-bg,var(--color-bg))] text-[var(--color-text)] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+                ? 'border border-[var(--color-accent-border)] bg-[var(--color-accent-soft)] text-[var(--color-text)] shadow-[var(--shadow-pill-active)]'
                 : 'border border-transparent text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
             }`}
           >

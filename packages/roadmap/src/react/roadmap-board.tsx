@@ -139,7 +139,7 @@ export function RoadmapBoard({
         <div
           role="group"
           aria-label={chrome.lanePickerLabel}
-          className="flex items-center gap-1 overflow-x-auto rounded-[12px] border border-[var(--roadmap-border,var(--color-border))] bg-[var(--roadmap-lane-bg)] p-1 no-scrollbar [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+          className="flex items-center gap-1 overflow-x-auto rounded-full border border-[var(--color-border-subtle)] bg-[var(--surface-recessed-bg)] p-1 no-scrollbar [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
         >
           {columns.map((column) => {
             const StatusIcon = statusIcons[column.status];
@@ -152,7 +152,7 @@ export function RoadmapBoard({
                 type="button"
                 aria-pressed={active}
                 onClick={() => setSelected(column.status)}
-                className={`inline-flex shrink-0 flex-1 items-center justify-center gap-1 rounded-[9px] px-2 py-1.5 text-[0.74rem] font-medium whitespace-nowrap transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring-focus)] ${
+                className={`inline-flex shrink-0 flex-1 items-center justify-center gap-1 rounded-full px-2 py-1.5 text-[0.74rem] font-medium whitespace-nowrap transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring-focus)] ${
                   active
                     ? 'border border-[var(--color-accent-border,var(--roadmap-border-hover,var(--color-border)))] bg-[var(--roadmap-card-bg,var(--color-bg))] text-[var(--color-text)] shadow-xs'
                     : 'border border-transparent text-[var(--color-text-muted)] hover:text-[var(--color-text)]'

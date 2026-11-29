@@ -29,17 +29,17 @@ export function SurfaceNavigation({
   const projectQuery = `project=${encodeURIComponent(currentProject.key)}`;
   const roadmapHref = customRoadmapHref ?? `${withLocalePath(locale, '/roadmap')}?${projectQuery}&surface=roadmap`;
   const atlasHref = customAtlasHref ?? `${withLocalePath(locale, '/roadmap')}?${projectQuery}&surface=atlas`;
-  const tabClass = 'inline-flex items-center rounded-[7px] px-2.5 py-1 text-[length:var(--text-xs)] font-medium transition-all sm:px-3.5';
+  const tabClass = 'inline-flex items-center rounded-full px-2.5 py-1 text-[length:var(--text-xs)] font-medium transition-all sm:px-3.5';
 
   return (
     <div className={showProjectSelector ? 'mx-auto flex w-full max-w-[1480px] flex-wrap items-center justify-between gap-4 px-6 pt-7 lg:px-10' : 'inline-flex items-center'}>
       {showProjectSelector ? <ProjectSelector projects={projects} currentProject={currentProject} locale={locale} pathname="/roadmap" activeSurface={activeSurface} label={locale === 'zh' ? '选择项目' : 'Select project'} /> : null}
-      <nav aria-label={locale === 'zh' ? '项目功能' : 'Project surfaces'} className="inline-flex flex-wrap items-center gap-1 rounded-[var(--radius-md,10px)] border border-[var(--color-border-subtle)] bg-[var(--surface-recessed-bg)] p-1">
+      <nav aria-label={locale === 'zh' ? '项目功能' : 'Project surfaces'} className="inline-flex flex-wrap items-center gap-1 rounded-full border border-[var(--color-border-subtle)] bg-[var(--surface-recessed-bg)] p-1">
         {roadmapEnabled ? (
           <Link
             href={roadmapHref}
             aria-current={activeSurface === 'roadmap' ? 'page' : undefined}
-            className={`${tabClass} ${activeSurface === 'roadmap' ? 'border border-[var(--roadmap-border,var(--color-border))] bg-[var(--roadmap-card-bg,var(--color-bg))] text-[var(--color-text)] shadow-[var(--shadow-pill-active)]' : 'border border-transparent text-[var(--color-text-muted)] hover:text-[var(--color-text)]'}`}
+            className={`${tabClass} ${activeSurface === 'roadmap' ? 'border border-[var(--color-accent-border)] bg-[var(--color-accent-soft)] text-[var(--color-text)] shadow-[var(--shadow-pill-active)]' : 'border border-transparent text-[var(--color-text-muted)] hover:text-[var(--color-text)]'}`}
           >
             {locale === 'zh' ? '路线图' : 'Roadmap'}
           </Link>
@@ -58,7 +58,7 @@ export function SurfaceNavigation({
           <Link
             href={atlasHref}
             aria-current={activeSurface === 'atlas' ? 'page' : undefined}
-            className={`${tabClass} ${activeSurface === 'atlas' ? 'border border-[var(--roadmap-border,var(--color-border))] bg-[var(--roadmap-card-bg,var(--color-bg))] text-[var(--color-text)] shadow-[var(--shadow-pill-active)]' : 'border border-transparent text-[var(--color-text-muted)] hover:text-[var(--color-text)]'}`}
+            className={`${tabClass} ${activeSurface === 'atlas' ? 'border border-[var(--color-accent-border)] bg-[var(--color-accent-soft)] text-[var(--color-text)] shadow-[var(--shadow-pill-active)]' : 'border border-transparent text-[var(--color-text-muted)] hover:text-[var(--color-text)]'}`}
           >
             {locale === 'zh' ? '规划图' : 'Planning'}
           </Link>
@@ -122,7 +122,7 @@ function ProjectSelector({
         aria-expanded={open}
         aria-label={label}
         onClick={() => setOpen((value) => !value)}
-        className="inline-flex items-center gap-1.5 rounded-[var(--radius-md,10px)] border border-[var(--color-border-subtle)] bg-[var(--roadmap-card-bg,var(--roadmap-lane-bg))] px-3.5 py-1.5 text-[length:var(--text-xs)] font-medium text-[var(--color-text)] shadow-[var(--shadow-card-sm)] transition-colors hover:border-[var(--roadmap-border-hover,var(--color-text-soft))] hover:bg-[var(--roadmap-card-hover-bg,var(--roadmap-lane-bg))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring-focus)]"
+        className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-accent-border)] bg-[var(--color-accent-soft)] px-3.5 py-1.5 text-[length:var(--text-xs)] font-medium text-[var(--color-text)] shadow-[var(--shadow-card-sm)] transition-colors hover:border-[var(--roadmap-border-hover,var(--color-text-soft))] hover:bg-[var(--roadmap-card-hover-bg,var(--roadmap-lane-bg))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring-focus)]"
       >
         <span aria-hidden="true" className="inline-flex shrink-0 text-[var(--color-accent)]"><IconProjectTag /></span>
         <span>{currentName}</span>

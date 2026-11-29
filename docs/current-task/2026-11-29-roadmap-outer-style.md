@@ -33,3 +33,14 @@
 - 其他已执行套件：Dashboard 455 passed / 2 skipped，Roadmap 76 passed，Music 200 passed，UI 12 passed，Sync Gateway 2 passed。
 - `pnpm build`：生产构建通过，17 条既有 Turbopack 动态文件访问 warnings。
 - 汇总 `pnpm test` 仅在 Sync Agent 的 `tests/windows.test.mjs` 失败：115 passed / 1 failed。原因是本机 PowerShell 执行策略拒绝未签名 `Install.ps1`，与本次 Roadmap 外层样式无关；未修改该套件或放宽系统安全设置。
+
+## 视觉反馈纠偏
+
+- 对照 `ops-billing-ui` 中 Gemini 的运维弹窗实现，采用外壳、卡片、导航和胶囊各自不同的圆角层级，而不是统一缩小圆角。
+- 卡片使用 13px 圆角，桌面列使用 16px 圆角；标签、看板切换、项目选择和新建入口恢复全圆角。
+- 激活看板、项目选择和新建入口使用全局 `--color-accent-soft` 与 `--color-accent-border`，类型与优先级恢复柔和语义色，不再把普通标签全部中性化。
+- 保留提高后的正文对比度、全局字号响应和桌面等高列，详情弹窗仍未修改。
+- 使用 Kimi Code Desktop 内置浏览器复查默认桌面与 390×844 移动端，确认圆角、语义标签和强调色实际生效。
+- 纠偏后 Roadmap 76 项测试与类型检查通过；Web 全套按既有环境参数 `pnpm --filter web exec vitest run --testTimeout=15000` 运行，222 passed / 55 skipped。
+- 纠偏后 `pnpm lint` 和 `pnpm build` 再次通过。默认 5000ms 下外观设置用例曾因本机耗时 5099ms 超时，采用仓库既有 15000ms 验收参数后完整通过，无断言失败。
+- 新截图保存为 `output/playwright/roadmap-outer-soft-default.png` 和 `roadmap-outer-soft-mobile.png`。

@@ -20,11 +20,15 @@ const priorityStyles: Record<
   },
   middle: {
     dot: 'var(--roadmap-priority-middle-dot, #6366f1)',
-    ...neutralChip,
+    fg: 'var(--roadmap-priority-middle-fg, #4338ca)',
+    bg: 'var(--roadmap-priority-middle-bg, rgba(99, 102, 241, 0.08))',
+    border: 'var(--roadmap-priority-middle-border, rgba(99, 102, 241, 0.2))',
   },
   low: {
     dot: 'var(--roadmap-priority-low-dot, #3b82f6)',
-    ...neutralChip,
+    fg: 'var(--roadmap-priority-low-fg, #1d4ed8)',
+    bg: 'var(--roadmap-priority-low-bg, rgba(59, 130, 246, 0.08))',
+    border: 'var(--roadmap-priority-low-border, rgba(59, 130, 246, 0.18))',
   },
   none: {
     dot: 'var(--color-text-soft)',
@@ -38,15 +42,21 @@ const typeStyles: Record<
 > = {
   feature: {
     icon: 'var(--roadmap-type-feature-icon, #f59e0b)',
-    ...neutralChip,
+    fg: 'var(--roadmap-type-feature-fg, var(--color-text))',
+    bg: 'var(--roadmap-type-feature-bg, rgba(245, 158, 11, 0.08))',
+    border: 'var(--roadmap-type-feature-border, rgba(245, 158, 11, 0.22))',
   },
   improvement: {
     icon: 'var(--roadmap-type-improvement-icon, #0ea5e9)',
-    ...neutralChip,
+    fg: 'var(--roadmap-type-improvement-fg, var(--color-text))',
+    bg: 'var(--roadmap-type-improvement-bg, rgba(14, 165, 233, 0.08))',
+    border: 'var(--roadmap-type-improvement-border, rgba(14, 165, 233, 0.2))',
   },
   maintenance: {
     icon: 'var(--roadmap-type-maintenance-icon, #6366f1)',
-    ...neutralChip,
+    fg: 'var(--roadmap-type-maintenance-fg, var(--color-text))',
+    bg: 'var(--roadmap-type-maintenance-bg, rgba(99, 102, 241, 0.07))',
+    border: 'var(--roadmap-type-maintenance-border, rgba(99, 102, 241, 0.18))',
   },
 };
 
@@ -63,7 +73,7 @@ export function RoadmapChip(props: RoadmapChipProps) {
 
     return (
       <span
-        className="inline-flex items-center gap-1.5 rounded-[var(--radius-sm,6px)] border px-2 py-0.5 text-[length:var(--text-xs)] font-medium leading-4 whitespace-nowrap"
+        className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[length:var(--text-xs)] font-medium leading-4 whitespace-nowrap"
         style={{
           color: style.fg,
           background: style.bg,
@@ -82,7 +92,7 @@ export function RoadmapChip(props: RoadmapChipProps) {
 
   return (
     <span
-      className="inline-flex items-center gap-1.5 rounded-[var(--radius-sm,6px)] border px-2 py-0.5 text-[length:var(--text-xs)] font-medium leading-4 whitespace-nowrap"
+      className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[length:var(--text-xs)] font-medium leading-4 whitespace-nowrap"
       style={{
         color: style.fg,
         background: style.bg,

@@ -38,7 +38,7 @@ export function RoadmapLane({
   return (
     <section
       aria-label={label}
-      className={`${mobileVisible ? 'flex' : 'hidden'} min-w-0 flex-col gap-2.5 border-0 bg-transparent p-0 md:flex md:gap-3 md:rounded-[var(--radius-card,14px)] md:border md:border-[var(--roadmap-lane-border,transparent)] md:bg-[var(--roadmap-lane-bg)] md:p-3 min-[1180px]:max-h-full min-[1180px]:min-h-0 min-[1180px]:self-stretch min-[1180px]:snap-start min-[1180px]:overflow-hidden`}
+      className={`${mobileVisible ? 'flex' : 'hidden'} min-w-0 flex-col gap-2.5 border-0 bg-transparent p-0 md:flex md:gap-3 md:rounded-[16px] md:border md:border-[var(--roadmap-lane-border,transparent)] md:bg-[var(--roadmap-lane-bg)] md:p-3 min-[1180px]:max-h-full min-[1180px]:min-h-0 min-[1180px]:self-stretch min-[1180px]:snap-start min-[1180px]:overflow-hidden`}
     >
       <header className="hidden shrink-0 items-center gap-2 border-b border-[var(--roadmap-divider,var(--color-border-divider))] px-1 pb-2.5 pt-0.5 md:flex">
         <span aria-hidden="true" className="inline-flex shrink-0" style={{ color: iconColor }}>
@@ -52,7 +52,7 @@ export function RoadmapLane({
         </span>
       </header>
       {entries.length === 0 ? (
-        <p className="rounded-[var(--radius-md,10px)] border border-dashed border-[var(--roadmap-divider,var(--color-border))] bg-[var(--roadmap-card-bg,var(--color-bg))]/40 px-3.5 py-4 text-[length:var(--text-sm)] leading-6 text-[var(--roadmap-entry-secondary-fg,var(--color-text-soft))]">
+        <p className="rounded-[13px] border border-dashed border-[var(--roadmap-divider,var(--color-border))] bg-[var(--roadmap-card-bg,var(--color-bg))]/40 px-3.5 py-4 text-[length:var(--text-sm)] leading-6 text-[var(--roadmap-entry-secondary-fg,var(--color-text-soft))]">
           {chrome.emptyLane[status]}
         </p>
       ) : (
@@ -73,7 +73,7 @@ export function RoadmapLane({
         <button
           type="button"
           onClick={() => setVisible((current) => current + LANE_PAGE)}
-          className="shrink-0 rounded-[var(--radius-md,10px)] border border-[var(--color-border)] bg-[var(--roadmap-card-bg,var(--color-bg))] px-3.5 py-1.5 text-[length:var(--text-sm)] font-medium text-[var(--roadmap-entry-meta-fg,var(--color-text-muted))] transition-colors hover:bg-[var(--roadmap-card-hover-bg,var(--roadmap-lane-bg))] hover:text-[var(--color-text)]"
+          className="shrink-0 rounded-full border border-[var(--color-border)] bg-[var(--roadmap-card-bg,var(--color-bg))] px-3.5 py-1.5 text-[length:var(--text-sm)] font-medium text-[var(--roadmap-entry-meta-fg,var(--color-text-muted))] transition-colors hover:bg-[var(--roadmap-card-hover-bg,var(--roadmap-lane-bg))] hover:text-[var(--color-text)]"
         >
           {chrome.loadMore}
         </button>

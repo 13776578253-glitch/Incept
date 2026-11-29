@@ -26,7 +26,7 @@ export function RoadmapCard({ entry, locale, chrome, onSelect }: RoadmapCardProp
         }
       }}
       tabIndex={onSelect ? 0 : undefined}
-      className={`flex flex-col gap-2 rounded-[var(--radius-md,10px)] border border-[var(--color-border)] bg-[var(--roadmap-entry-card-bg,var(--roadmap-card-bg,var(--color-bg)))] px-3.5 py-3 outline-none shadow-[var(--shadow-card-sm)] transition-all duration-[var(--duration-fast)] hover:-translate-y-0.5 hover:border-[var(--roadmap-card-hover-border,var(--color-accent-border,var(--color-border-hover)))] hover:bg-[var(--roadmap-entry-card-hover-bg,var(--roadmap-card-hover-bg,var(--roadmap-card-bg)))] hover:shadow-[var(--shadow-card-hover)] focus-visible:ring-2 focus-visible:ring-[var(--color-ring-focus)] md:gap-2.5 md:px-4 md:py-3.5 ${
+      className={`flex flex-col gap-2 rounded-[13px] border border-[var(--color-border-card)] bg-[var(--roadmap-entry-card-bg,var(--roadmap-card-bg,var(--color-bg)))] px-3.5 py-3 outline-none shadow-[var(--shadow-card-sm)] transition-all duration-[var(--duration-fast)] hover:-translate-y-0.5 hover:border-[var(--roadmap-card-hover-border,var(--color-accent-border,var(--color-border-hover)))] hover:bg-[var(--roadmap-entry-card-hover-bg,var(--roadmap-card-hover-bg,var(--roadmap-card-bg)))] hover:shadow-[var(--shadow-card-hover)] focus-visible:ring-2 focus-visible:ring-[var(--color-ring-focus)] md:gap-2.5 md:px-4 md:py-3.5 ${
         onSelect ? 'cursor-pointer' : ''
       }`}
     >
@@ -61,7 +61,7 @@ export function RoadmapCard({ entry, locale, chrome, onSelect }: RoadmapCardProp
             target="_blank"
             rel="noreferrer"
             onClick={(event) => event.stopPropagation()}
-            className="inline-flex items-center gap-1 rounded-[var(--radius-sm,6px)] border border-[var(--roadmap-entry-chip-border,transparent)] bg-[var(--roadmap-entry-chip-bg,var(--roadmap-chip-bg))] px-2 py-0.5 text-[length:var(--text-2xs)] font-medium leading-4 text-[var(--roadmap-entry-meta-fg,var(--color-text-muted))] transition-colors hover:border-[var(--roadmap-border-hover,var(--color-text-soft))] hover:text-[var(--color-text)]"
+            className="inline-flex items-center gap-1 rounded-full border border-[var(--roadmap-entry-chip-border,transparent)] bg-[var(--roadmap-entry-chip-bg,var(--roadmap-chip-bg))] px-2 py-0.5 text-[length:var(--text-2xs)] font-medium leading-4 text-[var(--roadmap-entry-meta-fg,var(--color-text-muted))] transition-colors hover:border-[var(--roadmap-border-hover,var(--color-text-soft))] hover:text-[var(--color-text)]"
           >
             <IconLink />
             {link.label[locale]}
