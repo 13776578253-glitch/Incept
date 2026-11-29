@@ -1,26 +1,26 @@
 'use client';
 
-export type BadgeTone = 'emerald' | 'amber' | 'rose' | 'sky' | 'muted';
+export type BadgeTone = 'accent' | 'ok' | 'warn' | 'danger' | 'muted';
 
 const TONE_STYLES: Record<BadgeTone, string> = {
-  emerald:
-    'border-[var(--badge-emerald-border)] bg-[var(--badge-emerald-bg)] text-[var(--badge-emerald-fg)]',
-  amber:
-    'border-[var(--badge-amber-border)] bg-[var(--badge-amber-bg)] text-[var(--badge-amber-fg)]',
-  rose:
-    'border-[var(--badge-rose-border)] bg-[var(--badge-rose-bg)] text-[var(--badge-rose-fg)]',
-  sky:
-    'border-[var(--badge-sky-border)] bg-[var(--badge-sky-bg)] text-[var(--badge-sky-fg)]',
+  accent:
+    'border-[var(--color-accent-border)] bg-[var(--color-accent-soft)] text-[var(--color-text)]',
+  ok:
+    'border-[var(--callout-tip-border)] bg-[var(--callout-tip-bg)] text-[var(--callout-tip-accent)]',
+  warn:
+    'border-[var(--callout-attention-border)] bg-[var(--callout-attention-bg)] text-[var(--callout-attention-accent)]',
+  danger:
+    'border-[var(--callout-warning-border)] bg-[var(--callout-warning-bg)] text-[var(--callout-warning-accent)]',
   muted:
-    'border-[var(--color-border-subtle)] bg-[var(--surface-chip-bg)] text-[var(--color-text-muted)]',
+    'border-[var(--color-border-faint)] bg-[var(--surface-chip-bg)] text-[var(--color-text-muted)]',
 };
 
 const DOT_STYLES: Record<BadgeTone, string> = {
-  emerald: 'bg-[var(--badge-emerald-dot)]',
-  amber: 'bg-[var(--badge-amber-dot)]',
-  rose: 'bg-[var(--badge-rose-dot)]',
-  sky: 'bg-[var(--badge-sky-dot)]',
-  muted: 'bg-[var(--color-text-subtle)]',
+  accent: 'bg-[var(--color-accent)]',
+  ok: 'bg-[var(--callout-tip-accent)]',
+  warn: 'bg-[var(--callout-attention-accent)]',
+  danger: 'bg-[var(--callout-warning-accent)]',
+  muted: 'bg-[var(--color-text-soft)]',
 };
 
 export function StatusBadge({
@@ -51,7 +51,7 @@ export function statusTone(status: string): BadgeTone {
     case 'caught_up':
     case 'completed':
     case 'completed_no_change':
-      return 'emerald';
+      return 'ok';
     case 'warning':
     case 'degraded':
     case 'overdue':
@@ -62,7 +62,7 @@ export function statusTone(status: string): BadgeTone {
     case 'review_required':
     case 'dispatched':
     case 'queued':
-      return 'amber';
+      return 'warn';
     case 'critical':
     case 'alert':
     case 'missing':
@@ -74,10 +74,17 @@ export function statusTone(status: string): BadgeTone {
     case 'failed':
     case 'expired':
     case 'offline':
-      return 'rose';
+      return 'danger';
     default:
       return 'muted';
   }
+}
+
+export function statusTextClass(status: string): string {
+  const tone = statusTone(status);
+  if (tone === 'danger') return 'text-[var(--callout-warning-accent)]';
+  if (tone === 'warn') return 'text-[var(--callout-attention-accent)]';
+  return 'text-[var(--color-text-muted)]';
 }
 
 export function statusLabel(status: string, locale: 'zh' | 'en'): string {
@@ -117,21 +124,91 @@ export function statusLabel(status: string, locale: 'zh' | 'en'): string {
   return labels[status]?.[locale] ?? status;
 }
 
-export function MeterBar({ percent, tone }: { percent: number; tone: 'emerald' | 'amber' | 'rose' }) {
+/**
+ * Tactile hatched capacity bar that adapts to all 6 Incept theme presets,
+ * all 7 accent colors (--color-accent-fill), and light/dark polarities.
+ */
+export function HatchedMeterBar({
+  percent,
+  severity = 'normal',
+  label,
+  size = 'md',
+}: {
+  percent: number;
+  severity?: 'normal' | 'warn' | 'danger';
+  label?: string;
+  size?: 'sm' | 'md';
+}) {
   const clamped = Math.max(0, Math.min(100, percent));
-  const barColor =
-    tone === 'rose'
-      ? 'bg-[var(--badge-rose-dot)]'
-      : tone === 'amber'
-        ? 'bg-[var(--badge-amber-dot)]'
-        : 'bg-[var(--badge-emerald-dot)]';
+  const fillBg =
+    severity === 'danger'
+      ? 'color-mix(in oklab, var(--callout-warning-accent) 32%, var(--color-surface-card))'
+      : severity === 'warn'
+        ? 'color-mix(in oklab, var(--callout-attention-accent) 30%, var(--color-surface-card))'
+        : 'var(--color-accent-fill)';
+  const fillBorder =
+    severity === 'danger'
+      ? 'var(--callout-warning-border)'
+      : severity === 'warn'
+        ? 'var(--callout-attention-border)'
+        : 'var(--color-accent-fill-border)';
+
+  const heightClass = size === 'sm' ? 'h-5 rounded-[6px]' : 'h-6.5 rounded-[8px]';
 
   return (
-    <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-recessed-bg)]">
-      <div
-        className={`h-full rounded-full transition-all duration-300 ${barColor}`}
-        style={{ width: `${clamped}%` }}
-      />
+    <div
+      className={`relative w-full overflow-hidden border border-[var(--color-border-faint)] ${heightClass}`}
+      style={{ background: 'var(--surface-hatched-bg)' }}
+    >
+      {clamped > 0 && (
+        <div
+          className="h-full rounded-[inherit] transition-all duration-300"
+          style={{
+            width: `${clamped}%`,
+            background: fillBg,
+            boxShadow: `inset 0 0 0 1px ${fillBorder}`,
+          }}
+        />
+      )}
+      {label && (
+        <span className="pointer-events-none absolute inset-0 flex items-center justify-center px-2 text-[11px] font-medium tabular-nums text-[var(--color-text)]">
+          {label}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Multi-segment hatched bar (inspired by T3 Code usage segments) where each
+ * segment represents a service/container or resource slot and adapts to the active accent.
+ */
+export function HatchedSegmentStrip({
+  segments,
+}: {
+  segments: Array<{
+    key: string;
+    label: string;
+    percent: number | null;
+    severity?: 'normal' | 'warn' | 'danger';
+    title?: string;
+  }>;
+}) {
+  return (
+    <div
+      className="grid gap-1.5"
+      style={{ gridTemplateColumns: `repeat(${Math.max(1, segments.length)}, minmax(0, 1fr))` }}
+    >
+      {segments.map((segment) => (
+        <div key={segment.key} title={segment.title}>
+          <HatchedMeterBar
+            percent={segment.percent ?? 0}
+            severity={segment.severity ?? 'normal'}
+            label={segment.label}
+            size="md"
+          />
+        </div>
+      ))}
     </div>
   );
 }

@@ -486,6 +486,10 @@ export async function collectOwnerOpsFull(deps: OpsStatusDeps = {}): Promise<Ops
 
   const containersStatus = hostSnapshot.data ? hostSnapshot.data.containersStatus : 'unconfigured';
   const containers = hostSnapshot.data ? hostSnapshot.data.containers : [];
+  const services = hostSnapshot.data ? hostSnapshot.data.services : [];
+  const network = hostSnapshot.data ? hostSnapshot.data.network : null;
+  const access = hostSnapshot.data ? hostSnapshot.data.access : null;
+  const ssh = hostSnapshot.data ? hostSnapshot.data.ssh : null;
 
   const backupsAndProbes: OpsOwnerFullResponse['backupsAndProbes'] = hostSnapshot.data
     ? {
@@ -572,6 +576,17 @@ export async function collectOwnerOpsFull(deps: OpsStatusDeps = {}): Promise<Ops
         category: 'container',
         code: container.oomKilled ? 'CONTAINER_OOM_KILLED' : 'CONTAINER_UNHEALTHY',
         detail: `${container.name}: ${container.oomKilled ? 'OOMKilled' : container.health}`,
+      });
+    }
+  }
+  for (const service of services) {
+    if (service.state !== 'running') {
+      alerts.push({
+        id: `service-${service.label}`,
+        severity: 'warning',
+        category: 'container',
+        code: 'SERVICE_NOT_RUNNING',
+        detail: `${service.label}: ${service.state}`,
       });
     }
   }
@@ -685,6 +700,10 @@ export async function collectOwnerOpsFull(deps: OpsStatusDeps = {}): Promise<Ops
     },
     containersStatus,
     containers,
+    services,
+    network,
+    access,
+    ssh,
     backupsAndProbes,
     sync: {
       enabled: env.INCEPT_SYNC_ENABLED === '1',
@@ -756,6 +775,7 @@ export async function buildOpsStatusResponse({
       view: 'badge',
       tier: role === 'owner' ? 'owner' : role === 'pro' ? 'pro' : 'public',
       overallStatus,
+      uptimeSeconds: Math.round(process.uptime()),
       checkedAt,
     };
     return badge;
@@ -828,6 +848,7 @@ export async function buildOpsStatusResponse({
       metrics: {
         dbStatus: full.database.status,
         dbLatencyMs: full.database.latencyMs,
+        cpuUsagePercent: full.runtime.host.cpuUsagePercent,
         memUsedPercent,
         diskFreePercent: full.storage.diskFreePercent,
         diskFreeBytes: full.storage.diskFreeBytes,

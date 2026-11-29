@@ -1,4 +1,5 @@
 import { getCurrentViewer } from '@/server/auth';
+import { readDevAutoOwnerToken } from '@/server/auth/dev-owner';
 import { buildOpsStatusResponse } from '@/server/operations/status';
 import type { OpsStatusView } from '@/features/operations/types';
 
@@ -16,8 +17,17 @@ export async function GET(request: Request) {
 
   try {
     const viewer = await getCurrentViewer();
+    const previewTier = url.searchParams.get('previewTier');
+    // Strictly local-dev downgrade only: allows Owner to preview Pro/Guest UI without minting grants.
+    const effectiveRole =
+      viewer.role === 'owner' &&
+      Boolean(readDevAutoOwnerToken()) &&
+      (previewTier === 'pro' || previewTier === 'guest')
+        ? previewTier
+        : viewer.role;
+
     const payload = await buildOpsStatusResponse({
-      role: viewer.role,
+      role: effectiveRole,
       view: rawView as OpsStatusView,
     });
     return Response.json(payload, { headers: NO_STORE_HEADERS });

@@ -59,6 +59,47 @@ function makeFreshHostSnapshot(overrides?: Partial<NonNullable<HostTelemetryRead
           memPercent: 29.2,
         },
       ],
+      services: [
+        {
+          kind: 'systemd',
+          name: 'napcat.service',
+          label: 'NapCat',
+          state: 'running',
+          subState: 'running',
+          memUsageBytes: 128 * 1024 ** 2,
+          restartCount: 0,
+        },
+      ],
+      network: {
+        iface: 'eth0',
+        rxMbps: 1.4,
+        txMbps: 0.6,
+        dayKey: '2026-11-29',
+        monthKey: '2026-11',
+        todayRxBytes: 120 * 1024 ** 2,
+        todayTxBytes: 40 * 1024 ** 2,
+        monthRxBytes: 40 * 1024 ** 3,
+        monthTxBytes: 12 * 1024 ** 3,
+        monthlyQuotaBytes: 1000 * 1024 ** 3,
+      },
+      access: {
+        dayKey: '2026-11-29',
+        todayPv: 142,
+        todayUv: 38,
+        totalPv: 12840,
+        totalUv: 2910,
+        windowPv: 6,
+        windowUv: 3,
+      },
+      ssh: {
+        port: 22,
+        dayKey: '2026-11-29',
+        activeConnections: 1,
+        windowSessions: 0,
+        todaySessions: 4,
+        totalSessions: 215,
+        lastAcceptedAt: '2026-11-29T03:12:00.000Z',
+      },
       probes: {
         healthy: true,
         failingCheck: null,
@@ -166,6 +207,8 @@ describe('three-tier operations status projection', () => {
     expect(serialized).not.toContain('incept-app-1');
     expect(serialized).not.toContain('dev-secret-uuid');
     expect(serialized).not.toContain('Private Desktop');
+    expect(serialized).not.toContain('todayPv');
+    expect(serialized).not.toContain('activeConnections');
   });
 
   it('returns owner popover quick glance and owner full modal telemetry with stale/container alerts', async () => {
@@ -202,6 +245,8 @@ describe('three-tier operations status projection', () => {
     expect(full.alerts.map((a) => a.code)).toEqual(
       expect.arrayContaining(['HOST_TELEMETRY_STALE', 'CONTAINER_NOT_RUNNING']),
     );
+    expect(full.access?.todayPv).toBe(142);
+    expect(full.ssh?.activeConnections).toBe(1);
     expect(full.history).toHaveLength(2);
   });
 

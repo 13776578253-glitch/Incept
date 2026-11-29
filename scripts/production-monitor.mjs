@@ -1,13 +1,19 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { notifyProbe } from './production-alert.mjs';
 
+const execFileAsync = promisify(execFile);
 const MAX_TELEMETRY_HISTORY_POINTS = 288;
 const DOCKER_SUMMARY_MAX_STALE_MS = 15 * 60_000;
+const VIRTUAL_IFACE_PREFIXES = ['lo', 'docker', 'br-', 'veth', 'virbr', 'tailscale', 'wg', 'cni', 'flannel', 'tun'];
+const SYSTEMD_UNIT_RE = /^[a-zA-Z0-9][a-zA-Z0-9_.@-]{0,63}$/;
+const SERVICE_LABEL_RE = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,31}$/;
 
 function parseBoundedNumber(raw, fallback, min, max, label) {
   const value = Number(raw ?? String(fallback));
@@ -64,6 +70,166 @@ export function computeCpuPercentDelta(previous, current) {
   }
   const busy = Math.max(0, Math.min(totalDelta, totalDelta - idleDelta));
   return Math.round((busy / totalDelta) * 1000) / 10;
+}
+
+export function parseLinuxProcNetDev(rawText, preferredIface = '') {
+  if (typeof rawText !== 'string') return null;
+  const candidates = [];
+  for (const rawLine of rawText.split(/\r?\n/)) {
+    const colon = rawLine.indexOf(':');
+    if (colon === -1) continue;
+    const iface = rawLine.slice(0, colon).trim();
+    if (!iface || iface.includes(' ')) continue;
+    const cols = rawLine.slice(colon + 1).trim().split(/\s+/);
+    if (cols.length < 9) continue;
+    const rxBytes = Number(cols[0]);
+    const txBytes = Number(cols[8]);
+    if (!Number.isFinite(rxBytes) || !Number.isFinite(txBytes) || rxBytes < 0 || txBytes < 0) continue;
+    candidates.push({ iface, rxBytes, txBytes });
+  }
+  if (candidates.length === 0) return null;
+  const wanted = preferredIface.trim();
+  if (wanted) {
+    return candidates.find((c) => c.iface === wanted) ?? null;
+  }
+  const physical = candidates.filter((c) => !VIRTUAL_IFACE_PREFIXES.some((prefix) => c.iface === prefix || c.iface.startsWith(prefix)));
+  const pool = physical.length > 0 ? physical : candidates.filter((c) => c.iface !== 'lo');
+  if (pool.length === 0) return null;
+  pool.sort((a, b) => (b.rxBytes + b.txBytes) - (a.rxBytes + a.txBytes));
+  return pool[0];
+}
+
+export function computeNetworkTrafficSample({
+  current,
+  previousCounters,
+  previousTotals,
+  nowMs,
+  monthlyQuotaGb = null,
+}) {
+  if (!current) return { network: null, nextCounters: null };
+  const dateObj = new Date(nowMs + 8 * 60 * 60_000); // UTC+8 calendar day/month boundary
+  const dayKey = dateObj.toISOString().slice(0, 10);
+  const monthKey = dateObj.toISOString().slice(0, 7);
+
+  let deltaRx = 0;
+  let deltaTx = 0;
+  let rxMbps = null;
+  let txMbps = null;
+
+  if (
+    previousCounters &&
+    previousCounters.iface === current.iface &&
+    typeof previousCounters.tsMs === 'number' &&
+    nowMs > previousCounters.tsMs
+  ) {
+    const elapsedSec = (nowMs - previousCounters.tsMs) / 1000;
+    // Handle kernel counter reset after host reboot gracefully
+    deltaRx = current.rxBytes >= previousCounters.rxBytes ? current.rxBytes - previousCounters.rxBytes : current.rxBytes;
+    deltaTx = current.txBytes >= previousCounters.txBytes ? current.txBytes - previousCounters.txBytes : current.txBytes;
+    if (elapsedSec > 0 && elapsedSec <= 3600) {
+      rxMbps = Math.round(((deltaRx * 8) / elapsedSec / 1_000_000) * 100) / 100;
+      txMbps = Math.round(((deltaTx * 8) / elapsedSec / 1_000_000) * 100) / 100;
+    }
+  }
+
+  const sameDay = previousTotals?.dayKey === dayKey;
+  const sameMonth = previousTotals?.monthKey === monthKey;
+  const todayRxBytes = (sameDay ? Number(previousTotals?.todayRxBytes ?? 0) : 0) + deltaRx;
+  const todayTxBytes = (sameDay ? Number(previousTotals?.todayTxBytes ?? 0) : 0) + deltaTx;
+  const monthRxBytes = (sameMonth ? Number(previousTotals?.monthRxBytes ?? 0) : 0) + deltaRx;
+  const monthTxBytes = (sameMonth ? Number(previousTotals?.monthTxBytes ?? 0) : 0) + deltaTx;
+  const quotaBytes =
+    typeof monthlyQuotaGb === 'number' && Number.isFinite(monthlyQuotaGb) && monthlyQuotaGb > 0
+      ? Math.round(monthlyQuotaGb * 1024 ** 3)
+      : null;
+
+  return {
+    network: {
+      iface: current.iface,
+      rxMbps,
+      txMbps,
+      dayKey,
+      monthKey,
+      todayRxBytes,
+      todayTxBytes,
+      monthRxBytes,
+      monthTxBytes,
+      monthlyQuotaBytes: quotaBytes,
+    },
+    nextCounters: {
+      iface: current.iface,
+      rxBytes: current.rxBytes,
+      txBytes: current.txBytes,
+      tsMs: nowMs,
+    },
+  };
+}
+
+export function parseSystemdServiceSpecs(raw) {
+  if (!raw || !String(raw).trim()) return [];
+  const specs = [];
+  for (const part of String(raw).split(',')) {
+    const token = part.trim();
+    if (!token) continue;
+    const eq = token.indexOf('=');
+    const label = eq === -1 ? token.replace(/\.service$/, '') : token.slice(0, eq).trim();
+    const unit = eq === -1 ? token : token.slice(eq + 1).trim();
+    if (!SERVICE_LABEL_RE.test(label) || !SYSTEMD_UNIT_RE.test(unit)) {
+      throw new Error(`Invalid systemd service specification: ${token}`);
+    }
+    specs.push({ label, unit });
+  }
+  return specs.slice(0, 12);
+}
+
+export function parseSystemdShowOutput(label, unit, rawText) {
+  const map = new Map();
+  for (const line of String(rawText ?? '').split(/\r?\n/)) {
+    const eq = line.indexOf('=');
+    if (eq === -1) continue;
+    map.set(line.slice(0, eq).trim(), line.slice(eq + 1).trim());
+  }
+  const activeState = map.get('ActiveState') || 'unknown';
+  const subState = map.get('SubState') || 'unknown';
+  const rawMem = map.get('MemoryCurrent');
+  const memUsageBytes = rawMem && /^\d+$/.test(rawMem) && Number(rawMem) < 1e16 ? Number(rawMem) : null;
+  const rawRestarts = map.get('NRestarts');
+  const restartCount = rawRestarts && /^\d+$/.test(rawRestarts) ? Number(rawRestarts) : null;
+  return {
+    kind: 'systemd',
+    name: unit,
+    label,
+    state: activeState === 'active' ? 'running' : activeState,
+    subState,
+    memUsageBytes,
+    restartCount,
+  };
+}
+
+async function probeSystemdServices(specs, execImpl = execFileAsync) {
+  if (!specs.length) return [];
+  return Promise.all(
+    specs.map(async (spec) => {
+      try {
+        const { stdout } = await execImpl(
+          'systemctl',
+          ['show', spec.unit, '--no-pager', '-p', 'ActiveState', '-p', 'SubState', '-p', 'MemoryCurrent', '-p', 'NRestarts'],
+          { timeout: 4_000, maxBuffer: 64 * 1024 },
+        );
+        return parseSystemdShowOutput(spec.label, spec.unit, stdout);
+      } catch {
+        return {
+          kind: 'systemd',
+          name: spec.unit,
+          label: spec.label,
+          state: 'unknown',
+          subState: 'unavailable',
+          memUsageBytes: null,
+          restartCount: null,
+        };
+      }
+    }),
+  );
 }
 
 async function statMtimeMs(filePath) {
@@ -311,6 +477,36 @@ export async function collectOpsTelemetrySnapshot(configuration = process.env, c
     }
   }
 
+  // Network traffic (/proc/net/dev)
+  let rawNetSample = null;
+  try {
+    rawNetSample = parseLinuxProcNetDev(
+      await readFileImpl('/proc/net/dev', 'utf8'),
+      configuration.INCEPT_NET_IFACE ?? '',
+    );
+  } catch {
+    rawNetSample = null;
+  }
+  const quotaGbRaw = configuration.INCEPT_NET_MONTHLY_QUOTA_GB ? Number(configuration.INCEPT_NET_MONTHLY_QUOTA_GB) : null;
+  const { network, nextCounters: nextNetCounters } = computeNetworkTrafficSample({
+    current: rawNetSample,
+    previousCounters: existingSnapshot?._netCounters ?? null,
+    previousTotals: existingSnapshot?.network ?? null,
+    nowMs,
+    monthlyQuotaGb: quotaGbRaw,
+  });
+
+  // Extra systemd services (e.g., NapCat) configured via allowlist
+  let services = [];
+  if (configuration.INCEPT_MONITOR_SYSTEMD_SERVICES) {
+    try {
+      const specs = parseSystemdServiceSpecs(configuration.INCEPT_MONITOR_SYSTEMD_SERVICES);
+      services = await probeSystemdServices(specs, deps.execFile ?? execFileAsync);
+    } catch {
+      services = [];
+    }
+  }
+
   // Docker containers summary (written by privileged ExecStartPre)
   let containersStatus = 'unconfigured';
   let containersCollectedAt = null;
@@ -370,6 +566,7 @@ export async function collectOpsTelemetrySnapshot(configuration = process.env, c
   }
 
   let proxy504 = { status: 'unconfigured', collectedAt: null, windowMinutes: null, sync504Count: null };
+  let access = null;
   if (configuration.INCEPT_SYNC_504_SUMMARY_FILE) {
     const summary = await readJsonFileOrNull(configuration.INCEPT_SYNC_504_SUMMARY_FILE, readFileImpl);
     const collectedMs = Date.parse(summary?.collectedAt ?? '');
@@ -382,8 +579,44 @@ export async function collectOpsTelemetrySnapshot(configuration = process.env, c
         windowMinutes: typeof summary.windowMinutes === 'number' ? summary.windowMinutes : null,
         sync504Count: count,
       };
+      if (summary.access && typeof summary.access === 'object') {
+        const rawAccess = summary.access;
+        const asNonNegInt = (v) => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : 0);
+        access = {
+          dayKey: typeof rawAccess.dayKey === 'string' ? rawAccess.dayKey : '',
+          todayPv: asNonNegInt(rawAccess.todayPv),
+          todayUv: asNonNegInt(rawAccess.todayUv),
+          totalPv: asNonNegInt(rawAccess.totalPv),
+          totalUv: asNonNegInt(rawAccess.totalUv),
+          windowPv: asNonNegInt(rawAccess.windowPv),
+          windowUv: asNonNegInt(rawAccess.windowUv),
+        };
+      }
     } else {
       proxy504 = { status: 'missing', collectedAt: null, windowMinutes: null, sync504Count: null };
+    }
+  }
+
+  let ssh = null;
+  const sshSummaryFile =
+    configuration.INCEPT_SSH_SUMMARY_FILE ||
+    (configuration.INCEPT_MONITOR_STATE_FILE
+      ? path.join(path.dirname(configuration.INCEPT_MONITOR_STATE_FILE), 'ssh-sessions.json')
+      : '');
+  if (sshSummaryFile) {
+    const sshSummary = await readJsonFileOrNull(sshSummaryFile, readFileImpl);
+    const sshCollectedMs = Date.parse(sshSummary?.collectedAt ?? '');
+    if (sshSummary?.version === 1 && Number.isFinite(sshCollectedMs)) {
+      const asNonNegInt = (v) => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : 0);
+      ssh = {
+        port: typeof sshSummary.port === 'number' && Number.isInteger(sshSummary.port) ? sshSummary.port : 22,
+        dayKey: typeof sshSummary.dayKey === 'string' ? sshSummary.dayKey : '',
+        activeConnections: asNonNegInt(sshSummary.activeConnections),
+        windowSessions: asNonNegInt(sshSummary.windowSessions),
+        todaySessions: asNonNegInt(sshSummary.todaySessions),
+        totalSessions: asNonNegInt(sshSummary.totalSessions),
+        lastAcceptedAt: typeof sshSummary.lastAcceptedAt === 'string' ? sshSummary.lastAcceptedAt : null,
+      };
     }
   }
 
@@ -441,6 +674,12 @@ export async function collectOpsTelemetrySnapshot(configuration = process.env, c
     hostCpuPercent: cpuUsagePercent,
     hostMemPercent: memInfo.memUsedPercent,
     hostDiskFreePercent: diskFreePercent,
+    netRxMbps: network?.rxMbps ?? null,
+    netTxMbps: network?.txMbps ?? null,
+    sitePv: access?.windowPv ?? null,
+    siteUv: access?.windowUv ?? null,
+    sshActive: ssh?.activeConnections ?? null,
+    sshSessions: ssh?.windowSessions ?? null,
     containers: containerPoint,
   };
   const history = [...prevHistory, nextPoint].slice(-MAX_TELEMETRY_HISTORY_POINTS);
@@ -462,6 +701,10 @@ export async function collectOpsTelemetrySnapshot(configuration = process.env, c
       diskFreeBytes,
       diskFreePercent,
     },
+    network,
+    access,
+    ssh,
+    services,
     containersStatus,
     containersCollectedAt,
     containers,
@@ -476,6 +719,7 @@ export async function collectOpsTelemetrySnapshot(configuration = process.env, c
     },
     history,
     ...(cpuCounters ? { _cpuCounters: cpuCounters } : {}),
+    ...(nextNetCounters ? { _netCounters: nextNetCounters } : {}),
   };
 }
 

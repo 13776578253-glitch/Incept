@@ -3,9 +3,13 @@ import 'server-only';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type {
+  OpsAccessStatsSnapshot,
   OpsContainerSnapshot,
   OpsHistoryPoint,
+  OpsNetworkTrafficSnapshot,
   OpsProbeStatus,
+  OpsSshStatsSnapshot,
+  OpsSystemdServiceSnapshot,
 } from '@/features/operations/types';
 
 export const HOST_SNAPSHOT_MAX_STALE_MINUTES = 15;
@@ -32,6 +36,10 @@ export type HostTelemetrySnapshot = {
   containersStatus: OpsProbeStatus;
   containersCollectedAt: string | null;
   containers: OpsContainerSnapshot[];
+  services: OpsSystemdServiceSnapshot[];
+  network: OpsNetworkTrafficSnapshot | null;
+  access: OpsAccessStatsSnapshot | null;
+  ssh: OpsSshStatsSnapshot | null;
   probes: {
     healthy: boolean | null;
     failingCheck: string | null;
@@ -126,6 +134,71 @@ function sanitizeContainer(raw: unknown): OpsContainerSnapshot | null {
   };
 }
 
+function sanitizeSystemdService(raw: unknown): OpsSystemdServiceSnapshot | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const row = raw as Record<string, unknown>;
+  if (typeof row.name !== 'string' || typeof row.label !== 'string') return null;
+  return {
+    kind: 'systemd',
+    name: row.name,
+    label: row.label,
+    state: typeof row.state === 'string' ? row.state : 'unknown',
+    subState: typeof row.subState === 'string' ? row.subState : 'unknown',
+    memUsageBytes: asFiniteOrNull(row.memUsageBytes),
+    restartCount: typeof row.restartCount === 'number' && Number.isInteger(row.restartCount) ? row.restartCount : null,
+  };
+}
+
+function sanitizeNetwork(raw: unknown): OpsNetworkTrafficSnapshot | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const row = raw as Record<string, unknown>;
+  if (typeof row.iface !== 'string' || !row.iface) return null;
+  return {
+    iface: row.iface,
+    rxMbps: asFiniteOrNull(row.rxMbps),
+    txMbps: asFiniteOrNull(row.txMbps),
+    dayKey: typeof row.dayKey === 'string' ? row.dayKey : '',
+    monthKey: typeof row.monthKey === 'string' ? row.monthKey : '',
+    todayRxBytes: asFiniteOrNull(row.todayRxBytes) ?? 0,
+    todayTxBytes: asFiniteOrNull(row.todayTxBytes) ?? 0,
+    monthRxBytes: asFiniteOrNull(row.monthRxBytes) ?? 0,
+    monthTxBytes: asFiniteOrNull(row.monthTxBytes) ?? 0,
+    monthlyQuotaBytes: asFiniteOrNull(row.monthlyQuotaBytes),
+  };
+}
+
+function sanitizeAccess(raw: unknown): OpsAccessStatsSnapshot | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const row = raw as Record<string, unknown>;
+  const asCount = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
+  if (typeof row.dayKey !== 'string' && asCount(row.totalPv) === 0 && asCount(row.todayPv) === 0) return null;
+  return {
+    dayKey: typeof row.dayKey === 'string' ? row.dayKey : '',
+    todayPv: asCount(row.todayPv),
+    todayUv: asCount(row.todayUv),
+    totalPv: asCount(row.totalPv),
+    totalUv: asCount(row.totalUv),
+    windowPv: asCount(row.windowPv),
+    windowUv: asCount(row.windowUv),
+  };
+}
+
+function sanitizeSsh(raw: unknown): OpsSshStatsSnapshot | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const row = raw as Record<string, unknown>;
+  const asCount = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
+  const port = typeof row.port === 'number' && Number.isInteger(row.port) && row.port >= 1 && row.port <= 65535 ? row.port : 22;
+  return {
+    port,
+    dayKey: typeof row.dayKey === 'string' ? row.dayKey : '',
+    activeConnections: asCount(row.activeConnections),
+    windowSessions: asCount(row.windowSessions),
+    todaySessions: asCount(row.todaySessions),
+    totalSessions: asCount(row.totalSessions),
+    lastAcceptedAt: typeof row.lastAcceptedAt === 'string' ? row.lastAcceptedAt : null,
+  };
+}
+
 function sanitizeHistoryPoint(raw: unknown): OpsHistoryPoint | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const row = raw as Record<string, unknown>;
@@ -147,6 +220,12 @@ function sanitizeHistoryPoint(raw: unknown): OpsHistoryPoint | null {
     hostCpuPercent: asFiniteOrNull(row.hostCpuPercent),
     hostMemPercent: asFiniteOrNull(row.hostMemPercent),
     hostDiskFreePercent: asFiniteOrNull(row.hostDiskFreePercent),
+    netRxMbps: asFiniteOrNull(row.netRxMbps),
+    netTxMbps: asFiniteOrNull(row.netTxMbps),
+    sitePv: asFiniteOrNull(row.sitePv),
+    siteUv: asFiniteOrNull(row.siteUv),
+    sshActive: asFiniteOrNull(row.sshActive),
+    sshSessions: asFiniteOrNull(row.sshSessions),
     containers,
   };
 }
@@ -211,6 +290,12 @@ export async function readHostTelemetrySnapshot(
   const containers = Array.isArray(parsed.containers)
     ? parsed.containers.map(sanitizeContainer).filter((c): c is OpsContainerSnapshot => c !== null)
     : [];
+  const services = Array.isArray(parsed.services)
+    ? parsed.services.map(sanitizeSystemdService).filter((s): s is OpsSystemdServiceSnapshot => s !== null)
+    : [];
+  const network = sanitizeNetwork(parsed.network);
+  const access = sanitizeAccess(parsed.access);
+  const ssh = sanitizeSsh(parsed.ssh);
   const history = Array.isArray(parsed.history)
     ? parsed.history.map(sanitizeHistoryPoint).filter((h): h is OpsHistoryPoint => h !== null).slice(-288)
     : [];
@@ -241,6 +326,10 @@ export async function readHostTelemetrySnapshot(
       containersStatus: asProbeStatus(parsed.containersStatus),
       containersCollectedAt: typeof parsed.containersCollectedAt === 'string' ? parsed.containersCollectedAt : null,
       containers,
+      services,
+      network,
+      access,
+      ssh,
       probes: {
         healthy: typeof probesObj.healthy === 'boolean' ? probesObj.healthy : null,
         failingCheck: typeof probesObj.failingCheck === 'string' ? probesObj.failingCheck : null,

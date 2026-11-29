@@ -26,11 +26,60 @@ export type OpsContainerSnapshot = {
   memPercent: number | null;
 };
 
+export type OpsNetworkTrafficSnapshot = {
+  iface: string;
+  rxMbps: number | null;
+  txMbps: number | null;
+  dayKey: string;
+  monthKey: string;
+  todayRxBytes: number;
+  todayTxBytes: number;
+  monthRxBytes: number;
+  monthTxBytes: number;
+  monthlyQuotaBytes: number | null;
+};
+
+export type OpsAccessStatsSnapshot = {
+  dayKey: string;
+  todayPv: number;
+  todayUv: number;
+  totalPv: number;
+  totalUv: number;
+  windowPv: number;
+  windowUv: number;
+};
+
+export type OpsSshStatsSnapshot = {
+  port: number;
+  dayKey: string;
+  activeConnections: number;
+  windowSessions: number;
+  todaySessions: number;
+  totalSessions: number;
+  lastAcceptedAt: string | null;
+};
+
+export type OpsSystemdServiceSnapshot = {
+  kind: 'systemd';
+  name: string;
+  label: string;
+  state: string;
+  subState: string;
+  memUsageBytes: number | null;
+  restartCount: number | null;
+};
+
 export type OpsHistoryPoint = {
   ts: string;
   hostCpuPercent: number | null;
   hostMemPercent: number | null;
   hostDiskFreePercent: number | null;
+  netRxMbps?: number | null;
+  netTxMbps?: number | null;
+  sitePv?: number | null;
+  siteUv?: number | null;
+  sshActive?: number | null;
+  sshSessions?: number | null;
   containers: Record<string, { cpu: number | null; mem: number | null }>;
 };
 
@@ -75,6 +124,7 @@ export type OpsBadgeStatusResponse = {
   view: 'badge';
   tier: OpsAccessTier;
   overallStatus: OpsHealthStatus;
+  uptimeSeconds: number;
   checkedAt: string;
 };
 
@@ -121,6 +171,7 @@ export type OpsOwnerPopoverResponse = {
   metrics: {
     dbStatus: 'ready' | 'unavailable';
     dbLatencyMs: number | null;
+    cpuUsagePercent: number | null;
     memUsedPercent: number | null;
     diskFreePercent: number | null;
     diskFreeBytes: number | null;
@@ -207,6 +258,10 @@ export type OpsOwnerFullResponse = {
   };
   containersStatus: OpsProbeStatus;
   containers: OpsContainerSnapshot[];
+  services: OpsSystemdServiceSnapshot[];
+  network: OpsNetworkTrafficSnapshot | null;
+  access: OpsAccessStatsSnapshot | null;
+  ssh: OpsSshStatsSnapshot | null;
   backupsAndProbes: {
     localBackup: {
       status: OpsProbeStatus;

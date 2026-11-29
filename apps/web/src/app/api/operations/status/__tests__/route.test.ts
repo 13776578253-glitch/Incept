@@ -9,6 +9,10 @@ vi.mock('@/server/auth', () => ({
   getCurrentViewer: getCurrentViewerMock,
 }));
 
+vi.mock('@/server/auth/dev-owner', () => ({
+  readDevAutoOwnerToken: () => null,
+}));
+
 vi.mock('@/server/operations/status', () => ({
   buildOpsStatusResponse: buildOpsStatusResponseMock,
 }));
