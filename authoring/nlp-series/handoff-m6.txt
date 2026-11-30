@@ -1,0 +1,14 @@
+我们按照《NLP 系统学习路线 v3（2026-11-15）》正式开始模块 6：RNN、LSTM 与 BiLSTM（E3）。
+
+固定课程主任务：EmotionLab / GoEmotions simplified，28 标签多标签情绪分类。
+固定实验：E1 TF-IDF + OvR LinearSVC；E2 TextCNN + 随机可训练 Embedding；E3 BiLSTM + Embedding；E4 DistilBERT / ModernBERT；E5 TextCNN Embedding 对照（随机可训练 / Word2Vec 微调 / Word2Vec 冻结）。20 Newsgroups 仅作末尾补充单标签基准。
+
+学习进度：模块 0–5 已完成理论学习。模块 5（5.1–5.6）于 2026-11-17 全部通过理解验收，正式归档为《NLP_模块5_TextCNN与Embedding对照_完整学习归档_2026-11-17.md》。
+
+已掌握：Token ID→Embedding→TextCNN 局部卷积→逐通道最大池化→句子特征→分类头→28 Logit→Sigmoid/阈值；卷积权重共享与窗口数、核数量和通道；Word2Vec 预训练/微调/冻结；E2/E5 公平对照；训练使用 BCEWithLogitsLoss 接收原始 Logit，推理使用 Sigmoid+阈值。
+
+学习原则：本对话只讨论直觉、原理、必要数学、最小手算、误区和理解验收；所有代码、真实训练、前后端与工程报告交给独立项目。每次只推进一个小节，结构为“核心问题→直觉→必要数学→最小示例→误区→理解检查→归档要点”。优先选择题，允许多选、反例和条件陷阱；少量手算；针对错误讲解复查，验收通过再推进。学习无硬期限。
+
+模块 6 的范围：RNN 如何用隐藏状态处理序列、为什么存在长距离依赖与梯度问题、LSTM 门控的必要性、BiLSTM 双向编码、如何构造序列/句子表示并接入 GoEmotions 多标签分类头。模块 7 的 Attention/Transformer 不在本模块提前展开。
+
+现在请从“6.1：为什么 TextCNN 的局部窗口还不够？RNN 为什么要按顺序读取文本，隐藏状态是什么？”开始。本轮只学习 6.1，完成理解验收后再进入下一节。
