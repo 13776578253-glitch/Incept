@@ -6,6 +6,8 @@ import {zstdDecompressSync} from 'node:zlib';
 import {decodeHarnessZstd} from '../adapters/local/collectors/harness-zstd';
 import {join,relative,dirname,basename} from 'node:path';
 import {collectCommandCodeEvents} from '../adapters/local/collectors/commandcode';
+import {COMMANDCODE_REQUEST_SUFFIX} from '../adapters/local/collectors/commandcode-requests';
+import {reconcileIndependentUsage} from '../adapters/local/collectors/independent-usage';
 import {collectAiusageAndRawAgentEvents} from '../adapters/local/collectors/agents';
 import {kimiCodeEvidence,kimiCodeSessions} from '../adapters/local/collectors/kimi-code';
 import {loadLocalPricingMap, lookupPricing} from '../adapters/local/pricing';
@@ -14,26 +16,28 @@ import {hash,nativeEventId} from '../adapters/local/imports/identity';
 import {normalizeCodexRecords} from './codex-normalize';
 import {isCodexAutoReviewModel} from '../adapters/local/collectors/codex-purpose';
 import {canonicalTransferId} from '../adapters/local/imports/matching';
-import {makeManifest,merkleRoot,sequenceHash,syncEnvelope,SYNC_LIMITS,validateHeader,validateRecords,qualifyRanges} from '../adapters/local/imports/sync/contract';
-import type {SyncScope,SyncHeader,SyncRecord,SyncRange} from '../domain/sync';
+import {makeManifest,merkleRoot,sequenceHash,syncEnvelope,SYNC_LIMITS,validateHeader,validateRecords,qualifyRanges,syncOriginId} from '../adapters/local/imports/sync/contract';
+import {INDEPENDENT_REQUEST_STREAM,type IndependentRequestStream,type ReportedUsageBucket,type RequestUsageGap,type SyncScope,type SyncHeader,type SyncRecord,type SyncRange} from '../domain/sync';
 import type {TransferSource,TransferEvent} from '../domain';
 
 export type RangeProof={range:SyncRange;parts?:{schema:string;rows:string[];envelopes:string[]}[];recoveryAfterTimestampMs?:number};
-export type Capture={source:TransferSource;sessionId:string;reader:TransferSource|'aiusage';records:SyncRecord[];proofs:RangeProof[];rates:SyncHeader['basis']['rates'];prefixes:Record<string,string>};
+export type Capture={source:TransferSource;sessionId:string;stream?:IndependentRequestStream;reader:TransferSource|'aiusage';records:SyncRecord[];proofs:RangeProof[];rates:SyncHeader['basis']['rates'];prefixes:Record<string,string>};
 export type ParentCapture={header:SyncHeader;proofs:RangeProof[]};
 export type SessionIsolation={source:TransferSource;sessionId:string;reason:string;affectedRecords:number;unattributedTokens:number;
+  stream?:IndependentRequestStream;
   models?:string[];firstAffectedAtMs?:number;lastAffectedAtMs?:number;lastConfirmedRevision?:number;blockedRecords?:number;blockedTokens?:number;
   recoveryAfterTimestampMs?:number;locatorHashes?:string[];coverage:'session'|'prefix'};
 export type RecoveryRange={source:TransferSource;sessionId:string;afterTimestampMs:number};
-export type CaptureOptions={tolerantIncomplete?:boolean;recoveryRanges?:RecoveryRange[];autoReviewSessions?:string[];sessionIds?:string[]};
-export type CaptureResult={captures:Capture[];issues:string[];isolations?:SessionIsolation[]};
+export type CaptureOptions={tolerantIncomplete?:boolean;recoveryRanges?:RecoveryRange[];autoReviewSessions?:string[];sessionIds?:string[];independentRequests?:boolean;independentRequestsAfterMs?:number;requestUsageGapAfterMs?:number};
+export type CaptureResult={captures:Capture[];issues:string[];isolations?:SessionIsolation[];requestUsageGaps?:RequestUsageGap[];reportedUsageBuckets?:ReportedUsageBucket[];observedIndependentRequests?:number};
 const roots:Record<string,string[]>={codex:['.codex/sessions','.codex/archived_sessions'],commandcode:['.commandcode/projects'],claudeCode:['.claude/projects'],geminiCli:['.gemini/tmp'],
   antigravity:['antigravity','antigravity-cli','antigravity-ide'].map(x=>'.gemini/'+x+'/conversations'),opencode:['.local/share/opencode'],zcode:['.zcode/cli/db'],deepseekHarness:['.dsh/sessions'],aiusage:['.aiusage']};
 const binary=(value:unknown):unknown=>value instanceof Uint8Array?{blobHash:hash(Buffer.from(value).toString('base64'))}:value;
 const quote=(s:string)=>'"'+s.replaceAll('"','""')+'"';
 type InventoryItem={source:string;locator:string;sessionId?:string;journalIdentity?:string};
 function inventory(home:string,allowed:TransferSource[]):InventoryItem[]{
-  const native=Object.entries(roots).flatMap(([source,dirs])=>dirs.flatMap(dir=>existsSync(join(home,dir))?readdirSync(join(home,dir),{recursive:true,withFileTypes:true}).filter(r=>r.isFile()).map(r=>({source,locator:relative(home,join(r.parentPath,r.name)).replaceAll('\\','/')})):[]))
+  const native=Object.entries(roots).filter(([source])=>source==='aiusage'||allowed.includes(source as TransferSource))
+    .flatMap(([source,dirs])=>dirs.flatMap(dir=>existsSync(join(home,dir))?readdirSync(join(home,dir),{recursive:true,withFileTypes:true}).filter(r=>r.isFile()).map(r=>({source,locator:relative(home,join(r.parentPath,r.name)).replaceAll('\\','/')})):[]))
     .filter(r=>r.source==='aiusage'?r.locator.endsWith('cache.db'):r.source==='antigravity'?r.locator.endsWith('.db'):/\.(jsonl|json|db|sqlite|jsonl\.zst|jsonl\.zstd)$/.test(r.locator));
   const kimi=allowed.includes('kimiCode')?kimiCodeSessions(home).flatMap(({sessionId,state,wires})=>[
     {source:'kimiCode',locator:relative(home,state).replaceAll('\\','/'),sessionId},
@@ -89,7 +93,9 @@ function fileProof(file:File,scope:{source:TransferSource;sessionId:string},read
     if(scope.source==='codex'&&primaryCodexMetaId===scope.sessionId||scope.source==='claudeCode'&&rows.every(r=>!r.sessionId||r.sessionId===scope.sessionId)&&rows.some(r=>r.sessionId===scope.sessionId)
       ||scope.source==='deepseekHarness'&&rows.some(r=>r.type==='session'&&r.id===scope.sessionId)
       ||scope.source==='kimiCode'&&file.locator.split('/').at(-4)===scope.sessionId
-      ||scope.source==='commandcode'&&'cc-'+basename(file.locator,'.jsonl')===scope.sessionId)anchor=hash(scope.sessionId);
+      ||scope.source==='commandcode'&&('cc-'+basename(file.locator,'.jsonl')===scope.sessionId
+        ||file.locator.endsWith(COMMANDCODE_REQUEST_SUFFIX)&&'cc-'+basename(file.locator,COMMANDCODE_REQUEST_SUFFIX)===scope.sessionId
+          &&rows[0]?.sessionId===scope.sessionId))anchor=hash(scope.sessionId);
   }else throw Error('UNSUPPORTED_EVIDENCE');
   return {range:{locatorHash:hash(file.locator),identityHash:file.identity,root,envelopeRoot,byteLength:file.byteLength,kind:parts?(reader==='geminiCli'?'json':'sqlite'):'jsonl',...(anchor?{sessionAnchorHash:anchor}:{})},...(parts?{parts}:{})};
 }
@@ -108,7 +114,7 @@ export async function captureHome(home:string,snapshot:string,allowed:TransferSo
         else {if(input.endsWith('.zst'))throw Error('COMPRESSED_ARCHIVE_REVIEW');const raw=readFileSync(input);
           data=item.source==='kimiCode'&&input.endsWith('wire.jsonl')?kimiCodeEvidence(raw):raw;
           root=hash(data.toString('base64'));writeFileSync(path,data,{mode:0o600});if(!raw.equals(readFileSync(input)))throw Error('CHANGED_DURING_READ');}
-        if(filePath.endsWith('.jsonl')){if(item.source!=='codex'&&item.source!=='deepseekHarness')data.toString('utf8').split('\n').filter(r=>r.trim()).forEach(r=>JSON.parse(r));}else JSON.parse(data.toString('utf8'));}
+        if(filePath.endsWith('.jsonl')){if(!['codex','deepseekHarness','claudeCode'].includes(item.source))data.toString('utf8').split('\n').filter(r=>r.trim()).forEach(r=>JSON.parse(r));}else JSON.parse(data.toString('utf8'));}
       files.push({...item,path:filePath,identity:item.journalIdentity??hash([String(st.dev),String(st.ino),st.birthtimeMs]),byteLength:data?.length??st.size,root,bytes:data});
     }catch(error){if(process.env.INCEPT_CAPTURE_DEBUG)console.error('CAPTURE_FILE_FAILED',item.locator,String(error));rmSync(join(snapshot,item.locator),{force:true});
       if(item.source==='aiusage'){failed.add(item.source);continue;}
@@ -123,14 +129,31 @@ export async function captureHome(home:string,snapshot:string,allowed:TransferSo
     isolations.push({...detail,coverage:'session',locatorHashes:files.filter(file=>sourceFiles.map(normalizeFile).includes(normalizeFile(file.path))).map(file=>hash(file.locator))});
     issues.push(diagnostic.source+':SESSION_ISOLATED');
   }
+  for (const diagnostic of agents.sessionReadIssues) {
+    if (!allowed.includes(diagnostic.source)) continue;
+    const paths = new Set(diagnostic.sourceFiles.map(normalizeFile));
+    const locatorHashes = files.filter(file => paths.has(normalizeFile(file.path))).map(file => hash(file.locator));
+    const knownSessions = parents.filter(parent => parent.header.manifest.scope.source === diagnostic.source
+      && parent.proofs.some(proof => locatorHashes.includes(proof.range.locatorHash))).map(parent => parent.header.manifest.scope.sessionId);
+    for (const sessionId of new Set([...diagnostic.sessionIds, ...knownSessions])) {
+      isolations.push({ source: diagnostic.source, sessionId, reason: diagnostic.reason, affectedRecords: 0,
+        unattributedTokens: 0, coverage: 'session', locatorHashes });
+    }
+    issues.push(diagnostic.source + ':SESSION_ISOLATED');
+  }
   for(const diagnostic of agents.harnessDiagnostics){isolations.push({source:'deepseekHarness',sessionId:diagnostic.sessionId??'unidentified-file:'+hash(diagnostic.sourceFile),reason:diagnostic.reason,affectedRecords:diagnostic.affectedRecords,unattributedTokens:0,coverage:'prefix',locatorHashes:files.filter(file=>normalizeFile(file.path)===normalizeFile(diagnostic.sourceFile)).map(file=>hash(file.locator))});issues.push('deepseekHarness:INTERVAL_ISOLATED');}
   if(cc.errors.length)failed.add('commandcode');for(const error of agents.errors){
     if(process.env.INCEPT_CAPTURE_DEBUG)console.error('COLLECTOR_FAILED',error);
     const source=Object.entries({codex:/codex/i,geminiCli:/gemini/i,antigravity:/antigravity/i,claudeCode:/claude/i,opencode:/opencode/i,zcode:/zcode/i,deepseekHarness:/harness/i,kimiCode:/^kimiCode:/,aiusage:/indexed|aiusage/i}).find(([,pattern])=>pattern.test(error))?.[0];
     if(source&&allowed.includes(source as TransferSource)){if(options.tolerantIncomplete){issues.push(source+':INCOMPLETE_DATA');if(/session openings/i.test(error))issues.push(source+':UNKNOWN_OPENING');}else failed.add(source);issues.push(source+':COLLECTOR_INCOMPLETE');}else if(!source){issues.push('sources:COLLECTOR_INCOMPLETE');for(const item of allowed)failed.add(item);}
   }
-  const rows=[...cc.events,...agents.events.filter(r=>r.sourceId!=='commandcode'||!r.sourceFile||!commandFiles.has(normalizeFile(r.sourceFile)))];
-  const groups=new Map<string,typeof rows>();for(const row of rows){if(!allowed.includes(row.sourceId as TransferSource))continue;const key=JSON.stringify([row.sourceId,row.sessionId]),group=groups.get(key)??[];group.push(row);groups.set(key,group);}
+  const independent = reconcileIndependentUsage(
+    [...cc.independentUsage, ...agents.independentUsage].filter(row => allowed.includes(row.source)),
+    { gapAfterMs: options.requestUsageGapAfterMs },
+  );
+  const rows=[...cc.events,...agents.events.filter(r=>r.sourceId!=='commandcode'||!r.sourceFile||!commandFiles.has(normalizeFile(r.sourceFile))),
+    ...(options.independentRequests ? independent.events.filter(row => row.timestampMs >= (options.independentRequestsAfterMs ?? 0)) : [])];
+  const groups=new Map<string,typeof rows>();for(const row of rows){if(!allowed.includes(row.sourceId as TransferSource))continue;const key=JSON.stringify([row.sourceId,row.sessionId,row.requestKind??null]),group=groups.get(key)??[];group.push(row);groups.set(key,group);}
   const captures:Capture[]=[];
   const summarizeGroup=(items:typeof rows)=>{
     let tokens=0,first:number|undefined,last:number|undefined;
@@ -147,10 +170,13 @@ export async function captureHome(home:string,snapshot:string,allowed:TransferSo
   };
   for(let group of groups.values()){
     const source=group[0].sourceId as TransferSource,sessionId=group[0].sessionId,reader=group.some(r=>agents.fallbackEvents.includes(r))?'aiusage':source;
+    const stream = group[0].requestKind ? INDEPENDENT_REQUEST_STREAM : undefined;
+    const sameScope = (parent: ParentCapture) => parent.header.manifest.scope.source === source
+      && parent.header.manifest.scope.sessionId === sessionId && parent.header.manifest.scope.stream === stream;
     const groupMeta=summarizeGroup(group);
     let recoveryAfterTimestampMs:number|undefined;
     if(failed.has(source)||reader==='aiusage'&&failed.has('aiusage')){issues.push(source+':COLLECTOR_INCOMPLETE');continue;}
-    const quarantined=isolations.filter(item=>item.source===source&&!(source==='deepseekHarness'&&item.coverage==='prefix')&&(item.sessionId===sessionId||item.locatorHashes?.some(locator=>files.some(file=>hash(file.locator)===locator&&group.some(row=>row.sourceFile&&normalizeFile(row.sourceFile)===normalizeFile(file.path))))));
+    const quarantined=isolations.filter(item=>item.source===source&&(!item.stream||item.stream===stream)&&!(source==='deepseekHarness'&&item.coverage==='prefix')&&(item.sessionId===sessionId||item.locatorHashes?.some(locator=>files.some(file=>hash(file.locator)===locator&&group.some(row=>row.sourceFile&&normalizeFile(row.sourceFile)===normalizeFile(file.path))))));
     if(quarantined.length||group.some(r=>r.historyIncomplete)){
       if(!quarantined.length){isolations.push({source,sessionId,reason:'HISTORY_INCOMPLETE',affectedRecords:group.length,unattributedTokens:groupMeta.tokens,models:groupMeta.models,firstAffectedAtMs:groupMeta.firstAffectedAtMs,lastAffectedAtMs:groupMeta.lastAffectedAtMs,coverage:'session'});issues.push(source+':SESSION_ISOLATED');continue;}
       for(const item of quarantined){
@@ -163,11 +189,11 @@ export async function captureHome(home:string,snapshot:string,allowed:TransferSo
       const recovery=options.recoveryRanges?.find(item=>item.source===source&&item.sessionId===sessionId);
       const openingOnly=quarantined.every(item=>['OPENING_PREFIX_MISSING','OPENING_USAGE_UNCERTAIN'].includes(item.reason)&&item.recoveryAfterTimestampMs!==undefined);
       const anchor=Math.max(...quarantined.map(item=>item.recoveryAfterTimestampMs??Infinity));
-      const parent=parents.find(item=>item.header.manifest.scope.source===source&&item.header.manifest.scope.sessionId===sessionId);
+      const parent=parents.find(sameScope);
       // A range recovery must be explicitly pinned. Never reinterpret an accepted full-session baseline.
       const parentRecovery=recovery&&parent&&parent.proofs.length>0
         &&parent.proofs.every(proof=>proof.recoveryAfterTimestampMs===recovery.afterTimestampMs);
-      if(!recovery||!openingOnly||!Number.isSafeInteger(recovery.afterTimestampMs)||recovery.afterTimestampMs<anchor||parent&&!parentRecovery)continue;
+      if(stream||!recovery||!openingOnly||!Number.isSafeInteger(recovery.afterTimestampMs)||recovery.afterTimestampMs<anchor||parent&&!parentRecovery)continue;
       const suffix=group.filter(row=>row.timestampMs>recovery.afterTimestampMs&&row.usageInterval?.kind==='cumulative-delta'
         &&row.usageInterval.afterTimestampMs>=recovery.afterTimestampMs);
       if(!suffix.length)continue;
@@ -179,8 +205,8 @@ export async function captureHome(home:string,snapshot:string,allowed:TransferSo
       const referenced=new Set(group.flatMap(r=>source==='deepseekHarness'?(r.sourceFile?[r.sourceFile]:[]):[...(r.sourceFiles??[]),...(r.sourceFile?[r.sourceFile]:[])]).map(normalizeFile));
       const selected=files.filter(file=>reader==='aiusage'?file.source==='aiusage':file.source===source&&referenced.has(normalizeFile(file.path)));
       if(!selected.length)throw Error('MISSING_ORIGIN');
-      const commandHasIds=source!=='commandcode'||selected.every(file=>file.bytes!.toString('utf8').split('\n').filter(r=>r.trim()).every(line=>!!JSON.parse(line).id));
-      const points=source==='codex'&&reader==='codex'?selected.flatMap(file=>file.bytes!.toString('utf8').split('\n').filter(r=>r.trim()).map(r=>JSON.parse(r))).filter(r=>r.payload?.type==='token_count'&&group.some(row=>row.timestampMs===Date.parse(r.timestamp))):[];
+      const commandHasIds=stream||source!=='commandcode'||selected.every(file=>file.bytes!.toString('utf8').split('\n').filter(r=>r.trim()).every(line=>!!JSON.parse(line).id));
+      const points=source==='codex'&&reader==='codex'&&!stream?selected.flatMap(file=>file.bytes!.toString('utf8').split('\n').filter(r=>r.trim()).map(r=>JSON.parse(r))).filter(r=>r.payload?.type==='token_count'&&group.some(row=>row.timestampMs===Date.parse(r.timestamp))):[];
       const usable=group.filter(raw=>(raw.inputTokens??0)+(raw.outputTokens??0)+(raw.cacheReadTokens??0)+(raw.cacheCreationTokens??0)+(raw.reasoningTokens??0)>0);
       if(usable.length!==group.length)issues.push(source+':EMPTY_USAGE_SKIPPED');
       if(!usable.length)continue;
@@ -189,7 +215,10 @@ export async function captureHome(home:string,snapshot:string,allowed:TransferSo
           ...(raw.workspacePath?{workspacePath:raw.workspacePath}:{}),...(raw.sessionTitle?{sessionTitle:raw.sessionTitle}:{}),inputTokens:raw.inputTokens,outputTokens:raw.outputTokens,cacheReadTokens:raw.cacheReadTokens,cacheCreationTokens:raw.cacheCreationTokens,reasoningTokens:raw.reasoningTokens,
           ...(raw.costSource==='recorded'&&source!=='codex'?{recordedCost:raw.nominalCost??raw.cost}:{})};event.eventId=canonicalTransferId(event);
         const record:SyncRecord={event,envelopeHash:''};record.envelopeHash=syncEnvelope(record);
-        if(source==='codex'&&reader==='codex'){
+        if (raw.requestKind) {
+          record.requestKind = raw.requestKind;
+          record.nativeKey = { source, keyHash: hash(event.eventId) };
+        } else if(source==='codex'&&reader==='codex'){
           record.pointKey=hash([sessionId,event.timestampMs]);
           if(independentReview)return record;
           const candidates=points.filter(p=>Date.parse(p.timestamp)===event.timestampMs&&p.payload?.info?.total_token_usage),unique=new Map(candidates.map(p=>[hash(p.payload.info.total_token_usage),p]));
@@ -201,14 +230,14 @@ export async function captureHome(home:string,snapshot:string,allowed:TransferSo
       });
       const records=mapped.filter((record):record is SyncRecord=>record!==null);
       const counters=points.map(p=>({timestampMs:Date.parse(p.timestamp),total:p.payload?.info?.total_token_usage,last:p.payload?.info?.last_token_usage}));
-      const normalized=source==='codex'&&reader==='codex'?normalizeCodexRecords(records,independentReview?[]:counters):records;
+      const normalized=source==='codex'&&reader==='codex'&&!stream?normalizeCodexRecords(records,independentReview?[]:counters):records;
       if(normalized.length>SYNC_LIMITS.records||new Set(normalized.map(r=>r.event.eventId)).size!==normalized.length)throw Error('AMBIGUOUS_RECORD');
       const rates=Object.fromEntries([...new Set(normalized.map(r=>r.event.modelName))].flatMap(name=>{
         if(isCodexAutoReviewModel(name))return [];
         const price=lookupPricing(pricing,name)??(pricing.has(name)?pricing.get(name)!:undefined);
         return price?[[name,price]]:[];
       }));
-      const prefixes:Record<string,string>={};for(const parent of parents.filter(p=>p.header.manifest.scope.source===source&&p.header.manifest.scope.sessionId===sessionId))for(const old of parent.proofs){const file=selected.find(f=>hash(f.locator)===old.range.locatorHash);if(file?.bytes&&file.bytes.length>=old.range.byteLength)prefixes[old.range.locatorHash+':'+old.range.byteLength]=hash(file.bytes.subarray(0,old.range.byteLength).toString('base64'));}
+      const prefixes:Record<string,string>={};for(const parent of parents.filter(sameScope))for(const old of parent.proofs){const file=selected.find(f=>hash(f.locator)===old.range.locatorHash);if(file?.bytes&&file.bytes.length>=old.range.byteLength)prefixes[old.range.locatorHash+':'+old.range.byteLength]=hash(file.bytes.subarray(0,old.range.byteLength).toString('base64'));}
       const keysByLocator=new Map<string,string[]>();
       if(source==='antigravity')for(const raw of group){if(!raw.eventId)continue;const key=hash(raw.eventId);
         for(const sourceFile of [...(raw.sourceFiles??[]),...(raw.sourceFile?[raw.sourceFile]:[])]){
@@ -219,19 +248,20 @@ export async function captureHome(home:string,snapshot:string,allowed:TransferSo
         if(source==='antigravity'&&proof.parts){const keys=keysByLocator.get(hash(file.locator))??[];
           proof.range.commitment={version:1,kind:'stable-key-set',keyRoot:hash(keys.slice().sort()),count:keys.length,schemaHash:hash(proof.parts.map(part=>part.schema).sort())};}
         return {...proof,...(recoveryAfterTimestampMs!==undefined?{recoveryAfterTimestampMs}:{})};});
-      const capture:Capture={source,sessionId,reader,records:normalized,proofs,rates,prefixes};
-      const parent=parents.find(item=>item.header.manifest.scope.source===source&&item.header.manifest.scope.sessionId===sessionId);
+      const capture:Capture={source,sessionId,...(stream?{stream}:{}),reader,records:normalized,proofs,rates,prefixes};
+      const parent=parents.find(sameScope);
       const candidate=buildCandidate(capture,parent?.header.manifest.scope??{deviceId:'00000000-0000-4000-8000-000000000000',source,sessionId,
-        originId:hash(['incept-origin/1',source,sessionId])},parent,'00000000-0000-4000-8000-000000000000');
-      if(source==='codex'&&reader==='codex')qualifyRanges(parent?.header.manifest,candidate.header.manifest);
+        ...(stream?{stream}:{}),originId:syncOriginId(capture)},parent,'00000000-0000-4000-8000-000000000000');
+      if(stream||source==='codex'&&reader==='codex')qualifyRanges(parent?.header.manifest,candidate.header.manifest);
       captures.push(capture);
     }catch(error){if(error instanceof Error&&error.message==='RUNNING_USAGE'){continue;}if(process.env.INCEPT_CAPTURE_DEBUG)console.error('CAPTURE_GROUP_FAILED',source,sessionId,error instanceof Error?error.stack:String(error));
       const reason=error instanceof Error&&/^[A-Z][A-Z0-9_]+$/.test(error.message)?error.message:'SOURCE_REVIEW_REQUIRED';
-      isolations.push({source,sessionId,reason,affectedRecords:group.length,unattributedTokens:groupMeta.tokens,models:groupMeta.models,firstAffectedAtMs:groupMeta.firstAffectedAtMs,lastAffectedAtMs:groupMeta.lastAffectedAtMs,coverage:'session'});issues.push(source+':SESSION_ISOLATED');}
+      isolations.push({source,sessionId,...(stream?{stream}:{}),reason,affectedRecords:group.length,unattributedTokens:groupMeta.tokens,models:groupMeta.models,firstAffectedAtMs:groupMeta.firstAffectedAtMs,lastAffectedAtMs:groupMeta.lastAffectedAtMs,coverage:'session'});issues.push(source+':SESSION_ISOLATED');}
   }
-  return {captures,issues:[...new Set(issues)],isolations};
+  return {captures,issues:[...new Set(issues)],isolations,requestUsageGaps:independent.gaps,reportedUsageBuckets:independent.reportedBuckets,observedIndependentRequests:independent.events.length};
 }
 export function buildCandidate(capture:Capture,scope:SyncScope,parent:ParentCapture|undefined,batchId:string,readCurrentPrefix?:(locatorHash:string,length:number)=>string|undefined){
+  if (capture.stream !== scope.stream) throw Error('SCOPE_MISMATCH');
   const proofs=capture.proofs.map(p=>structuredClone(p));
   for(const proof of proofs){const next=proof.range,old=parent?.proofs.find(p=>p.range.locatorHash===next.locatorHash);
     if(next.commitment?.kind==='stable-key-set')continue;

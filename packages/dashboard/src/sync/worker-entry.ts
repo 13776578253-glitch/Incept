@@ -64,7 +64,11 @@ parentPort.on('message',({id,work}:{id:number;work:SyncWork})=>{
       const staged=service.db.prepare('SELECT header_json FROM sync_staging WHERE device_id=? AND batch_id=?').get(work.actor.deviceId,work.batch);
       const receipt=service.receipt(work.actor.deviceId,work.batch);
       const prior=staged??(receipt?(service.db.prepare('SELECT header_json FROM sync_manifests WHERE id=?').get(receipt.manifestHash)??service.db.prepare('SELECT header_json FROM sync_reviews WHERE manifest_id=?').get(receipt.manifestHash)):undefined);
-      if(prior&&!work.allowedSources.includes(JSON.parse(String(prior.header_json)).manifest.scope.source))throw new SyncTransportError('FORBIDDEN',403,0);
+      if (prior) {
+        const scope = JSON.parse(String(prior.header_json)).manifest.scope;
+        if (!work.allowedSources.includes(scope.source) || work.op !== 'status' && scope.stream && !work.independentRequests)
+          throw new SyncTransportError('FORBIDDEN',403,0);
+      }
     }
     switch(work.op) {
       case 'checkpoint':result={dataRevision:service.revision()};break;
@@ -89,8 +93,13 @@ parentPort.on('message',({id,work}:{id:number;work:SyncWork})=>{
         requireSync(after.identity===before.identity&&after.revision===before.revision,'SNAPSHOT_VERSION_CHANGED');
         result=snapshots;break;
       }
-      case 'resolve':result=resolveScope(service,{source:work.source,sessionId:work.sessionId},work.actor,trusted?undefined:workerData.legacyPath);break;
+      case 'resolve': {
+        if(work.stream&&!work.independentRequests)throw new SyncTransportError('FORBIDDEN',403,0);
+        result=resolveScope(service,{source:work.source,sessionId:work.sessionId,stream:work.stream},work.actor,trusted?undefined:workerData.legacyPath);
+        break;
+      }
       case 'begin': {
+        if(work.header.manifest.scope.stream&&!work.independentRequests)throw new SyncTransportError('FORBIDDEN',403,0);
         requireSync(work.actor.role==='device'&&work.header.manifest.scope.deviceId===work.actor.deviceId,'DEVICE_MISMATCH');
         // A device may reclaim only its own expired staging. Committed receipts
         // and unresolved review evidence are retained independently.

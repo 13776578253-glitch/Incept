@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname, isAbsolute } from 'node:path';
 import type { SyncActor, SyncHeader, SyncManifest, SyncReceipt, SyncRecord, SyncScope } from '../../../../domain/sync';
-import { hash } from '../identity';
+import { contentHash, hash } from '../identity';
 import { SYNC_LIMITS, SyncError, requireSync, syncScopeId, syncEntityId, validateHeader, validateRecords, sequenceHash } from './contract';
 import { validateEvidence } from './validation';
 
@@ -104,6 +104,25 @@ export class SyncStore {
     const binding = this.db.prepare('SELECT scope_json FROM sync_origins WHERE origin_id=? AND scope_id=?').get(scope.originId,syncScopeId(scope));
     requireSync(binding && hash(JSON.parse(String(binding.scope_json))) === hash(scope), 'SCOPE_MISMATCH');
   }
+  private guardIndependentUsage(header: SyncHeader) {
+    const { scope } = header.manifest;
+    if (scope.source !== 'codex' && scope.source !== 'commandcode') return;
+    const id = syncScopeId(scope);
+    const others = this.db.prepare(`SELECT o.record_json FROM sync_origins r JOIN sync_current c ON c.scope_id=r.scope_id
+      JOIN sync_observations o ON o.id=c.observation_id
+      WHERE json_extract(r.scope_json,'$.source')=? AND json_extract(r.scope_json,'$.sessionId')=?
+        AND r.scope_id<>? AND (? OR json_extract(r.scope_json,'$.stream') IS NOT NULL)`);
+    const ids = new Set<string>(), content = new Set<string>();
+    for (const row of others.iterate(scope.source,scope.sessionId,id,scope.stream?1:0)) {
+      const record = JSON.parse(String(row.record_json)) as SyncRecord;
+      ids.add(record.event.eventId);
+      content.add(contentHash(record.event));
+    }
+    if (!ids.size) return;
+    for (const record of this.staged(scope.deviceId,header.batchId)) {
+      requireSync(!ids.has(record.event.eventId) && !content.has(contentHash(record.event)), 'REQUEST_COVERAGE_AMBIGUOUS');
+    }
+  }
   register(scope: SyncScope, label: string, actor: SyncActor) {
     this.owner(actor); requireSync(label.length > 0 && label.length <= 128, 'INVALID_LABEL');
     this.transaction(() => {
@@ -174,7 +193,7 @@ export class SyncStore {
         if (parent) requireSync(manifest.parent?.manifestHash === parent.manifestHash && manifest.parent.generationId === parent.generationId,'PARENT_MISMATCH');
         const others=Number(this.db.prepare('SELECT TOTAL(token_total) n FROM sync_scopes WHERE scope_id!=?').get(id)!.n);
         const evidence=validateEvidence({manifest,records:this.staged(device,batch),current:this.current(id),parent,fenced:!!state.fenced,
-          otherScopeTokenTotal:others,beforeVisible:()=>this.beforeVisible?.(header,actor)});
+          otherScopeTokenTotal:others,beforeVisible:()=>{this.guardIndependentUsage(header);this.beforeVisible?.(header,actor);}});
         tokenTotal=evidence.tokenTotal; changed=evidence.changed;
       } catch (error) {
         if (!(error instanceof SyncError)) throw error; code = error.code;

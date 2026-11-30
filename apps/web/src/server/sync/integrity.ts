@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { TRANSFER_SOURCES, type TransferSource } from '@incept/dashboard/domain';
+import { REQUEST_USAGE_GAP_REASONS, type CollectorSessionIssue, type ReportedUsageBucket, type RequestUsageGap, type RequestUsageSyncStatus } from '@incept/dashboard/sync';
 
 export type DeviceIntegrityItem = {
   source: TransferSource;
@@ -28,6 +29,10 @@ export type DeviceIntegrityReport = {
   totalBlockedTokens: number;
   earliestAffectedAt: string | null;
   items: DeviceIntegrityItem[];
+  requestUsageGaps?: RequestUsageGap[];
+  reportedUsageBuckets?: ReportedUsageBucket[];
+  collectorSessionIssues?: CollectorSessionIssue[];
+  requestUsageSync?: RequestUsageSyncStatus[];
 };
 
 const VALID_SOURCES = new Set<string>(TRANSFER_SOURCES);
@@ -70,6 +75,10 @@ export function validateDeviceIntegrityPayload(input: unknown, reportedAt = new 
     'totalBlockedTokens',
     'earliestAffectedAt',
     'items',
+    'requestUsageGaps',
+    'reportedUsageBuckets',
+    'collectorSessionIssues',
+    'requestUsageSync',
   ]);
   for (const key of Object.keys(body)) {
     if (!allowedTop.has(key)) throw new Error('INVALID_INTEGRITY_REPORT');
@@ -134,6 +143,55 @@ export function validateDeviceIntegrityPayload(input: unknown, reportedAt = new 
     };
   });
 
+  const gaps = body.requestUsageGaps;
+  if (gaps !== undefined && (!Array.isArray(gaps) || gaps.length > 8)) throw new Error('INVALID_REQUEST_USAGE_GAPS');
+  const requestUsageGaps = (gaps as unknown[] | undefined)?.map(raw => {
+    if (!raw || typeof raw !== 'object') throw new Error('INVALID_REQUEST_USAGE_GAPS');
+    const row = raw as RequestUsageGap;
+    if (Object.keys(row).some(key => !['source','reason','records','reportedTokens'].includes(key))
+      || row.source !== 'codex' && row.source !== 'commandcode' || !REQUEST_USAGE_GAP_REASONS.includes(row.reason))
+      throw new Error('INVALID_REQUEST_USAGE_GAPS');
+    return { source:row.source, reason:row.reason, records:safeNonNegInt(row.records,1e8), reportedTokens:safeNonNegInt(row.reportedTokens) };
+  });
+  const buckets = body.reportedUsageBuckets;
+  if (buckets !== undefined && (!Array.isArray(buckets) || buckets.length > 2048)) throw new Error('INVALID_REPORTED_USAGE_BUCKETS');
+  const reportedUsageBuckets = (buckets as unknown[] | undefined)?.map(raw => {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('INVALID_REPORTED_USAGE_BUCKETS');
+    const row = raw as ReportedUsageBucket;
+    if (Object.keys(row).some(key => !['source','date','hour','model','records','reportedTokens'].includes(key))
+      || row.source !== 'commandcode'
+      || typeof row.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(row.date)
+      || typeof row.hour !== 'number' || !Number.isSafeInteger(row.hour) || row.hour < 0 || row.hour > 23
+      || typeof row.model !== 'string' || !row.model.trim() || row.model.trim() === 'unknown'
+      || row.model.length > 120 || /[\x00-\x1f]/.test(row.model))
+      throw new Error('INVALID_REPORTED_USAGE_BUCKETS');
+    const records = safeNonNegInt(row.records, 1e8);
+    const reportedTokens = safeNonNegInt(row.reportedTokens);
+    if (records <= 0 || reportedTokens <= 0) throw new Error('INVALID_REPORTED_USAGE_BUCKETS');
+    return { source: row.source, date: row.date, hour: row.hour, model: row.model.trim(), records, reportedTokens };
+  });
+  const issues = body.collectorSessionIssues;
+  if (issues !== undefined && (!Array.isArray(issues) || issues.length > MAX_ITEMS)) throw new Error('INVALID_COLLECTOR_SESSION_ISSUES');
+  const collectorSessionIssues = (issues as unknown[] | undefined)?.map(raw => {
+    if (!raw || typeof raw !== 'object') throw new Error('INVALID_COLLECTOR_SESSION_ISSUES');
+    const row = raw as CollectorSessionIssue;
+    if (Object.keys(row).some(key => !['source','reason','sessionHash'].includes(key))
+      || row.source !== 'claudeCode' && row.source !== 'kimiCode' || typeof row.reason !== 'string'
+      || !/^[A-Z][A-Z0-9_]{1,63}$/.test(row.reason) || typeof row.sessionHash !== 'string' || !/^[a-f0-9]{12}$/.test(row.sessionHash))
+      throw new Error('INVALID_COLLECTOR_SESSION_ISSUES');
+    return { source:row.source, reason:row.reason, sessionHash:row.sessionHash };
+  });
+  const usage = body.requestUsageSync;
+  if (usage !== undefined && (!Array.isArray(usage) || usage.length > 2)) throw new Error('INVALID_REQUEST_USAGE_STATUS');
+  const requestUsageSync = (usage as unknown[] | undefined)?.map(raw => {
+    if (!raw || typeof raw !== 'object') throw new Error('INVALID_REQUEST_USAGE_STATUS');
+    const row = raw as RequestUsageSyncStatus;
+    if (Object.keys(row).some(key => !['source','observedRecords','pendingScopes','reviewScopes','committedRecords'].includes(key))
+      || row.source !== 'codex' && row.source !== 'commandcode') throw new Error('INVALID_REQUEST_USAGE_STATUS');
+    return { source:row.source, observedRecords:safeNonNegInt(row.observedRecords,1e8), pendingScopes:safeNonNegInt(row.pendingScopes,1e6),
+      reviewScopes:safeNonNegInt(row.reviewScopes,1e6), committedRecords:safeNonNegInt(row.committedRecords,1e9) };
+  });
+  if (requestUsageSync && new Set(requestUsageSync.map(row=>row.source)).size!==requestUsageSync.length) throw new Error('INVALID_REQUEST_USAGE_STATUS');
   return {
     version: 1,
     collectedAt,
@@ -146,6 +204,10 @@ export function validateDeviceIntegrityPayload(input: unknown, reportedAt = new 
     totalBlockedTokens: safeNonNegInt(body.totalBlockedTokens, 1e14),
     earliestAffectedAt: safeIsoOrNull(body.earliestAffectedAt),
     items,
+    ...(requestUsageGaps?{requestUsageGaps}:{}),
+    ...(reportedUsageBuckets?{reportedUsageBuckets}:{}),
+    ...(collectorSessionIssues?{collectorSessionIssues}:{}),
+    ...(requestUsageSync?{requestUsageSync}:{}),
   };
 }
 
@@ -168,6 +230,7 @@ export function readDeviceIntegrityMap(filePath: string | null): Record<string, 
 export function writeDeviceIntegrityReport(filePath: string | null, deviceId: string, report: DeviceIntegrityReport): void {
   if (!filePath) return;
   const existing = readDeviceIntegrityMap(filePath);
+  if (existing[deviceId]?.collectedAt > report.collectedAt) return;
   const next = {
     version: 1,
     updatedAt: report.reportedAt,

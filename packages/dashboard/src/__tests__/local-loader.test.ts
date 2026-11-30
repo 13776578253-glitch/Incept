@@ -251,7 +251,7 @@ describe('package local usage adapter', () => {
         projectKey: 'project', projectName: 'project', timestampMs: Date.parse('2026-10-12T00:00:00Z'),
         inputTokens: 100, outputTokens: 20, cacheReadTokens: 0, cacheCreationTokens: 0, reasoningTokens: 0,
         cost: 0.1, costSource: 'recorded', missingPricing: false, dateKey: '2026-10-12', monthKey: '2026-10',
-      }], latestMtimeMs: Date.parse('2026-10-12T00:00:00Z'), errors: [] };
+      }], independentUsage: [], latestMtimeMs: Date.parse('2026-10-12T00:00:00Z'), errors: [] };
     });
     const { loadTokenDashboardData } = await import('@incept/dashboard/adapters');
 

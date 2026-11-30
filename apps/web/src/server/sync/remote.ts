@@ -73,7 +73,7 @@ export class RemoteSync {
       }
       const identity=await authenticateAgent(request.headers.get('authorization'));this.limiter.check(identity.deviceId);await expireJobs(identity.deviceId);
       if(agentIntegrityRoute&&request.method==='POST'){
-        const body=await boundedJson(request,32768);
+        const body=await boundedJson(request,262144);
         let report;
         try{report=validateDeviceIntegrityPayload(body);}
         catch(err){throw new JobError(err instanceof Error?err.message:'INVALID_INTEGRITY_REPORT',400);}

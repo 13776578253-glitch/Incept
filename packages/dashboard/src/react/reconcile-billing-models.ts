@@ -117,7 +117,9 @@ function allocateGroupCosts(
 
   const totalBillingUsd = Number(billingModel.estimatedCostUsd);
   const usePriorCostWeights = estimable.every(member => !member.missingPricing && member.cost > 0);
-  const weights = estimable.map(member => usePriorCostWeights ? member.cost : Math.max(0, member.totalTokens));
+  const weights = estimable.map(member =>
+    usePriorCostWeights ? member.cost : Math.max(0, member.totalTokens - (member.unstructuredTokens ?? 0)),
+  );
   const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
 
   for (let i = 0; i < estimable.length; i++) {
@@ -278,9 +280,10 @@ function reconcilePeriods<T extends DailyUsagePoint | MonthlyUsagePoint>(
         return { ...mb, cost: 0, missingPricing: true, ...(mb.billing ? { billing: reconcileBillingPeriods(mb.billing, 0, 0) } : {}) };
       }
       const matched = modelByName.get(mb.modelName.trim().toLowerCase());
-      if (!matched || matched.missingPricing || matched.totalTokens <= 0) return mb;
+      const matchedStructuredTokens = matched ? Math.max(0, matched.totalTokens - (matched.unstructuredTokens ?? 0)) : 0;
+      if (!matched || matched.missingPricing || matchedStructuredTokens <= 0) return mb;
       const tokens = mb.inputTokens + mb.outputTokens + mb.cacheReadTokens + mb.cacheCreationTokens + (mb.reasoningTokens ?? 0);
-      const nextCost = tokens > 0 ? matched.cost * (tokens / matched.totalTokens) : 0;
+      const nextCost = tokens > 0 ? matched.cost * (tokens / matchedStructuredTokens) : 0;
       return {
         ...mb,
         cost: nextCost,

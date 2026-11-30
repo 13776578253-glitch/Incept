@@ -1,7 +1,7 @@
 import {createHash,randomUUID} from 'node:crypto';
 import {AgentAuthError,authenticateAgent,manageAgentDevices,type AgentIdentity} from '@incept/db/agent';
 import {OwnerAuthError} from '@incept/db/owner';
-import {SyncTransportError,isSyncTransportError,type SyncActor,type SyncJobTiming,type SyncScope,type SyncHeader,type SyncRecord,type SyncWork} from '@incept/dashboard/sync';
+import {INDEPENDENT_REQUEST_STREAM,SyncTransportError,isSyncTransportError,type SyncActor,type SyncJobTiming,type SyncScope,type SyncHeader,type SyncRecord,type SyncWork} from '@incept/dashboard/sync';
 import type {SyncExecutor} from '@incept/dashboard/sync';
 import {boundedJson,exactFields,safeId,response,HTTP_LIMITS,DeviceRequestLimiter,PreAuthRequestLimiter} from './http';
 
@@ -119,11 +119,14 @@ export function createSyncHandler(deps:Dependencies) {
       // so a rotated/revoked token cannot execute a previously waiting request.
       const verify=async()=>{const current=await authenticate(authorization);if(current.deviceId!==identity.deviceId||current.version!==identity.version||JSON.stringify([...current.allowedSources].sort())!==JSON.stringify([...identity.allowedSources].sort()))throw new SyncTransportError('FORBIDDEN',403,0);};
       const actor:SyncActor={role:'device',deviceId:identity.deviceId};let work:SyncWork;
-      if(path[0]==='agent'&&path.length===1&&request.method==='GET')return response({deviceId:identity.deviceId,allowedSources:identity.allowedSources,credentialVersion:identity.version},200,requestId);
+      const independentRequests = (process.env.INCEPT_INDEPENDENT_USAGE_DEVICES ?? '').split(',').some(id => id.trim() === identity.deviceId);
+      if(path[0]==='agent'&&path.length===1&&request.method==='GET')return response({deviceId:identity.deviceId,allowedSources:identity.allowedSources,credentialVersion:identity.version,
+        requestUsageDiagnostics:true,...(independentRequests?{independentRequestStream:INDEPENDENT_REQUEST_STREAM}:{})},200,requestId);
       if(path.length===2&&path[0]==='scopes'&&path[1]==='resolve'&&request.method==='POST'){
-        const body=await boundedJson(request,HTTP_LIMITS.managementBytes);exactFields(body,['source','sessionId']);
+        const body=await boundedJson(request,HTTP_LIMITS.managementBytes);exactFields(body,['source','sessionId','stream']);
         if(typeof body.source!=='string'||!identity.allowedSources.includes(body.source)||typeof body.sessionId!=='string')throw new SyncTransportError('FORBIDDEN',403,0);
-        const result=await deps.executor.execute({op:'resolve',source:body.source as SyncScope['source'],sessionId:body.sessionId,actor},verify,request.signal);
+        if(body.stream!==undefined&&(body.stream!==INDEPENDENT_REQUEST_STREAM||!independentRequests))throw new SyncTransportError('FORBIDDEN',403,0);
+        const result=await deps.executor.execute({op:'resolve',source:body.source as SyncScope['source'],sessionId:body.sessionId,stream:body.stream,actor,independentRequests},verify,request.signal);
         return response(result,(result as {status:string}).status==='review-required'?409:200,requestId);
       }
       if(path[0]!=='batches')throw new SyncTransportError('NOT_FOUND',404,0);
@@ -131,6 +134,7 @@ export function createSyncHandler(deps:Dependencies) {
       if(path.length===1&&request.method==='POST') {
         const body=await boundedJson(request,HTTP_LIMITS.headerBytes);exactFields(body,['header']);
         const header=body.header as SyncHeader;checkScope(header?.manifest?.scope,identity);
+        if(header.manifest.scope.stream&&!independentRequests)throw new SyncTransportError('FORBIDDEN',403,0);
         safeId(header.batchId);
         if(header.manifest.intent!=='observe')throw new SyncTransportError('FORBIDDEN',403,0);
         work={op:'begin',header,actor};
@@ -150,7 +154,7 @@ export function createSyncHandler(deps:Dependencies) {
           batchMeta={op:'stage',batch,offset:Number(path[3]),recordCount:Array.isArray(records)?records.length:undefined,authMs,parseMs:Math.round(performance.now()-parseStarted)};
         }else throw new SyncTransportError('NOT_FOUND',404,0);
       }
-      const result=await deps.executor.execute({...work,allowedSources:identity.allowedSources},verify,request.signal,timing=>{jobTiming=timing;});
+      const result=await deps.executor.execute({...work,allowedSources:identity.allowedSources,independentRequests},verify,request.signal,timing=>{jobTiming=timing;});
       const receipt=(result as {receipt?:{status:string;code?:string}})?.receipt;
       const status=receipt?.status==='review-required'?409:200;
       emitBatchTiming(status,receipt?.status==='review-required'?(receipt.code??'REVIEW_REQUIRED'):'ok');

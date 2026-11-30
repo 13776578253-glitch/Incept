@@ -5,8 +5,16 @@ import type { RawUsageEvent, UnitPricing } from '../types';
 import { canPriceUsage, computeCostFromPricing, lookupPricing, readRecordedCost } from '../pricing';
 import { resolveProjectFromPath, toLocalDateAndMonth } from '../normalization';
 
+export type SessionReadIssue = {
+  source: 'claudeCode' | 'kimiCode';
+  sessionIds: string[];
+  sourceFiles: string[];
+  reason: string;
+};
 export type CollectionResult = { events: RawUsageEvent[]; latestMtimeMs: number; parsedFiles: Set<string>; coveredSessions: Set<string>; errors: string[] };
-export const emptyCollection = (): CollectionResult => ({ events: [], latestMtimeMs: 0, parsedFiles: new Set(), coveredSessions: new Set(), errors: [] });
+export const emptyCollection = (): CollectionResult & { sessionReadIssues: SessionReadIssue[] } => ({
+  events: [], latestMtimeMs: 0, parsedFiles: new Set(), coveredSessions: new Set(), errors: [], sessionReadIssues: [],
+});
 export const normalizeFile = (path: string) => path.replace(/\\/g, '/').toLowerCase();
 export function fileUpdatedAt(path: string) {
   let latest = 0;

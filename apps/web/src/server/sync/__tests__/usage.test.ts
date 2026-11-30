@@ -2,8 +2,8 @@
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {emptyDashboard,type TokenDashboardData} from '@incept/dashboard/domain';
 
-const mocks=vi.hoisted(()=>({readSnapshot:vi.fn(),trusted:vi.fn(()=>true),requireOwner:vi.fn(async()=>true),legacy:vi.fn()}));
-vi.mock('@incept/dashboard/adapters',()=>({readDashboardSnapshot:mocks.readSnapshot,trustedDashboardEnabled:mocks.trusted}));
+const mocks=vi.hoisted(()=>({readSnapshot:vi.fn(),trusted:vi.fn(()=>true),overlay:vi.fn((data:TokenDashboardData)=>data),requireOwner:vi.fn(async()=>true),legacy:vi.fn()}));
+vi.mock('@incept/dashboard/adapters',()=>({readDashboardSnapshot:mocks.readSnapshot,trustedDashboardEnabled:mocks.trusted,overlayDeviceReportedUsage:mocks.overlay}));
 vi.mock('@incept/dashboard/next',()=>({dashboardUsageGet:mocks.legacy}));
 vi.mock('@incept/db/agent',()=>({requireSyncOwner:mocks.requireOwner}));
 import {syncUsageGet} from '../usage';

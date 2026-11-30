@@ -6,3 +6,4 @@ export {importStorePath} from '../adapters/local/imports/store';
 export {readRpcSecret} from './secrets';
 export type {SyncWork,CapacityPolicy} from './protocol';
 export type {SyncActor,SyncHeader,SyncRecord,SyncScope} from '../domain/sync';
+export {INDEPENDENT_REQUEST_STREAM,REQUEST_USAGE_GAP_REASONS,type ReportedUsageBucket,type RequestUsageGap,type CollectorSessionIssue,type RequestUsageSyncStatus} from '../domain/sync';

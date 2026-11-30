@@ -133,6 +133,9 @@ it('surfaces pre-commit isolated sessions in both toolbar timeline and diagnosti
         totalBlockedRecords:347,
         totalBlockedTokens:88084618,
         earliestAffectedAt:'2026-11-26T08:00:00Z',
+        requestUsageGaps:[{source:'commandcode' as const,reason:'SUBAGENT_USAGE_UNSTRUCTURED' as const,records:10,reportedTokens:181374}],
+        requestUsageSync:[{source:'codex' as const,observedRecords:2,pendingScopes:1,reviewScopes:0,committedRecords:1}],
+        collectorSessionIssues:[{source:'kimiCode' as const,sessionHash:'ff12de346780',reason:'INVALID_USAGE_RECORD'}],
         items:[{
           source:'codex',
           sessionHash:'6a9be12c6ea0',
@@ -165,4 +168,7 @@ it('surfaces pre-commit isolated sessions in both toolbar timeline and diagnosti
   expect(panel).toContain('ROTATION_UNVERIFIED');
   expect(panel).toContain('rev 4633');
   expect(panel).toContain('rev 4345');
+  expect(screen.getByTestId('diagnostics-log-notes').textContent).toContain('已按近似量叠加展示（未入计费账本）');
+  expect(screen.getByText(/本轮检测 2 条结构化记录.*累计提交 1 条/)).toBeTruthy();
+  expect(screen.getByText('ff12de346780 · INVALID_USAGE_RECORD')).toBeTruthy();
 });

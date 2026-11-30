@@ -13,20 +13,34 @@ function billingSummary(billing?: BillingBreakdown): BillingBreakdown | undefine
 }
 
 // Public data is constructed from an allowlist; never spread collected records.
+function positiveInt(value: number | undefined): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined;
+}
+
 function tokens(value: TokenBreakdown): TokenBreakdown {
+  const unstructuredTokens = positiveInt(value.unstructuredTokens);
+  const unstructuredRuns = positiveInt(value.unstructuredRuns);
   return {
     inputTokens: value.inputTokens, outputTokens: value.outputTokens,
     cacheReadTokens: value.cacheReadTokens, cacheCreationTokens: value.cacheCreationTokens,
     reasoningTokens: value.reasoningTokens, totalTokens: value.totalTokens, cost: value.cost,
     missingPricing: value.missingPricing,
+    ...(unstructuredTokens !== undefined ? { unstructuredTokens } : {}),
+    ...(unstructuredRuns !== undefined ? { unstructuredRuns } : {}),
   };
 }
 
 function modelBreakdowns(values: CcusageModelBreakdown[]) {
-  return values.map(value => ({ modelName: value.modelName, inputTokens: value.inputTokens,
-    outputTokens: value.outputTokens, cacheCreationTokens: value.cacheCreationTokens,
-    cacheReadTokens: value.cacheReadTokens, reasoningTokens: value.reasoningTokens,
-    totalTokens: value.totalTokens, cost: value.cost, billing: billingSummary(value.billing), missingPricing: value.missingPricing }));
+  return values.map(value => {
+    const unstructuredTokens = positiveInt(value.unstructuredTokens);
+    const unstructuredRuns = positiveInt(value.unstructuredRuns);
+    return { modelName: value.modelName, inputTokens: value.inputTokens,
+      outputTokens: value.outputTokens, cacheCreationTokens: value.cacheCreationTokens,
+      cacheReadTokens: value.cacheReadTokens, reasoningTokens: value.reasoningTokens,
+      totalTokens: value.totalTokens, cost: value.cost, billing: billingSummary(value.billing), missingPricing: value.missingPricing,
+      ...(unstructuredTokens !== undefined ? { unstructuredTokens } : {}),
+      ...(unstructuredRuns !== undefined ? { unstructuredRuns } : {}) };
+  });
 }
 
 function hourlyTokensSummary(values?: number[]): number[] | undefined {

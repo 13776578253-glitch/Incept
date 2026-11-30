@@ -6,6 +6,8 @@ import { lookupPricing, computeCostFromPricing, canPriceUsage, readRecordedCost 
 import { toLocalDateAndMonth } from '../normalization';
 import { hash } from '../imports/identity';
 import { applyCommandCodeQuota } from '../pricing-schedule';
+import { COMMANDCODE_REQUEST_SUFFIX, commandCodeReportedUsage, commandCodeRequestJournal } from './commandcode-requests';
+import type { IndependentUsage } from './independent-usage';
 
 export const COMMANDCODE_PROJECT_MAP: Record<
   string,
@@ -56,18 +58,20 @@ export const COMMANDCODE_PROJECT_MAP: Record<
 export function collectCommandCodeEvents(
   home: string,
   pricingMap: Map<string, UnitPricing>,
-): { events: RawUsageEvent[]; latestMtimeMs: number; errors: string[] } {
+): { events: RawUsageEvent[]; independentUsage: IndependentUsage[]; latestMtimeMs: number; errors: string[] } {
   const events: RawUsageEvent[] = [];
+  const independentUsage: IndependentUsage[] = [];
+  const structuredReports = new Map<string, number>();
   let unreadable = 0, malformed = 0, estimatedTimes = 0;
   let latestMtimeMs = 0;
   const projectsRoot = join(home, '.commandcode', 'projects');
-  if(!existsSync(projectsRoot)) return { events, latestMtimeMs, errors: [] };
+  if(!existsSync(projectsRoot)) return { events, independentUsage, latestMtimeMs, errors: [] };
 
   let projectFolders: string[] = [];
   try {
     projectFolders = readdirSync(projectsRoot);
   } catch {
-    return { events, latestMtimeMs, errors: ['CommandCode project directory could not be read.'] };
+    return { events, independentUsage, latestMtimeMs, errors: ['CommandCode project directory could not be read.'] };
   }
 
   for(const folder of projectFolders) {
@@ -92,7 +96,21 @@ export function collectCommandCodeEvents(
     for(const file of files) {
       if(!file.endsWith('.jsonl') || file.endsWith('.checkpoints.jsonl')) continue;
       const fullPath = join(folderPath, file);
+      if (file.endsWith(COMMANDCODE_REQUEST_SUFFIX)) {
+        const parentFile = file.slice(0, -COMMANDCODE_REQUEST_SUFFIX.length) + '.jsonl';
+        if (!files.includes(parentFile)) continue;
+        try {
+          const evidence = commandCodeRequestJournal(fullPath, 'cc-' + parentFile.slice(0, -6), pricingMap, mappedProject);
+          independentUsage.push(...evidence.readings);
+          for (const [key,total] of evidence.evidencedReports) structuredReports.set(key,total);
+        } catch {
+          independentUsage.push({ source: 'commandcode', kind: 'subagent', reportedTokens: 0,
+            key: hash(['commandcode-journal/1', file]), reason: 'REQUEST_EVIDENCE_CONFLICT' });
+        }
+        continue;
+      }
       const sessionId = file.replace(/\.jsonl$/, '');
+      const reports = commandCodeReportedUsage('cc-' + sessionId);
 
       let sessionTitle: string | undefined;
       const metaPath = join(folderPath, `${sessionId}.meta.json`);
@@ -119,13 +137,13 @@ export function collectCommandCodeEvents(
 
       const lines = rawContent.split('\n');
       for(const [lineIndex, line] of lines.entries()) {
-        if(!line.trim() || !line.includes('"usage"')) continue;
+        if(!line.trim() || !line.includes('"usage"') && !line.includes('"model"') && !line.includes('"tool_use"') && !line.includes('"tool_result"') && !line.includes('"background-agent:')) continue;
         try {
           const obj = JSON.parse(line) as {
             id?: string;
             model?: string;
             timestamp?: number | string;
-            message?: { meta?: { createdAt?: number | string } };
+            message?: { meta?: { createdAt?: number | string } & Parameters<typeof reports.read>[1]; content?: Parameters<typeof reports.read>[0] };
             usage?: {
               inputTokens?: number;
               outputTokens?: number;
@@ -134,6 +152,15 @@ export function collectCommandCodeEvents(
               costUsd?: number;
             };
           };
+          const rawTs = obj.timestamp ?? obj.message?.meta?.createdAt;
+          const parsedTs =
+            typeof rawTs === 'number'
+              ? rawTs
+              : typeof rawTs === 'string'
+                ? Date.parse(rawTs)
+                : fileMtimeMs;
+          const timestampMs = Number.isFinite(parsedTs) && parsedTs > 0 ? parsedTs : fileMtimeMs;
+          reports.read(obj.message?.content, obj.message?.meta, { model: obj.model, timestampMs });
           if(!obj.usage || !obj.model) continue;
 
           const modelName = obj.model.trim();
@@ -144,14 +171,6 @@ export function collectCommandCodeEvents(
           // In CommandCode logs, usage.inputTokens includes cacheReadTokens
           const uncachedInput = Math.max(0, rawInput - cacheReadTokens);
 
-          const rawTs = obj.timestamp ?? obj.message?.meta?.createdAt;
-          const parsedTs =
-            typeof rawTs === 'number'
-              ? rawTs
-              : typeof rawTs === 'string'
-                ? Date.parse(rawTs)
-                : fileMtimeMs;
-          const timestampMs = Number.isFinite(parsedTs) && parsedTs > 0 ? parsedTs : fileMtimeMs;
           if (rawTs === undefined || !Number.isFinite(parsedTs) || parsedTs <= 0) estimatedTimes++;
           const { dateKey, monthKey } = toLocalDateAndMonth(timestampMs);
 
@@ -192,13 +211,15 @@ export function collectCommandCodeEvents(
             missingPricing: directCost === undefined && !canPriceUsage(pricing, { inputTokens: uncachedInput, outputTokens, cacheReadTokens, cacheCreationTokens: cacheCreationTokens, reasoningTokens: 0 }),
           }));
         } catch {
-          malformed++;
+          if (line.includes('"usage"')) malformed++;
         }
       }
+      reports.finalize();
+      independentUsage.push(...reports.readings);
     }
   }
 
-  return { events, latestMtimeMs, errors: [
+  return { events, independentUsage: independentUsage.filter(row => structuredReports.get(row.key) !== row.reportedTokens), latestMtimeMs, errors: [
     ...(unreadable ? [`CommandCode: ${unreadable} files/directories could not be read.`] : []),
     ...(malformed ? [`CommandCode: ${malformed} malformed usage lines were skipped.`] : []),
     ...(estimatedTimes ? [`CommandCode: ${estimatedTimes} usage timestamps use file modification times.`] : []),

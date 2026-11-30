@@ -5,6 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { dashboardDate, usageRanges, type TokenDashboardData, type UsageRange } from '../../domain';
 import { overridesPath } from '../local/overrides';
+import { overlayDeviceReportedUsage } from './device-reported-usage';
 import { readSyncDatabaseVersion } from '../../sync/database-version';
 import type { SyncExecutor, SyncJobTiming } from '../../sync/executor';
 import referenceCatalog from '../../sync/usage-billing-reference-catalog.json';
@@ -250,18 +251,19 @@ export async function readDashboardSnapshot(range: UsageRange = '30d', options: 
   const stored = await readStored(context, version?.identity);
   const snapshot = stored?.snapshots[range] ?? null;
   const current = !!version && currentGeneration(stored, version, dashboardDate(Date.now()));
-  if (current) return snapshot;
+  if (current) return snapshot ? overlayDeviceReportedUsage(snapshot, context.database) : null;
   if (snapshot && options.waitForFresh === false) {
     // Serve the last complete generation immediately. The persisted snapshot
     // remains the source of truth if this background refresh fails or the
     // process exits before it starts.
     scheduleTrustedDashboardRefresh(context);
-    return snapshot;
+    return overlayDeviceReportedUsage(snapshot, context.database);
   }
   await refreshTrustedDashboardSnapshots().catch(() => {});
   let identity: string | undefined;
   try { identity = readSyncDatabaseVersion(context.database).identity; } catch { /* Retain the last good display during a transient read failure. */ }
-  return (await readStored(context, identity ?? version?.identity))?.snapshots[range] ?? null;
+  const next = (await readStored(context, identity ?? version?.identity))?.snapshots[range] ?? null;
+  return next ? overlayDeviceReportedUsage(next, context.database) : null;
 }
 export async function saveDashboardSnapshot(data: TokenDashboardData) {
   const context = snapshotContext();

@@ -2,11 +2,41 @@ import type { TransferEvent, TransferPrice, TransferSource } from './imports';
 
 // Unmounted Node service contract. Device/Owner contexts are supplied by a trusted
 // in-process caller; a transport and credential verifier belong to Phase 2.
-export type SyncScope = { deviceId: string; source: TransferSource; sessionId: string; originId: string };
+export const INDEPENDENT_REQUEST_STREAM = 'independent-request/1';
+export type IndependentRequestStream = typeof INDEPENDENT_REQUEST_STREAM;
+export type IndependentRequestKind = 'context-compaction' | 'subagent';
+export type SyncScope = { deviceId: string; source: TransferSource; sessionId: string; originId: string; stream?: IndependentRequestStream };
+export const REQUEST_USAGE_GAP_REASONS = ['REQUEST_MODEL_UNVERIFIED', 'REQUEST_COVERAGE_AMBIGUOUS', 'REQUEST_EVIDENCE_CONFLICT', 'SUBAGENT_USAGE_UNSTRUCTURED'] as const;
+export const INFORMATIONAL_REQUEST_USAGE_GAP_REASONS = [
+  'REQUEST_MODEL_UNVERIFIED',
+  'REQUEST_COVERAGE_AMBIGUOUS',
+  'SUBAGENT_USAGE_UNSTRUCTURED',
+] as const;
+export type RequestUsageGap = {
+  source: 'codex' | 'commandcode';
+  reason: typeof REQUEST_USAGE_GAP_REASONS[number];
+  records: number;
+  reportedTokens: number;
+};
+export function isInformationalRequestUsageGap(gap: Pick<RequestUsageGap, 'reason'>): boolean {
+  return (INFORMATIONAL_REQUEST_USAGE_GAP_REASONS as readonly string[]).includes(gap.reason);
+}
+export type ReportedUsageBucket = {
+  source: 'commandcode';
+  date: string;
+  hour: number;
+  model: string;
+  records: number;
+  reportedTokens: number;
+};
+export type CollectorSessionIssue = { source: 'claudeCode' | 'kimiCode'; sessionHash: string; reason: string };
+export type RequestUsageSyncStatus = {
+  source: RequestUsageGap['source']; observedRecords: number; pendingScopes: number; reviewScopes: number; committedRecords: number;
+};
 export type SyncBasis = { rates: Record<string, TransferPrice>; aliases: Record<string, string>; schedule: 'commandcode-peak-v1' };
 export type SyncCounters = { input: number; cache: number; output: number; reasoning: number };
 export type SyncRecord = { event: TransferEvent; envelopeHash: string; nativeKey?: { source: TransferSource; keyHash: string };
-  pointKey?: string; cumulative?: SyncCounters };
+  pointKey?: string; cumulative?: SyncCounters; requestKind?: IndependentRequestKind };
 export type SyncCommitment = { version: 1; kind: 'stable-key-set'; keyRoot: string; count: number; schemaHash: string };
 export type SyncRange = { locatorHash: string; identityHash: string; root: string; envelopeRoot: string; byteLength: number;
   kind: 'jsonl' | 'json' | 'sqlite' | 'compressed'; sessionAnchorHash?: string;

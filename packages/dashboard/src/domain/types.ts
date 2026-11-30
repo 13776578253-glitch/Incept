@@ -12,6 +12,8 @@ export type TokenBreakdown = {
   cacheCreationTokens: number;
   cacheReadTokens: number;
   reasoningTokens: number;
+  unstructuredTokens?: number;
+  unstructuredRuns?: number;
   totalTokens: number;
   cost: number;
 };
@@ -24,6 +26,8 @@ export type CcusageModelBreakdown = {
   cacheCreationTokens: number;
   cacheReadTokens: number;
   reasoningTokens?: number;
+  unstructuredTokens?: number;
+  unstructuredRuns?: number;
   totalTokens?: number;
   cost: number;
   missingPricing?: boolean;

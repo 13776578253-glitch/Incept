@@ -108,9 +108,15 @@ async function main(){
     if(!/^isync_[A-Za-z0-9_-]{43}$/.test(token))throw Error('INVALID_DEVICE_TOKEN');
     const identity=await new AgentHttp(endpoint,token,{allowLoopbackHttp:argv.includes('--allow-loopback-http')}).request('/agent');
     if(typeof identity.deviceId!=='string'||!Array.isArray(identity.allowedSources))throw Error('INVALID_DEVICE_IDENTITY');
-    if(existsSync(join(directory,'config.json'))){const old=readConfig<Config>(directory);if(old.deviceId!==identity.deviceId||old.endpoint!==endpoint||old.home!==home)throw Error('BINDING_CHANGE_REQUIRES_NEW_STATE');}
+    const old=existsSync(join(directory,'config.json'))?readConfig<Config>(directory):undefined;
+    if(old&&(old.deviceId!==identity.deviceId||old.endpoint!==endpoint||old.home!==home))throw Error('BINDING_CHANGE_REQUIRES_NEW_STATE');
     protectDirectory(directory);storeToken(directory,token);const config:Config={version:1,endpoint,home,deviceId:identity.deviceId,allowedSources:identity.allowedSources,...(argv.includes('--allow-loopback-http')?{allowLoopbackHttp:true}:{}),...(argv.includes('--allow-incomplete')?{allowIncomplete:true}:{})};
-    if(argv.includes('--remote'))config.remote=true;atomicJson(join(directory,'config.json'),config);const state=new AgentState(directory);state.close();output({bound:true,deviceId:config.deviceId,allowedSources:config.allowedSources,remote:!!config.remote});return;
+    if(argv.includes('--remote'))config.remote=true;
+    if(argv.includes('--independent-requests')||old?.independentRequests){
+      config.independentRequests=true;
+      config.independentRequestsFrom=old?.independentRequestsFrom??new Date().toISOString();
+    }
+    atomicJson(join(directory,'config.json'),config);const state=new AgentState(directory);state.close();output({bound:true,deviceId:config.deviceId,allowedSources:config.allowedSources,remote:!!config.remote});return;
   }
   if(command==='supervise'){
     let stopped=false,attempt=0;const stopSupervisor=()=>{stopped=true;try{const state=new AgentState(directory);try{state.db.prepare("INSERT INTO commands VALUES(?,?,'pending',?)").run(randomUUID(),'stop',Date.now());}finally{state.close();}}catch{}};process.once('SIGTERM',stopSupervisor);process.once('SIGINT',stopSupervisor);

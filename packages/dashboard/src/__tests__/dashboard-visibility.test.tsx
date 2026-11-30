@@ -89,7 +89,7 @@ it('shows the reviewed USD total and coverage to an Owner, then clears them when
   });
   vi.stubGlobal('fetch', fetchDashboard);
   render(withMessages(<TokenDashboardFeature data={data} canImport billingPreviewEnabled />));
-  await waitFor(() => expect(screen.getByText('$1.25 USD')).toBeDefined());
+  await waitFor(() => expect(screen.getAllByText('$1.25').length).toBeGreaterThan(0));
   expect(screen.getByText(/估算覆盖率 75%/)).toBeDefined();
   expect(screen.getByText(/计费正在从版本 3287 更新至 3288/)).toBeDefined();
   expect(screen.queryByText('$999.00')).toBeNull();
@@ -104,11 +104,11 @@ it('shows the reviewed USD total and coverage to an Owner, then clears them when
 
   // Switch to cost trend tab in main workbench
   fireEvent.click(screen.getByRole('tab', { name: zh.workbench.tabCost }));
-  expect(screen.getByRole('button', { name: '2026-10-28: $1.25 USD' })).toBeDefined();
+  expect(screen.getByRole('button', { name: '2026-10-28: $1.25' })).toBeDefined();
 
   fireEvent.click(screen.getByRole('button', { name: zh.page.range7d }));
   await waitFor(() => expect(screen.getByText(zh.costs.reference.unavailable)).toBeDefined());
-  expect(screen.queryByText('$1.25 USD')).toBeNull();
+  expect(screen.queryByText('$1.25')).toBeNull();
 });
 
 it('keeps the current billing state during refresh and loads anew when the range changes', async () => {
@@ -178,17 +178,17 @@ it('reuses cached ready billing snapshots across range switches without double-f
 
   const initial = { ...emptyDashboard('30d'), sync: { readMode: 'v2' as const, dataRevision: 10 } };
   render(withMessages(<TokenDashboardFeature data={initial} canImport billingPreviewEnabled />));
-  await waitFor(() => expect(screen.getByText('$1.00 USD')).toBeDefined());
+  await waitFor(() => expect(screen.getByText('$1.00')).toBeDefined());
   const billingCalls = () => fetchMock.mock.calls.filter(([url]) => String(url).startsWith('/api/dashboard/billing')).length;
   expect(billingCalls()).toBe(1);
 
   fireEvent.click(screen.getByRole('button', { name: zh.page.range7d }));
-  await waitFor(() => expect(screen.getByText('$2.00 USD')).toBeDefined());
+  await waitFor(() => expect(screen.getByText('$2.00')).toBeDefined());
   expect(billingCalls()).toBe(2);
 
   // Returning to 30d at the same revision/cycle reuses cached billing without another request.
   fireEvent.click(screen.getByRole('button', { name: zh.page.range30d }));
-  await waitFor(() => expect(screen.getByText('$1.00 USD')).toBeDefined());
+  await waitFor(() => expect(screen.getByText('$1.00')).toBeDefined());
   expect(billingCalls()).toBe(2);
 
   // Disabling billing preview clears cached state cleanly.
@@ -247,20 +247,20 @@ it('preserves channel selection across range switches, formats sub-cent totals w
   }));
 
   render(withMessages(<TokenDashboardFeature data={data} canImport billingPreviewEnabled />));
-  await waitFor(() => expect(screen.getByText('<$0.01 USD')).toBeDefined());
-  expect(screen.queryByText('$0.00 USD')).toBeNull();
+  await waitFor(() => expect(screen.getByText('<$0.01')).toBeDefined());
+  expect(screen.queryByText('$0.00')).toBeNull();
 
   fireEvent.click(screen.getByRole('button', { name: zh.workbench.diagnosticsOpen }));
   const dialog = await screen.findByRole('dialog');
   expect(within(dialog).getByText('provider/new-model')).toBeDefined();
 
   fireEvent.click(screen.getByRole('button', { name: zh.page.rangeAll }));
-  await waitFor(() => expect(screen.getByText('$4.00 USD')).toBeDefined());
+  await waitFor(() => expect(screen.getByText('$4.00')).toBeDefined());
   expect(within(dialog).getByText('provider/new-model')).toBeDefined();
 
   fireEvent.click(within(dialog).getByRole('button', { name: zh.workbench.diagnosticsClose }));
   fireEvent.click(screen.getByRole('tab', { name: zh.workbench.tabCost }));
-  expect(screen.getByRole('button', { name: '2026-10-28: $4.00 USD' })).toBeDefined();
+  expect(screen.getByRole('button', { name: '2026-10-28: $4.00' })).toBeDefined();
 });
 
 it('keeps en and zh costs.reference localization keys aligned without Chinese full stops', () => {
@@ -339,7 +339,7 @@ it('fills continuous calendar dates for all-range reference cost trend and prese
   }));
 
   render(withMessages(<TokenDashboardFeature data={data} canImport billingPreviewEnabled />));
-  await waitFor(() => expect(screen.getByText('$3.00 USD')).toBeDefined());
+  await waitFor(() => expect(screen.getAllByText('$3.00').length).toBeGreaterThan(0));
   expect(screen.queryByText('$999.00')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: zh.workbench.curatedFilterOn }));
   expect(screen.getAllByText('$12.34').length).toBeGreaterThan(0);

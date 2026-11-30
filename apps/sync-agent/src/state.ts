@@ -3,13 +3,14 @@ import {mkdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {hash} from '../../../packages/dashboard/src/adapters/local/imports/identity';
 import {SYNC_LIMITS,validateHeader} from '../../../packages/dashboard/src/adapters/local/imports/sync/contract';
-import type {SyncReceipt} from '../../../packages/dashboard/src/domain/sync';
+import type {SyncReceipt,SyncScope} from '../../../packages/dashboard/src/domain/sync';
 import type {ParentCapture,SessionIsolation,RecoveryRange,buildCandidate} from '../../../packages/dashboard/src/agent/capture';
 export type Candidate=ReturnType<typeof buildCandidate>;
 export type HistoricalSealDecision={deviceId:string;manifestHash:string;generationId:string;receipt:SyncReceipt;reason:string;owner:{subject:string;decisionId:string};disposition?:'sealed'|'isolated'};
 export type HistoricalSeal=HistoricalSealDecision&{scope:string;source:ParentCapture['header']['manifest']['scope']['source'];sessionId:string;parentHash:string;proofHash:string;signature:string};
 export type SupersededScope={source:ParentCapture['header']['manifest']['scope']['source'];sessionId:string;coveredBySessionId:string;reason:string};
-export const scopeKey=(source:string,sessionId:string)=>hash([source,sessionId]);
+export const scopeKey=(source:string,sessionId:string,stream?:SyncScope['stream'])=>hash(stream?[source,sessionId,stream]:[source,sessionId]);
+export const localScopeKey=(scope:Pick<SyncScope,'source'|'sessionId'|'stream'>)=>scopeKey(scope.source,scope.sessionId,scope.stream);
 export class AgentState {
   readonly db:DatabaseSync;
   constructor(readonly directory:string){mkdirSync(directory,{recursive:true,mode:0o700});this.db=new DatabaseSync(join(directory,'state.db'));this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=1000;
@@ -34,27 +35,29 @@ export class AgentState {
   sessionIsolations(){return this.db.prepare('SELECT * FROM session_isolations ORDER BY source,session_id,reason').all().map(row=>({
     ...JSON.parse(String(row.detail_json)) as SessionIsolation,id:String(row.id),firstSeen:String(row.first_seen),lastSeen:String(row.last_seen),
     occurrences:Number(row.occurrences),active:row.active===1}));}
-  observeSessionIsolations(source:string,items:SessionIsolation[],healthySessions:string[],options?:{fullScan?:boolean}){return this.tx(()=>{
+  observeSessionIsolations(source:string,items:SessionIsolation[],healthySessions:string[],options?:{fullScan?:boolean;independentRequests?:boolean}){return this.tx(()=>{
     const now=new Date().toISOString();let added=0;
-    for(const session of healthySessions)if(!items.some(item=>item.sessionId===session))this.db.prepare('UPDATE session_isolations SET active=0 WHERE source=? AND session_id=?').run(source,session);
+    for(const session of healthySessions)if(!items.some(item=>item.sessionId===session&&!item.stream))this.db.prepare("UPDATE session_isolations SET active=0 WHERE source=? AND session_id=? AND json_extract(detail_json,'$.stream') IS NULL").run(source,session);
     // One notification per issue identity. Changed counters do not create another alarm.
-    const unique=new Map(items.map(item=>[hash([item.source,item.sessionId,item.reason]),item]));
+    const unique=new Map(items.map(item=>[hash([item.source,item.sessionId,item.reason,...(item.stream?[item.stream]:[])]),item]));
     const activeIdsBySession=new Map<string,Set<string>>();
     for(const [id,item]of unique){
-      const ids=activeIdsBySession.get(item.sessionId)??new Set<string>();ids.add(id);activeIdsBySession.set(item.sessionId,ids);
+      const session=JSON.stringify([item.sessionId,item.stream??null]);
+      const ids=activeIdsBySession.get(session)??new Set<string>();ids.add(id);activeIdsBySession.set(session,ids);
       const previous=this.db.prepare('SELECT active FROM session_isolations WHERE id=?').get(id);
       if(!previous)added++;
       this.db.prepare(`INSERT INTO session_isolations VALUES(?,?,?,?,?,?,?,1,1)
         ON CONFLICT(id) DO UPDATE SET detail_json=excluded.detail_json,last_seen=excluded.last_seen,occurrences=occurrences+1,active=1`)
         .run(id,item.source,item.sessionId,item.reason,JSON.stringify(item),now,now);
     }
-    for(const [sessionId,ids] of activeIdsBySession){
-      const existing=this.db.prepare('SELECT id FROM session_isolations WHERE source=? AND session_id=? AND active=1').all(source,sessionId) as Array<{id:string}>;
+    for(const [session,ids] of activeIdsBySession){
+      const [sessionId,stream]=JSON.parse(session);
+      const existing=this.db.prepare("SELECT id FROM session_isolations WHERE source=? AND session_id=? AND active=1 AND json_extract(detail_json,'$.stream') IS ?").all(source,sessionId,stream) as Array<{id:string}>;
       for(const row of existing)if(!ids.has(String(row.id)))this.db.prepare('UPDATE session_isolations SET active=0 WHERE id=?').run(row.id);
     }
     if(options?.fullScan){
       const currentIds=new Set(unique.keys());
-      const existing=this.db.prepare("SELECT id FROM session_isolations WHERE source=? AND active=1 AND reason<>'MISSING_ORIGIN_RETAINED'").all(source) as Array<{id:string}>;
+      const existing=this.db.prepare("SELECT id FROM session_isolations WHERE source=? AND active=1 AND reason<>'MISSING_ORIGIN_RETAINED' AND (? OR json_extract(detail_json,'$.stream') IS NULL)").all(source,options.independentRequests?1:0) as Array<{id:string}>;
       for(const row of existing)if(!currentIds.has(String(row.id)))this.db.prepare('UPDATE session_isolations SET active=0 WHERE id=?').run(row.id);
     }
     return added;
@@ -71,7 +74,7 @@ export class AgentState {
     if(this.db.prepare('SELECT 1 FROM heads WHERE scope=?').get(scope)||this.db.prepare("SELECT 1 FROM outbox WHERE scope=? AND state IN ('pending','review','held')").get(scope))throw Error('HISTORICAL_SCOPE_HAS_UNRESOLVED_WORK');
     const parent:ParentCapture=JSON.parse(String(row.parent_json)),header=validateHeader(parent.header),manifest=header.manifest,receipt:SyncReceipt=JSON.parse(String(row.receipt_json));
     const stored=this.db.prepare('SELECT json FROM receipts WHERE batch=?').get(receipt.batchId);
-    if(scopeKey(manifest.scope.source,manifest.scope.sessionId)!==scope||!Array.isArray(parent.proofs)||hash(parent.proofs.map(proof=>proof.range))!==hash(manifest.ranges)
+    if(localScopeKey(manifest.scope)!==scope||!Array.isArray(parent.proofs)||hash(parent.proofs.map(proof=>proof.range))!==hash(manifest.ranges)
       ||receipt.status!=='committed'||receipt.batchId!==header.batchId||receipt.payloadHash!==hash(header)||receipt.manifestHash!==manifest.manifestHash||receipt.generationId!==manifest.generationId
       ||!Number.isSafeInteger(receipt.dataRevision)||receipt.dataRevision<0||!stored||hash(JSON.parse(String(stored.json)))!==hash(receipt))throw Error('HISTORICAL_EVIDENCE_MISMATCH');
     return {parent,receipt,signature:String(row.signature)};
@@ -89,11 +92,11 @@ export class AgentState {
   });}
   quarantineHistorical(scope:string,decision:Omit<HistoricalSealDecision,'disposition'>){return this.sealHistorical(scope,{...decision,disposition:'isolated'});}
   isHistoricalSealCurrent(parent:ParentCapture,deviceId:string){
-    const key=scopeKey(parent.header.manifest.scope.source,parent.header.manifest.scope.sessionId);
+    const key=localScopeKey(parent.header.manifest.scope);
     return this.historicalSeals().some(seal=>seal.scope===key)&&this.isHistoricalPolicyCurrent(parent,deviceId);
   }
   isHistoricalPolicyCurrent(parent:ParentCapture,deviceId:string){
-    const manifest=parent.header.manifest,key=scopeKey(manifest.scope.source,manifest.scope.sessionId),row=this.db.prepare('SELECT seal_json FROM historical_seals WHERE scope=?').get(key);
+    const manifest=parent.header.manifest,key=localScopeKey(manifest.scope),row=this.db.prepare('SELECT seal_json FROM historical_seals WHERE scope=?').get(key);
     if(!row)return false;
     try{const seal:HistoricalSeal=JSON.parse(String(row.seal_json)),evidence=this.historicalEvidence(key);
       return ['sealed','isolated'].includes(seal.disposition??'sealed')&&seal.scope===key&&seal.deviceId===deviceId&&manifest.scope.deviceId===deviceId&&seal.source===manifest.scope.source&&seal.sessionId===manifest.scope.sessionId
@@ -115,7 +118,7 @@ export class AgentState {
     const slots=exclude?.length?exclude.map(()=>'?').join(','):'';
     const used=exclude?.length?this.db.prepare(`SELECT COALESCE(SUM(length(CAST(json AS BLOB))),0) bytes FROM records WHERE batch NOT IN (${slots})`).get(...exclude):this.db.prepare('SELECT COALESCE(SUM(length(CAST(json AS BLOB))),0) bytes FROM records').get();
     return size<=128*1024**2&&size+Number(used!.bytes)<=256*1024**2;}
-  private put(c:Candidate,signature:string,state:'pending'|'held'){const scope=scopeKey(c.header.manifest.scope.source,c.header.manifest.scope.sessionId);
+  private put(c:Candidate,signature:string,state:'pending'|'held'){const scope=localScopeKey(c.header.manifest.scope);
     if(c.records.length>SYNC_LIMITS.largeBatchRecords)throw Error('CANDIDATE_RECORD_LIMIT');
     const policy=this.db.prepare('SELECT seal_json FROM historical_seals WHERE scope=?').get(scope);
     if(policy)throw Error(JSON.parse(String(policy.seal_json)).disposition==='isolated'?'HISTORICAL_CONTINUATION_UNVERIFIED':'HISTORICAL_SCOPE_SEALED');
@@ -123,7 +126,7 @@ export class AgentState {
     this.db.prepare("INSERT INTO outbox(batch,scope,header_json,proof_json,signature,state) VALUES(?,?,?,?,?,?)").run(c.header.batchId,scope,JSON.stringify(c.header),JSON.stringify(c.proofs),signature,state);
     const insert=this.db.prepare('INSERT INTO records VALUES(?,?,?)');for(const [i,row] of c.records.entries())insert.run(c.header.batchId,i,JSON.stringify(row));}
   enqueue(c:Candidate,signature:string){this.tx(()=>{this.put(c,signature,'pending');});}
-  hold(c:Candidate,signature:string){this.tx(()=>{const scope=scopeKey(c.header.manifest.scope.source,c.header.manifest.scope.sessionId);
+  hold(c:Candidate,signature:string){this.tx(()=>{const scope=localScopeKey(c.header.manifest.scope);
     const current=this.db.prepare("SELECT batch,signature FROM outbox WHERE scope=? AND state='held' ORDER BY serial DESC LIMIT 1").get(scope);
     if(current&&String(current.signature)===signature)return;
     if(current&&!this.fits(c,[String(current.batch)]))throw Error('OUTBOX_CAPACITY');
@@ -140,7 +143,7 @@ export class AgentState {
     this.db.prepare('DELETE FROM lineage WHERE scope=?').run(scope);this.db.prepare('DELETE FROM lineage_tokens WHERE scope=?').run(scope);
     this.db.prepare('DELETE FROM heads WHERE scope=?').run(scope);
     this.db.prepare('INSERT INTO heads VALUES(?,?,?)').run(scope,JSON.stringify(head),signature);
-    this.db.prepare('UPDATE session_isolations SET active=0 WHERE source=? AND session_id=?').run(head.header.manifest.scope.source,head.header.manifest.scope.sessionId);
+    this.db.prepare("UPDATE session_isolations SET active=0 WHERE source=? AND session_id=? AND json_extract(detail_json,'$.stream') IS ?").run(head.header.manifest.scope.source,head.header.manifest.scope.sessionId,head.header.manifest.scope.stream??null);
     return rows.length;});}
   reconcileHeadLag(scope:string,keepBatch:string,head:ParentCapture,signature:string){return this.tx(()=>{
     const rows=this.db.prepare("SELECT batch FROM outbox WHERE scope=? AND state IN ('pending','lineage') AND batch<>?").all(scope,keepBatch);

@@ -191,6 +191,7 @@ export function TrendWorkbench({
       cacheWrite: t('workbench.tokenLabels.cacheWrite'),
       output: t('workbench.tokenLabels.output'),
       reasoning: t('workbench.tokenLabels.reasoning'),
+      unstructured: t('workbench.tokenLabels.unstructured'),
     }),
     [t],
   );
@@ -232,6 +233,8 @@ export function TrendWorkbench({
               (row.cacheReadTokens || 0) +
               (row.cacheCreationTokens || 0),
             cacheRead: row.cacheReadTokens || 0,
+            unstructuredTokens: row.unstructuredTokens ?? 0,
+            unstructuredRuns: row.unstructuredRuns ?? 0,
           }))
           .filter((r) => r.tokens > 0)
           .sort((a, b) => b.tokens - a.tokens)
@@ -277,6 +280,14 @@ export function TrendWorkbench({
       selectedDay && billingPreview?.status === 'ready'
         ? billingPreview.data.breakdown?.days.find((d) => d.day === selectedDay.date)
         : undefined;
+    const dayUnstructuredTokens = selectedDay?.unstructuredTokens ?? 0;
+    const dayUnstructuredTooltip =
+      dayUnstructuredTokens > 0
+        ? t('workbench.unstructuredTooltip', {
+            tokens: formatCompactTokens(dayUnstructuredTokens),
+            runs: selectedDay?.unstructuredRuns ?? 0,
+          })
+        : undefined;
 
     return (
       <section className="dashboard-wb-stage dashboard-wb-stage-fixed p-4 sm:p-5">
@@ -291,13 +302,23 @@ export function TrendWorkbench({
               </span>
             ) : null}
             {dayBillingPoint ? (
-              <span className="rounded-full border border-[var(--color-border-subtle)] px-2 py-0.5 font-mono text-[0.7rem] tabular-nums text-[var(--color-text-muted)]">
+              <span
+                title={dayUnstructuredTooltip}
+                className="rounded-full border border-[var(--color-border-subtle)] px-2 py-0.5 font-mono text-[0.7rem] tabular-nums text-[var(--color-text-muted)]"
+              >
                 {t('workbench.dayCostPoint', {
-                  cost: formatReferenceUsd(
-                    dayBillingPoint.estimatedCostUsd,
-                    dayBillingPoint.estimatedTokens,
-                    true,
-                  ),
+                  cost: (() => {
+                    const base = formatReferenceUsd(
+                      dayBillingPoint.estimatedCostUsd,
+                      dayBillingPoint.estimatedTokens,
+                      false,
+                    );
+                    return dayUnstructuredTokens > 0
+                      ? base === '—'
+                        ? '?'
+                        : `~${base}`
+                      : base;
+                  })(),
                 })}
               </span>
             ) : null}
@@ -400,9 +421,23 @@ export function TrendWorkbench({
                                 {row.modelName}
                               </span>
                             </span>
-                            <span className="shrink-0 font-mono text-[0.71rem] tabular-nums text-[var(--color-text-muted)]">
+                            <span
+                              title={
+                                row.unstructuredTokens > 0
+                                  ? t('workbench.unstructuredTooltip', {
+                                      tokens: formatCompactTokens(row.unstructuredTokens),
+                                      runs: row.unstructuredRuns,
+                                    })
+                                  : undefined
+                              }
+                              className="shrink-0 font-mono text-[0.71rem] tabular-nums text-[var(--color-text-muted)]"
+                            >
                               {formatCompactTokens(row.tokens)} ({pct.toFixed(1)}%)
-                              {hitRate !== null ? ` · Hit ${formatPercent(hitRate)}` : ''}
+                              {hitRate !== null
+                                ? ` · Hit ${row.unstructuredTokens > 0 ? '~' : ''}${formatPercent(hitRate)}`
+                                : row.unstructuredTokens > 0
+                                  ? ' · Hit ?'
+                                  : ''}
                             </span>
                           </div>
                           <div className="h-1.5 overflow-hidden rounded-full bg-[var(--surface-recessed-bg,var(--color-row-bg))]">
@@ -756,7 +791,7 @@ export function TrendWorkbench({
         formattedTotal: formatReferenceUsd(
           bucket.estimatedCostUsd,
           bucket.estimatedTokens,
-          true,
+          false,
         ),
         isPartial: bucket.isPartial,
         segments: [

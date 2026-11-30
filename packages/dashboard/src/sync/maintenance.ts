@@ -350,7 +350,7 @@ export async function runMaintenance(argv=process.argv.slice(2),env=process.env)
         if(prior.status!=='committed'||prior.payloadHash!==hash(candidate.header)||current?.head_manifest!==candidate.header.manifest.manifestHash||current.fenced)throw new MaintenanceError('ADOPTION_PLAN_NO_LONGER_CURRENT');
         admit();return {ok:true,receipt:prior};
       }
-      const claims=service.db.prepare("SELECT scope_json FROM sync_origins WHERE json_extract(scope_json,'$.source')=? AND json_extract(scope_json,'$.sessionId')=?").all(scope.source,scope.sessionId);
+      const claims=service.db.prepare("SELECT scope_json FROM sync_origins WHERE json_extract(scope_json,'$.source')=? AND json_extract(scope_json,'$.sessionId')=? AND json_extract(scope_json,'$.stream') IS ?").all(scope.source,scope.sessionId,scope.stream??null);
       if(claims.some(row=>JSON.parse(String(row.scope_json)).deviceId!==scope.deviceId))throw new MaintenanceError('ORIGIN_OWNERSHIP_CONFLICT');
       service.register(candidate.header.manifest.scope,'Owner-approved historical origin',actor);service.begin(candidate.header,actor);
       let offset=Number(service.db.prepare('SELECT next_offset FROM sync_staging WHERE device_id=? AND batch_id=?').get(candidate.header.manifest.scope.deviceId,candidate.header.batchId)?.next_offset??0);
@@ -370,13 +370,13 @@ export async function runMaintenance(argv=process.argv.slice(2),env=process.env)
     if(candidate.header.manifest.manifestHash!==candidateManifest)throw new MaintenanceError('REBASE_MANIFEST_MISMATCH');
     const service=new CompatibleSyncService(syncPath);
     try{
-      const origin=service.db.prepare("SELECT scope_json FROM sync_origins WHERE json_extract(scope_json,'$.deviceId')=? AND json_extract(scope_json,'$.source')=? AND json_extract(scope_json,'$.sessionId')=?").get(device,source,sessionId) as {scope_json:string}|undefined;
+      const origin=service.db.prepare("SELECT scope_json FROM sync_origins WHERE json_extract(scope_json,'$.deviceId')=? AND json_extract(scope_json,'$.source')=? AND json_extract(scope_json,'$.sessionId')=? AND json_extract(scope_json,'$.stream') IS ?").get(device,source,sessionId,candidate.header.manifest.scope.stream??null) as {scope_json:string}|undefined;
       requireSync(origin,'REBASE_SCOPE_NOT_FOUND');
       const scope=JSON.parse(String(origin!.scope_json)) as import('../domain/sync').SyncScope,id=syncScopeId(scope),head=service.parent(id);
       requireSync(head,'REBASE_HEAD_REQUIRED');
       if(required(options,'expect-head')!==head!.manifestHash)throw new MaintenanceError('REBASE_HEAD_CHANGED');
       const candidateScope=candidate.header.manifest.scope;
-      if(candidateScope.deviceId!==scope.deviceId||candidateScope.source!==scope.source||candidateScope.sessionId!==scope.sessionId)throw new MaintenanceError('REBASE_SCOPE_MISMATCH');
+      if(candidateScope.deviceId!==scope.deviceId||candidateScope.source!==scope.source||candidateScope.sessionId!==scope.sessionId||candidateScope.stream!==scope.stream)throw new MaintenanceError('REBASE_SCOPE_MISMATCH');
       if(candidate.records.length!==candidate.header.manifest.recordCount||sequenceHash(candidate.records)!==candidate.header.manifest.sequenceHash)throw new MaintenanceError('REBASE_RECORD_MISMATCH');
       const headHeader=JSON.parse(String(service.db.prepare('SELECT header_json FROM sync_manifests WHERE id=?').get(head!.manifestHash)!.header_json)) as import('../domain/sync').SyncHeader;
       const {generationId:_generation,manifestHash:_manifest,...body}=candidate.header.manifest;

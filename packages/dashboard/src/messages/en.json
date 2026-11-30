@@ -356,6 +356,19 @@
     "diagnosticsAllClear": "All clear",
     "diagnosticsAttentionCount": "{count} items",
     "diagnosticsSectionAlerts": "Collection alerts",
+    "diagnosticsReportedUsage": "{count, number} records · {tokens} tokens reported",
+    "diagnosticsEvidenceCount": "{count, number} records",
+    "diagnosticsSessionIsolated": "Session isolated",
+    "diagnosticsRequestUsageStatus": "{observed, number} structured records seen · {pending, number} scopes pending · {review, number} scopes in review · {committed, number} records committed",
+    "requestUsageReasons": {
+      "REQUEST_MODEL_UNVERIFIED": "Request model unverified",
+      "REQUEST_COVERAGE_AMBIGUOUS": "Request accounting unclear",
+      "REQUEST_EVIDENCE_CONFLICT": "Conflicting request evidence",
+      "SUBAGENT_USAGE_UNSTRUCTURED": "Overlaid as approximate total (excluded from billing ledger)"
+    },
+    "diagnosticsSectionLogNotes": "Known log notes / unstructured records",
+    "diagnosticsLogNotesWindow": "Last 30d",
+    "diagnosticsLogNotesHint": "Due to upstream log format limits; informational only and excluded from alerts",
     "diagnosticsNoAlerts": "No collection issues",
     "diagnosticsSectionPreCommitIsolation": "Isolated before upload",
     "diagnosticsPreCommitSummary": "{sessions} sessions · {tokens} unrecorded",
@@ -533,12 +546,14 @@
     "paginationNext": "Next",
     "paginationPage": "{page} / {total}",
     "paginationSummary": "{count} models",
+    "unstructuredTooltip": "Includes +{tokens} unstructured subagent tokens ({runs} runs), excluded from breakdown and cost",
     "tokenLabels": {
       "input": "Input",
       "cacheRead": "Cache Read",
       "cacheWrite": "Cache Write",
       "output": "Output",
-      "reasoning": "Reasoning"
+      "reasoning": "Reasoning",
+      "unstructured": "Unclassified"
     }
   }
 }

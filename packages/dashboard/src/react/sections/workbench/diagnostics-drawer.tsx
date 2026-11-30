@@ -2,7 +2,7 @@
 
 import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
-import type { TokenDashboardData } from '../../../domain';
+import { isInformationalRequestUsageGap, type TokenDashboardData } from '../../../domain';
 import { useScrollReveal } from '../../charts/use-scroll-reveal';
 import { formatCompactTokens, formatDateTimeShort } from '../../formatters';
 import type { RemoteStatus } from '../../hooks/remote-refresh';
@@ -31,6 +31,7 @@ type UnpricedDiagnosticItem = {
 };
 
 const COMPACT_UNPRICED_LIMIT = 6;
+const COLLECTOR_LABELS = { codex: 'Codex', commandcode: 'CommandCode', claudeCode: 'Claude Code', kimiCode: 'Kimi Code' };
 const FOCUSABLE_SELECTOR = [
   'a[href]',
   'button:not([disabled])',
@@ -181,7 +182,12 @@ export function DiagnosticsDrawer({
   const integrity = selectedDevice?.integrity ?? null;
   const preCommitItems = integrity?.items ?? [];
   const preCommitCount = integrity?.actionableSessions ?? 0;
-  const issueCount = collectionIssues.length + preCommitCount + unpricedItems.length;
+  const requestUsageGaps = integrity?.requestUsageGaps ?? [];
+  const alertRequestUsageGaps = requestUsageGaps.filter((gap) => !isInformationalRequestUsageGap(gap));
+  const informationalRequestUsageGaps = requestUsageGaps.filter(isInformationalRequestUsageGap);
+  const collectorSessionIssues = integrity?.collectorSessionIssues ?? [];
+  const collectionAlertCount = collectionIssues.length + preCommitCount + alertRequestUsageGaps.length + collectorSessionIssues.length;
+  const issueCount = collectionAlertCount + unpricedItems.length;
   const phaseLabel = (state?: string) =>
     t(state === 'offline' ? 'remote.unreachable' : 'remote.' + (state || 'idle'));
 
@@ -249,15 +255,50 @@ export function DiagnosticsDrawer({
           <section className="space-y-1.5">
             <div className="flex items-center justify-between text-[0.7rem] font-medium text-[var(--color-text-soft)]">
               <span>{t('workbench.diagnosticsSectionAlerts')}</span>
-              <span className="font-mono tabular-nums">{collectionIssues.length + preCommitCount}</span>
+              <span className="font-mono tabular-nums">{collectionAlertCount}</span>
             </div>
-            {collectionIssues.length === 0 && preCommitCount === 0 ? (
+            {integrity?.requestUsageSync?.length ? (
+              <ul className="divide-y divide-[var(--color-border-faint)] rounded-[9px] border border-[var(--color-border-faint)]">
+                {integrity.requestUsageSync.map(item => (
+                  <li key={item.source} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-3 py-2">
+                    <span className="font-medium text-[var(--color-text)]">{COLLECTOR_LABELS[item.source]}</span>
+                    <span className="text-[var(--color-text-muted)]">{t('workbench.diagnosticsRequestUsageStatus', {
+                      observed: item.observedRecords, pending: item.pendingScopes, review: item.reviewScopes, committed: item.committedRecords,
+                    })}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {collectionAlertCount === 0 ? (
               <div className="flex items-center gap-2 rounded-[9px] border border-[var(--color-border-faint)] px-3 py-2 text-[0.72rem] text-[var(--color-text-muted)]">
                 <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-[var(--badge-emerald-dot)]" />
                 <span>{t('workbench.diagnosticsNoAlerts')}</span>
               </div>
             ) : (
               <div className="space-y-2">
+                {alertRequestUsageGaps.length > 0 || collectorSessionIssues.length > 0 ? (
+                  <ul className="divide-y divide-[var(--color-border-faint)] rounded-[9px] border border-[var(--color-border-faint)]">
+                    {alertRequestUsageGaps.map(item => (
+                      <li key={`${item.source}:${item.reason}`} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-3 py-2">
+                        <div>
+                          <span className="font-medium text-[var(--color-text)]">{COLLECTOR_LABELS[item.source]}</span>
+                          <span className="ml-2 text-[var(--color-text-muted)]">{t(`workbench.requestUsageReasons.${item.reason}`)}</span>
+                        </div>
+                        <span className="font-mono tabular-nums text-[var(--color-text-muted)]">
+                          {item.reportedTokens > 0
+                            ? t('workbench.diagnosticsReportedUsage', { count: item.records, tokens: formatCompactTokens(item.reportedTokens) })
+                            : t('workbench.diagnosticsEvidenceCount', { count: item.records })}
+                        </span>
+                      </li>
+                    ))}
+                    {collectorSessionIssues.map(item => (
+                      <li key={`${item.source}:${item.sessionHash}:${item.reason}`} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-3 py-2">
+                        <span className="font-medium text-[var(--color-text)]">{COLLECTOR_LABELS[item.source]} · {t('workbench.diagnosticsSessionIsolated')}</span>
+                        <span className="break-all font-mono text-[var(--color-text-muted)]">{item.sessionHash} · {item.reason}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
                 {preCommitCount > 0 && integrity ? (
                   <div
                     data-testid="pre-commit-isolation-panel"
@@ -334,6 +375,53 @@ export function DiagnosticsDrawer({
                 ) : null}
               </div>
             )}
+            {informationalRequestUsageGaps.length > 0 ? (
+              <details
+                data-testid="diagnostics-log-notes"
+                className="group rounded-[9px] border border-[var(--color-border-faint)] bg-[var(--surface-chip-bg,var(--color-row-bg))]/40"
+              >
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-[0.7rem] font-medium text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-text)] [&::-webkit-details-marker]:hidden">
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <span
+                      aria-hidden="true"
+                      className="inline-block text-[0.6rem] transition-transform group-open:rotate-90"
+                    >
+                      ▸
+                    </span>
+                    <span className="truncate">{t('workbench.diagnosticsSectionLogNotes')}</span>
+                    <span className="shrink-0 rounded-full border border-[var(--color-border-faint)] bg-[var(--color-surface-card,transparent)] px-1.5 py-0.5 text-[0.6rem] font-normal text-[var(--color-text-soft)]">
+                      {t('workbench.diagnosticsLogNotesWindow')}
+                    </span>
+                  </span>
+                  <span className="shrink-0 font-mono tabular-nums text-[var(--color-text-soft)]">
+                    {informationalRequestUsageGaps.length}
+                  </span>
+                </summary>
+                <div className="space-y-1.5 border-t border-[var(--color-border-faint)] px-3 py-2">
+                  <p className="text-[0.66rem] text-[var(--color-text-soft)]">
+                    {t('workbench.diagnosticsLogNotesHint')}
+                  </p>
+                  <ul className="divide-y divide-[var(--color-border-faint)] rounded-[8px] border border-[var(--color-border-faint)] bg-[var(--color-surface-card,transparent)]/50">
+                    {informationalRequestUsageGaps.map((item) => (
+                      <li
+                        key={`${item.source}:${item.reason}`}
+                        className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-2.5 py-1.5"
+                      >
+                        <div>
+                          <span className="font-medium text-[var(--color-text-muted)]">{COLLECTOR_LABELS[item.source]}</span>
+                          <span className="ml-2 text-[var(--color-text-soft)]">{t(`workbench.requestUsageReasons.${item.reason}`)}</span>
+                        </div>
+                        <span className="font-mono tabular-nums text-[var(--color-text-soft)]">
+                          {item.reportedTokens > 0
+                            ? t('workbench.diagnosticsReportedUsage', { count: item.records, tokens: formatCompactTokens(item.reportedTokens) })
+                            : t('workbench.diagnosticsEvidenceCount', { count: item.records })}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </details>
+            ) : null}
           </section>
 
           {/* 2. Unpriced Models */}

@@ -1,7 +1,7 @@
 import {homedir} from 'node:os';
 import {requireSyncOwner} from '@incept/db/agent';
 import {dashboardUsageGet} from '@incept/dashboard/next';
-import {readDashboardSnapshot,trustedDashboardEnabled} from '@incept/dashboard/adapters';
+import {overlayDeviceReportedUsage,readDashboardSnapshot,trustedDashboardEnabled} from '@incept/dashboard/adapters';
 import {usageRanges,type UsageRange,type TokenDashboardData} from '@incept/dashboard/domain';
 import type {SyncExecutor} from '@incept/dashboard/sync';
 import {hash} from '../../../../../packages/dashboard/src/adapters/local/imports/identity';
@@ -25,7 +25,8 @@ export async function syncUsageGet(request:Request,sessionId:string,executor:Syn
       if(publishedRevision<minimum)throw new SnapshotUpdatingError(minimum,publishedRevision,3);
       return snapshot;
     }
-    return executor.execute<TokenDashboardData>({op:'projection',range:range as UsageRange,home:process.env.INCEPT_DASHBOARD_HOME??homedir(),minimumRevision:minimum,actor:{role:'owner',subject:'owner',reason:'Controlled sync projection'}});
+    const projected = await executor.execute<TokenDashboardData>({op:'projection',range:range as UsageRange,home:process.env.INCEPT_DASHBOARD_HOME??homedir(),minimumRevision:minimum,actor:{role:'owner',subject:'owner',reason:'Controlled sync projection'}});
+    return overlayDeviceReportedUsage(projected);
   };
   try{if(mode==='v2'){const data=await v2();return Response.json({...data,sync:{...metadata,...data.sync}},{headers:{'Cache-Control':'no-store',Vary:'Cookie'}});}
     const legacy=await dashboardUsageGet(request,sessionId,true);if(!legacy.ok)return legacy;const data=await legacy.json() as TokenDashboardData;

@@ -22,7 +22,8 @@ export type TokenComponentId =
   | 'cacheRead'
   | 'cacheWrite'
   | 'output'
-  | 'reasoning';
+  | 'reasoning'
+  | 'unstructured';
 
 export type TokenComponentSlice = {
   id: TokenComponentId;
@@ -225,13 +226,17 @@ export function resolveBreakdownTokens(row: {
  * Splits tokens into 5 strictly separate accounting buckets without merging cache writes into reasoning.
  */
 export function deriveTokenComposition(totals: TokenBreakdown): TokenComponentSlice[] {
-  const raw: ReadonlyArray<{ id: TokenComponentId; tokens: number; color: string }> = [
+  const unstructured = Math.max(0, totals.unstructuredTokens ?? 0);
+  const raw: Array<{ id: TokenComponentId; tokens: number; color: string }> = [
     { id: 'cacheRead', tokens: Math.max(0, totals.cacheReadTokens || 0), color: TOKEN_TYPE_COLORS.cacheRead },
     { id: 'input', tokens: Math.max(0, totals.inputTokens || 0), color: TOKEN_TYPE_COLORS.input },
     { id: 'cacheWrite', tokens: Math.max(0, totals.cacheCreationTokens || 0), color: TOKEN_TYPE_COLORS.cacheWrite },
     { id: 'output', tokens: Math.max(0, totals.outputTokens || 0), color: TOKEN_TYPE_COLORS.output },
     { id: 'reasoning', tokens: Math.max(0, totals.reasoningTokens || 0), color: TOKEN_TYPE_COLORS.reasoning },
   ];
+  if (unstructured > 0) {
+    raw.push({ id: 'unstructured', tokens: unstructured, color: CHART_MUTED_COLOR });
+  }
 
   const denominator = raw.reduce((sum, item) => sum + item.tokens, 0);
   return raw.map((item) => ({
@@ -286,6 +291,8 @@ function mergeModelBreakdowns(items: ReadonlyArray<CcusageModelBreakdown[]>): Cc
           cacheCreationTokens: row.cacheCreationTokens || 0,
           cacheReadTokens: row.cacheReadTokens || 0,
           reasoningTokens: row.reasoningTokens ?? 0,
+          ...(row.unstructuredTokens ? { unstructuredTokens: row.unstructuredTokens } : {}),
+          ...(row.unstructuredRuns ? { unstructuredRuns: row.unstructuredRuns } : {}),
           totalTokens: rowTotal,
           cost: row.cost || 0,
           missingPricing: row.missingPricing,
@@ -296,6 +303,12 @@ function mergeModelBreakdowns(items: ReadonlyArray<CcusageModelBreakdown[]>): Cc
         prev.cacheCreationTokens += row.cacheCreationTokens || 0;
         prev.cacheReadTokens += row.cacheReadTokens || 0;
         prev.reasoningTokens = (prev.reasoningTokens ?? 0) + (row.reasoningTokens ?? 0);
+        if (row.unstructuredTokens) {
+          prev.unstructuredTokens = (prev.unstructuredTokens ?? 0) + row.unstructuredTokens;
+        }
+        if (row.unstructuredRuns) {
+          prev.unstructuredRuns = (prev.unstructuredRuns ?? 0) + row.unstructuredRuns;
+        }
         prev.totalTokens = (prev.totalTokens ?? 0) + rowTotal;
         prev.cost += row.cost || 0;
         prev.missingPricing = Boolean(prev.missingPricing || row.missingPricing);
@@ -328,6 +341,8 @@ export function buildTimeBuckets(
       cacheCreationTokens: item.cacheCreationTokens || 0,
       cacheReadTokens: item.cacheReadTokens || 0,
       reasoningTokens: item.reasoningTokens || 0,
+      ...(item.unstructuredTokens ? { unstructuredTokens: item.unstructuredTokens } : {}),
+      ...(item.unstructuredRuns ? { unstructuredRuns: item.unstructuredRuns } : {}),
       totalTokens: resolveBreakdownTokens(item),
       cost: item.cost || 0,
       missingPricing: item.missingPricing,
@@ -359,6 +374,8 @@ export function buildTimeBuckets(
         let cacheCreationTokens = 0;
         let cacheReadTokens = 0;
         let reasoningTokens = 0;
+        let unstructuredTokens = 0;
+        let unstructuredRuns = 0;
         let totalTokens = 0;
         let cost = 0;
         let missingPricing = false;
@@ -369,6 +386,8 @@ export function buildTimeBuckets(
           cacheCreationTokens += day.cacheCreationTokens || 0;
           cacheReadTokens += day.cacheReadTokens || 0;
           reasoningTokens += day.reasoningTokens || 0;
+          unstructuredTokens += day.unstructuredTokens ?? 0;
+          unstructuredRuns += day.unstructuredRuns ?? 0;
           totalTokens += resolveBreakdownTokens(day);
           cost += day.cost || 0;
           if (day.missingPricing) missingPricing = true;
@@ -389,6 +408,8 @@ export function buildTimeBuckets(
           cacheCreationTokens,
           cacheReadTokens,
           reasoningTokens,
+          ...(unstructuredTokens > 0 ? { unstructuredTokens } : {}),
+          ...(unstructuredRuns > 0 ? { unstructuredRuns } : {}),
           totalTokens,
           cost,
           missingPricing,
@@ -416,6 +437,8 @@ export function buildTimeBuckets(
         cacheCreationTokens: item.cacheCreationTokens || 0,
         cacheReadTokens: item.cacheReadTokens || 0,
         reasoningTokens: item.reasoningTokens || 0,
+        ...(item.unstructuredTokens ? { unstructuredTokens: item.unstructuredTokens } : {}),
+        ...(item.unstructuredRuns ? { unstructuredRuns: item.unstructuredRuns } : {}),
         totalTokens: resolveBreakdownTokens(item),
         cost: item.cost || 0,
         missingPricing: item.missingPricing,
@@ -441,6 +464,8 @@ export function buildTimeBuckets(
       let cacheCreationTokens = 0;
       let cacheReadTokens = 0;
       let reasoningTokens = 0;
+      let unstructuredTokens = 0;
+      let unstructuredRuns = 0;
       let totalTokens = 0;
       let cost = 0;
       let missingPricing = false;
@@ -450,6 +475,8 @@ export function buildTimeBuckets(
         cacheCreationTokens += day.cacheCreationTokens || 0;
         cacheReadTokens += day.cacheReadTokens || 0;
         reasoningTokens += day.reasoningTokens || 0;
+        unstructuredTokens += day.unstructuredTokens ?? 0;
+        unstructuredRuns += day.unstructuredRuns ?? 0;
         totalTokens += resolveBreakdownTokens(day);
         cost += day.cost || 0;
         if (day.missingPricing) missingPricing = true;
@@ -467,6 +494,8 @@ export function buildTimeBuckets(
         cacheCreationTokens,
         cacheReadTokens,
         reasoningTokens,
+        ...(unstructuredTokens > 0 ? { unstructuredTokens } : {}),
+        ...(unstructuredRuns > 0 ? { unstructuredRuns } : {}),
         totalTokens,
         cost,
         missingPricing,

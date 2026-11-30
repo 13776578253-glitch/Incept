@@ -33,6 +33,8 @@ export function collectAiusageAndRawAgentEvents(home: string, pricingMap: Map<st
     coveredSessions,
     parsedFiles,
     sessionIntegrity: codex.sessionIntegrity,
+    independentUsage: codex.independentUsage,
+    sessionReadIssues: native.flatMap(result => result.sessionReadIssues),
     harnessDiagnostics: harness.diagnostics,
     errors: [...indexed.errors, ...codex.errors, ...gemini.errors, ...native.flatMap(result => result.errors)],
     fallbackSources: [...new Set([...fallbackEvents.map(event => event.sourceId),

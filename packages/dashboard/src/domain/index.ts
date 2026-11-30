@@ -5,4 +5,7 @@ export { TRANSFER_SOURCES } from './imports';
 export * from './window';
 export { emptyDashboard } from './empty-dashboard';
 export { publicDashboardSummary } from './public-summary';
+export { applyReportedUsageOverlay, mergeReportedUsageBuckets } from './reported-usage-overlay';
+export { INFORMATIONAL_REQUEST_USAGE_GAP_REASONS, isInformationalRequestUsageGap } from './sync';
+export type { ReportedUsageBucket } from './sync';
 export { resolveModelIdentity, resolvePersistedModelProvider, type ResolvedModelIdentity, type ReasoningEffort } from './model-registry';

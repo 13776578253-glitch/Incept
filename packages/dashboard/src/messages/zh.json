@@ -356,6 +356,19 @@
     "diagnosticsAllClear": "全部正常",
     "diagnosticsAttentionCount": "{count} 项待关注",
     "diagnosticsSectionAlerts": "采集告警",
+    "diagnosticsReportedUsage": "{count, number} 条 · 已报告 {tokens} Token",
+    "diagnosticsEvidenceCount": "{count, number} 条",
+    "diagnosticsSessionIsolated": "会话已隔离",
+    "diagnosticsRequestUsageStatus": "本轮检测 {observed, number} 条结构化记录 · 待传 {pending, number} 个范围 · 待审核 {review, number} 个范围 · 累计提交 {committed, number} 条",
+    "requestUsageReasons": {
+      "REQUEST_MODEL_UNVERIFIED": "请求模型待核实",
+      "REQUEST_COVERAGE_AMBIGUOUS": "请求入账范围待核实",
+      "REQUEST_EVIDENCE_CONFLICT": "请求证据冲突",
+      "SUBAGENT_USAGE_UNSTRUCTURED": "已按近似量叠加展示（未入计费账本）"
+    },
+    "diagnosticsSectionLogNotes": "已知日志说明 / 未结构化记录",
+    "diagnosticsLogNotesWindow": "近 30 天",
+    "diagnosticsLogNotesHint": "受限于上游日志格式，仅作说明展示，不计入采集告警",
     "diagnosticsNoAlerts": "无采集异常",
     "diagnosticsSectionPreCommitIsolation": "提交前隔离",
     "diagnosticsPreCommitSummary": "{sessions} 个会话 · {tokens} 未入账",
@@ -533,12 +546,14 @@
     "paginationNext": "下一页",
     "paginationPage": "{page} / {total}",
     "paginationSummary": "共 {count} 个模型",
+    "unstructuredTooltip": "含未分项子任务 +{tokens}（{runs} 次），不计入分项与费用",
     "tokenLabels": {
       "input": "标准输入",
       "cacheRead": "缓存读取",
       "cacheWrite": "缓存写入",
       "output": "可见输出",
-      "reasoning": "推理输出"
+      "reasoning": "推理输出",
+      "unstructured": "未分项"
     }
   }
 }

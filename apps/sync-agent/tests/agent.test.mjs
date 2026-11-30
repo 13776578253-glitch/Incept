@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,rmSync,appendFileSync,writeFileSync,readFileSync} from 'node:fs';
+import {mkdirSync,mkdtempSync,rmSync,appendFileSync,writeFileSync,readFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {randomUUID,randomBytes} from 'node:crypto';
@@ -14,6 +14,48 @@ const deviceId='00000000-0000-4000-8000-000000000003',actor={role:'device',devic
 async function sandbox(fn){const dir=mkdtempSync(join(tmpdir(),'incept-agent-test-'));try{await fn(dir);}finally{rmSync(dir,{recursive:true,force:true});}}
 async function scan(home,dir,parents=[]){const path=join(dir,'snapshot-'+randomUUID());try{return await captureHome(home,path,sources,parents);}finally{rmSync(path,{recursive:true,force:true});}}
 const scope=c=>({source:c.source,sessionId:c.sessionId,deviceId,originId:f.hash(['incept-origin/1',c.source,c.sessionId])});
+
+test('independent requests stay durably queued on an old server and commit once after capability is enabled',()=>sandbox(async dir=>{
+  const home=join(dir,'home'),project=join(home,'.commandcode','projects','project'),stateDirectory=join(dir,'state');
+  mkdirSync(project,{recursive:true});
+  const at=Date.now()-60_000,stream='independent-request/1';
+  writeFileSync(join(project,'session.jsonl'),JSON.stringify({id:'main',model:'parent',timestamp:at,usage:{inputTokens:4,outputTokens:2}})+'\n');
+  writeFileSync(join(project,'session.subagent-usage.jsonl'),[
+    {format:'commandcode-subagent-usage/1',sessionId:'cc-session'},
+    {type:'request',launchId:'launch',runId:'child',requestId:'request',model:'child-model',timestampMs:at+10,
+      tokens:{inputTokens:10,outputTokens:2,cacheReadTokens:5,cacheCreationTokens:0,reasoningTokens:0}},
+  ].map(row=>JSON.stringify(row)).join('\n')+'\n');
+  const service=new f.CompatibleSyncService(join(dir,'cloud.db'));
+  let state=new AgentState(stateDirectory),enabled=false;
+  const http={request:async(path,method,body)=>{
+    if(path==='/agent')return {requestUsageDiagnostics:true,...(enabled?{independentRequestStream:stream}:{})};
+    if(path==='/agent/integrity')return {};
+    if(path==='/scopes/resolve')return f.resolveScope(service,body,actor);
+    if(path==='/batches')return service.begin(body.header,actor);
+    const [, ,batch,action,offset]=path.split('/');
+    if(action==='pages')return {nextOffset:service.stage(deviceId,batch,Number(offset),body.records,actor)};
+    if(action==='commit')return {receipt:service.commit(deviceId,batch,actor)};
+    const receipt=service.receipt(deviceId,batch);
+    return receipt?{receipt}:{state:'missing'};
+  }};
+  const config={version:1,home,deviceId,endpoint:'https://synthetic.invalid',allowedSources:['commandcode'],
+    independentRequests:true,independentRequestsFrom:new Date(at-1).toISOString()};
+  try{
+    const first=await new SyncEngine(state,config,http).run();
+    assert.equal(first.sent,1,JSON.stringify({error:state.get('lastErrorCode'),sources:first.sourceReports,issues:state.get('issues'),
+      isolations:state.sessionIsolations().map(row=>({reason:row.reason,stream:row.stream}))}));
+    assert.equal(state.pending().length,1);
+    assert.deepEqual(state.get('requestUsageSync'),[{source:'commandcode',observedRecords:1,pendingScopes:1,reviewScopes:0,committedRecords:0}]);
+    state.close();state=new AgentState(stateDirectory);enabled=true;
+    const second=await new SyncEngine(state,config,http).run();
+    assert.equal(second.sent,1);
+    assert.equal(second.newTokens,17);
+    assert.equal(state.pending().length,0);
+    assert.equal(state.status().confirmedScopes,2);
+    assert.deepEqual(state.get('requestUsageSync'),[{source:'commandcode',observedRecords:1,pendingScopes:0,reviewScopes:0,committedRecords:1}]);
+    assert.equal((await new SyncEngine(state,config,http).run()).sent,0);
+  }finally{state.close();service.close();}
+}));
 
 test('local status never calls a stopped Agent online based on a persisted old heartbeat',()=>sandbox(async dir=>{
   const state=new AgentState(join(dir,'state'));writeFileSync(join(state.directory,'config.json'),JSON.stringify({version:1,deviceId,endpoint:'https://localhost:1',home:dir,allowedSources:['claudeCode'],remote:true}));state.set('remoteOnline',true);state.close();

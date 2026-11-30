@@ -122,7 +122,10 @@ export function collectKimiCodeEvents(home: string, pricing: Map<string, UnitPri
         }
       }
     } catch (error) {
-      result.errors.push('kimiCode:' + (error instanceof Error && /^[A-Z_]+$/.test(error.message) ? error.message : 'SESSION_READ_FAILED'));
+      const sourceFiles = [state, ...wires.map(wire => wire.path)];
+      for (const file of sourceFiles) markCovered(result, 'kimiCode', file, [sessionId]);
+      result.sessionReadIssues.push({ source: 'kimiCode', sessionIds: [sessionId], sourceFiles,
+        reason: error instanceof Error && /^[A-Z_]+$/.test(error.message) ? error.message : 'SESSION_READ_FAILED' });
     }
   }
   result.events = [...events.values()];

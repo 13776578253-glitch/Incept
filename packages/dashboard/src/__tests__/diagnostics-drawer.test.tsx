@@ -160,4 +160,81 @@ describe('DiagnosticsDrawer', () => {
     expect(document.activeElement).toBe(trigger);
     trigger.remove();
   });
+
+  it('places known upstream format gaps in collapsible log notes without raising alerts, while keeping conflicts as alerts', () => {
+    const base = emptyDashboard();
+    const makeRemote = (requestUsageGaps: NonNullable<NonNullable<Parameters<typeof DiagnosticsDrawer>[0]['remoteInfo']>['devices'][number]['integrity']>['requestUsageGaps']) => ({
+      remoteEnabled: true,
+      readMode: 'v2',
+      intervalMs: 300000,
+      devices: [{
+        id: 'dev-1',
+        name: 'Win',
+        online: true,
+        integrity: {
+          version: 1 as const,
+          collectedAt: '2026-11-30T08:00:00Z',
+          reportedAt: '2026-11-30T08:00:05Z',
+          outcome: 'complete_success',
+          lastConfirmedRevision: 4900,
+          totalIsolatedSessions: 0,
+          actionableSessions: 0,
+          totalBlockedRecords: 0,
+          totalBlockedTokens: 0,
+          earliestAffectedAt: null,
+          items: [],
+          requestUsageGaps,
+        },
+      }],
+    });
+
+    const { rerender } = render(
+      <NextIntlClientProvider locale="zh" messages={{ dashboard: zh }}>
+        <DiagnosticsDrawer
+          open
+          onClose={() => {}}
+          data={base}
+          remoteInfo={makeRemote([
+            { source: 'codex', reason: 'REQUEST_MODEL_UNVERIFIED', records: 8, reportedTokens: 3_219_821 },
+            { source: 'commandcode', reason: 'SUBAGENT_USAGE_UNSTRUCTURED', records: 12, reportedTokens: 181_374 },
+          ])}
+          remoteDevice="dev-1"
+          remoteState="idle"
+        />
+      </NextIntlClientProvider>,
+    );
+
+    // Header badge stays green "全部正常" and alerts section reports no collection issues.
+    expect(screen.getByText(zh.workbench.diagnosticsAllClear)).toBeDefined();
+    expect(screen.getByText(zh.workbench.diagnosticsNoAlerts)).toBeDefined();
+
+    // Informational gaps are collapsed in the gray details panel with updated CommandCode copy.
+    const notes = screen.getByTestId('diagnostics-log-notes');
+    expect(notes.hasAttribute('open')).toBe(false);
+    expect(notes.textContent).toContain(zh.workbench.diagnosticsSectionLogNotes);
+    expect(notes.textContent).toContain(zh.workbench.diagnosticsLogNotesWindow);
+    expect(notes.textContent).toContain('已按近似量叠加展示（未入计费账本）');
+    expect(notes.textContent).toContain('请求模型待核实');
+
+    // A real REQUEST_EVIDENCE_CONFLICT still raises an amber alert count (1).
+    rerender(
+      <NextIntlClientProvider locale="zh" messages={{ dashboard: zh }}>
+        <DiagnosticsDrawer
+          open
+          onClose={() => {}}
+          data={base}
+          remoteInfo={makeRemote([
+            { source: 'commandcode', reason: 'SUBAGENT_USAGE_UNSTRUCTURED', records: 12, reportedTokens: 181_374 },
+            { source: 'commandcode', reason: 'REQUEST_EVIDENCE_CONFLICT', records: 1, reportedTokens: 0 },
+          ])}
+          remoteDevice="dev-1"
+          remoteState="idle"
+        />
+      </NextIntlClientProvider>,
+    );
+
+    expect(screen.getByText('1 项待关注')).toBeDefined();
+    expect(screen.getByText('请求证据冲突')).toBeDefined();
+    expect(screen.queryByText(zh.workbench.diagnosticsNoAlerts)).toBeNull();
+  });
 });

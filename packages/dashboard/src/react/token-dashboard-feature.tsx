@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
 
-import type { TokenDashboardData } from '../domain/index';
+import { isInformationalRequestUsageGap, type TokenDashboardData } from '../domain/index';
 import {
   recordKnownDashboardModels,
   resolveColorSchemeForTheme,
@@ -167,12 +167,16 @@ export function TokenDashboardFeature({
 
   const selectedRemoteDevice = remoteInfo?.devices.find((d) => d.id === remoteDevice);
   const preCommitAlertCount = selectedRemoteDevice?.integrity?.actionableSessions ?? 0;
+  const actionableRequestUsageGaps = (selectedRemoteDevice?.integrity?.requestUsageGaps ?? [])
+    .filter((gap) => !isInformationalRequestUsageGap(gap));
+  const collectorAlertCount = actionableRequestUsageGaps.length
+    + (selectedRemoteDevice?.integrity?.collectorSessionIssues?.length ?? 0);
   const unpricedAlertCount =
     billingPreview?.status === 'ready'
       ? billingPreview.data.unpricedGroups ?? 0
       : displayData.costs.unpricedModels.length;
   const diagnosticsAlertCount =
-    (displayData.collectionIssues?.length ?? 0) + preCommitAlertCount + unpricedAlertCount;
+    (displayData.collectionIssues?.length ?? 0) + preCommitAlertCount + collectorAlertCount + unpricedAlertCount;
 
   return (
     <div

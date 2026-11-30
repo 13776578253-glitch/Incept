@@ -100,8 +100,11 @@ type CompositionAndModelsProps = {
   onInspectModelCache: (modelName: string) => void;
 };
 
-function formatCompactCell(value: number | undefined): string {
-  return value && value > 0 ? formatCompactTokens(value) : '—';
+function formatCompactCell(value: number | undefined, hasUnstructured = false): string {
+  if (value && value > 0) {
+    return hasUnstructured ? `~${formatCompactTokens(value)}` : formatCompactTokens(value);
+  }
+  return hasUnstructured ? '?' : '—';
 }
 
 export function CompositionAndModels({
@@ -190,6 +193,8 @@ export function CompositionAndModels({
       const cacheCreationTokens =
         (prev?.cacheCreationTokens ?? 0) + (row.cacheCreationTokens || 0);
       const reasoningTokens = (prev?.reasoningTokens ?? 0) + (row.reasoningTokens || 0);
+      const unstructuredTokens = (prev?.unstructuredTokens ?? 0) + (row.unstructuredTokens ?? 0);
+      const unstructuredRuns = (prev?.unstructuredRuns ?? 0) + (row.unstructuredRuns ?? 0);
       const totalTokens = (prev?.totalTokens ?? 0) + rowTotal;
       const prompt = inputTokens + cacheReadTokens + cacheCreationTokens;
       dayRows.set(row.modelName, {
@@ -204,6 +209,8 @@ export function CompositionAndModels({
         cacheReadTokens,
         cacheCreationTokens,
         reasoningTokens,
+        ...(unstructuredTokens > 0 ? { unstructuredTokens } : {}),
+        ...(unstructuredRuns > 0 ? { unstructuredRuns } : {}),
         totalTokens,
         cost: (prev?.cost ?? 0) + (row.cost || 0),
         missingPricing: Boolean(prev?.missingPricing || row.missingPricing),
@@ -308,6 +315,24 @@ export function CompositionAndModels({
     const isSlot = model.slotStatus === 'configured' || model.totalTokens === 0;
     const isExcluded = isExcludedBillingModelName(model.modelName);
     const costAvailable = !billingPreview || billingPreview.status === 'ready';
+    const hasUnstructured = !isSlot && (model.unstructuredTokens ?? 0) > 0;
+    const unstructuredTooltip = hasUnstructured
+      ? t('workbench.unstructuredTooltip', {
+          tokens: formatCompactTokens(model.unstructuredTokens ?? 0),
+          runs: model.unstructuredRuns ?? 0,
+        })
+      : undefined;
+    const structuredPrompt =
+      (model.inputTokens || 0) + (model.cacheReadTokens || 0) + (model.cacheCreationTokens || 0);
+    const knownCostText = !costAvailable || isSlot || isExcluded
+      ? '—'
+      : formatKnownCost(model.cost, model.missingPricing);
+    const displayCostText =
+      hasUnstructured && costAvailable && !isExcluded
+        ? knownCostText === '—'
+          ? '?'
+          : `~${knownCostText}`
+        : knownCostText;
     const modelColor =
       modelColorMap.get(model.modelName) ?? 'var(--chart-other-1, #e05275)';
 
@@ -378,14 +403,23 @@ export function CompositionAndModels({
           )}
         </td>
 
-        <td className="py-1.5 px-2 text-right font-mono tabular-nums whitespace-nowrap text-[var(--color-text-muted)]">
-          {isSlot ? '—' : formatCompactCell(model.inputTokens)}
+        <td
+          title={unstructuredTooltip}
+          className="py-1.5 px-2 text-right font-mono tabular-nums whitespace-nowrap text-[var(--color-text-muted)]"
+        >
+          {isSlot ? '—' : formatCompactCell(model.inputTokens, hasUnstructured)}
         </td>
-        <td className="py-1.5 px-2 text-right font-mono tabular-nums whitespace-nowrap text-[var(--color-text-muted)]">
-          {isSlot ? '—' : formatCompactCell(model.outputTokens)}
+        <td
+          title={unstructuredTooltip}
+          className="py-1.5 px-2 text-right font-mono tabular-nums whitespace-nowrap text-[var(--color-text-muted)]"
+        >
+          {isSlot ? '—' : formatCompactCell(model.outputTokens, hasUnstructured)}
         </td>
-        <td className="py-1.5 px-2 text-right font-mono tabular-nums whitespace-nowrap text-[var(--color-text)]">
-          {isSlot ? '—' : formatCompactCell(model.cacheReadTokens)}
+        <td
+          title={unstructuredTooltip}
+          className="py-1.5 px-2 text-right font-mono tabular-nums whitespace-nowrap text-[var(--color-text)]"
+        >
+          {isSlot ? '—' : formatCompactCell(model.cacheReadTokens, hasUnstructured)}
         </td>
         <td className="py-1.5 px-2 text-right font-mono tabular-nums whitespace-nowrap text-[var(--color-text-muted)]">
           {isSlot ? '—' : formatCompactCell(model.cacheCreationTokens)}
@@ -394,14 +428,24 @@ export function CompositionAndModels({
           {isSlot ? '—' : formatCompactCell(model.reasoningTokens)}
         </td>
 
-        <td className="py-1.5 px-2 text-right font-mono tabular-nums whitespace-nowrap text-[var(--color-text)]">
-          {isSlot ? '—' : formatPercent(model.cacheHitRate)}
+        <td
+          title={unstructuredTooltip}
+          className="py-1.5 px-2 text-right font-mono tabular-nums whitespace-nowrap text-[var(--color-text)]"
+        >
+          {isSlot
+            ? '—'
+            : hasUnstructured
+              ? structuredPrompt > 0
+                ? `~${formatPercent(model.cacheHitRate)}`
+                : '?'
+              : formatPercent(model.cacheHitRate)}
         </td>
 
-        <td className="py-1.5 pl-2 text-right font-mono tabular-nums whitespace-nowrap text-[var(--color-text)]">
-          {!costAvailable || isSlot || isExcluded
-            ? '—'
-            : formatKnownCost(model.cost, model.missingPricing)}
+        <td
+          title={hasUnstructured && costAvailable && !isExcluded ? unstructuredTooltip : undefined}
+          className="py-1.5 pl-2 text-right font-mono tabular-nums whitespace-nowrap text-[var(--color-text)]"
+        >
+          {displayCostText}
         </td>
       </tr>
     );

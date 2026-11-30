@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { SyncHeader, SyncManifest, SyncRecord, SyncRange, SyncScope, SyncBasis } from '../../../../domain/sync';
+import { INDEPENDENT_REQUEST_STREAM, type SyncHeader, type SyncManifest, type SyncRecord, type SyncRange, type SyncScope, type SyncBasis } from '../../../../domain/sync';
 import { TRANSFER_SOURCES } from '../../../../domain';
 import { hash, stableJson } from '../identity';
 import { validateBundle } from '../validation';
@@ -8,9 +8,14 @@ export const SYNC_LIMITS = { pageRecords: 500, pageBytes: 512 * 1024, records: 2
   stagedBytes: 128 * 1024 * 1024, ttlMs: 24 * 60 * 60_000 } as const;
 export class SyncError extends Error { constructor(public code: string) { super(code); } }
 export function requireSync(condition: unknown, code: string): asserts condition { if (!condition) throw new SyncError(code); }
-export const syncScopeId = (scope: SyncScope) => hash(['sync-scope/2', scope.deviceId, scope.source, scope.sessionId]);
+type ScopeIdentity = Pick<SyncScope, 'source' | 'sessionId' | 'stream'>;
+const streamParts = (scope: ScopeIdentity) => scope.stream ? [scope.stream] : [];
+export const syncScopeId = (scope: SyncScope) => hash(['sync-scope/2', scope.deviceId, scope.source, scope.sessionId, ...streamParts(scope)]);
+export const syncOriginId = (scope: ScopeIdentity) => hash(['incept-origin/1', scope.source, scope.sessionId, ...streamParts(scope)]);
+export const validateStream = (scope: ScopeIdentity) => requireSync(scope.stream === undefined
+  || scope.stream === INDEPENDENT_REQUEST_STREAM && ['codex', 'commandcode'].includes(scope.source), 'INVALID_USAGE_STREAM');
 export const syncEntityId = (scope: SyncScope, record?: SyncRecord) => hash(['sync-entity/2', syncScopeId(scope),
-  scope.source !== 'codex' && record?.nativeKey ? record.nativeKey : 'session']);
+  (scope.source !== 'codex' || scope.stream) && record?.nativeKey ? record.nativeKey : 'session']);
 export const syncEnvelope = (record: SyncRecord) => hash({ ...record.event, eventId: undefined, sessionTitle: undefined,
   inputTokens: undefined, outputTokens: undefined, cacheReadTokens: undefined, cacheCreationTokens: undefined,
   reasoningTokens: undefined, recordedCost: undefined });
@@ -54,10 +59,13 @@ export function validateHeader(value: unknown): SyncHeader {
   const manifest = value.manifest;
   fields(manifest, ['version','scope','reader','collectorVersion','epoch','parent','read','ranges','recordCount','sequenceHash','basisHash','mappingsHash','merkleRoot','generationId','manifestHash','intent']);
   requireSync(manifest.version === 2 && manifest.collectorVersion === 'incept-collector/1', 'UNSUPPORTED_VERSION');
-  fields(manifest.scope, ['deviceId','source','sessionId','originId']);
+  fields(manifest.scope, ['deviceId','source','sessionId','originId','stream']);
   for (const key of ['deviceId','source','sessionId','originId']) text(manifest.scope[key]);
   requireSync(TRANSFER_SOURCES.includes(manifest.scope.source as never), 'UNKNOWN_SOURCE');
   requireSync(manifest.reader === manifest.scope.source || manifest.reader === 'aiusage', 'UNKNOWN_READER');
+  const scope = manifest.scope as unknown as SyncScope;
+  validateStream(scope);
+  if (scope.stream) requireSync(manifest.reader === scope.source && scope.originId === syncOriginId(scope), 'INVALID_USAGE_STREAM');
   count(manifest.epoch, 1e6); count(manifest.recordCount, SYNC_LIMITS.records);
   for (const key of ['sequenceHash','basisHash','mappingsHash','generationId','manifestHash']) digest(manifest[key]);
   if (manifest.merkleRoot !== undefined) digest(manifest.merkleRoot);
@@ -86,6 +94,8 @@ export function validateHeader(value: unknown): SyncHeader {
       requireSync(['append','usage-revision','rotation'].includes(String(range.previous.change)), 'INVALID_CHANGE'); }
   }
   requireSync(new Set(manifest.ranges.map(row => row.locatorHash)).size === manifest.ranges.length, 'DUPLICATE_RANGE');
+  if (scope.stream) requireSync(manifest.ranges.every(range => range.kind === 'jsonl' && range.sessionAnchorHash === hash(scope.sessionId)
+    && !range.commitment), 'UNSUPPORTED_EVIDENCE');
   fields(value.basis, ['rates','aliases','schedule']); requireSync(value.basis.schedule === 'commandcode-peak-v1', 'UNKNOWN_SCHEDULE');
   // Reuse the exact v1 rate bounds/poison-key checks without changing v1 semantics.
   const basis = value.basis as SyncBasis; fields(basis.aliases, Object.keys(basis.aliases ?? {}));
@@ -110,12 +120,19 @@ export function validateRecords(input: unknown, header: SyncHeader): SyncRecord[
   requireSync(Buffer.byteLength(JSON.stringify(input)) <= SYNC_LIMITS.pageBytes, 'PAGE_BYTE_LIMIT');
   const records = input as SyncRecord[];
   for (const record of records) {
-    fields(record, ['event','envelopeHash','nativeKey','pointKey','cumulative']); digest(record.envelopeHash);
+    const independent = header.manifest.scope.stream === INDEPENDENT_REQUEST_STREAM;
+    fields(record, ['event','envelopeHash','nativeKey','pointKey','cumulative','requestKind']); digest(record.envelopeHash);
     requireSync(record.event?.source === header.manifest.scope.source && record.event?.sessionId === header.manifest.scope.sessionId, 'SCOPE_MISMATCH');
     requireSync(syncEnvelope(record) === record.envelopeHash, 'ENVELOPE_HASH_MISMATCH');
     if (record.nativeKey !== undefined) {
-      fields(record.nativeKey, ['source','keyHash']); requireSync(record.nativeKey.source === record.event.source && record.event.source !== 'codex' && header.manifest.reader !== 'aiusage', 'INVALID_NATIVE_KEY'); digest(record.nativeKey.keyHash);
+      fields(record.nativeKey, ['source','keyHash']); requireSync(record.nativeKey.source === record.event.source && (record.event.source !== 'codex' || independent) && header.manifest.reader !== 'aiusage', 'INVALID_NATIVE_KEY'); digest(record.nativeKey.keyHash);
     }
+    if (independent) {
+      requireSync(record.nativeKey && record.nativeKey.keyHash === hash(record.event.eventId) && !record.pointKey && !record.cumulative
+        && record.requestKind === (record.event.source === 'codex' ? 'context-compaction' : 'subagent')
+        && typeof record.event.modelName==='string' && !/^unknown$/i.test(record.event.modelName.trim()), 'INVALID_REQUEST_USAGE');
+      digest(record.event.eventId);
+    } else requireSync(record.requestKind === undefined, 'INVALID_REQUEST_USAGE');
     if (record.pointKey !== undefined) digest(record.pointKey);
     if (record.cumulative !== undefined) { fields(record.cumulative, ['input','cache','output','reasoning']);
       for (const key of ['input','cache','output','reasoning'] as const) count(record.cumulative[key]);
@@ -186,7 +203,7 @@ export function qualifyRanges(parent: SyncManifest | undefined, next: SyncManife
 }
 export function qualifyRecords(parent: Iterable<SyncRecord>, next: Iterable<SyncRecord>, manifest: SyncManifest) {
   const accumulate=(total:number,record:SyncRecord)=>{const next=total+record.event.inputTokens+record.event.outputTokens+record.event.cacheReadTokens+record.event.cacheCreationTokens+record.event.reasoningTokens;requireSync(Number.isSafeInteger(next),'TOKEN_TOTAL_OVERFLOW');return next;};
-  if (manifest.scope.source !== 'codex' || manifest.reader !== 'codex') {
+  if (manifest.scope.source !== 'codex' || manifest.reader !== 'codex' || manifest.scope.stream) {
     const native = new Map<string,SyncRecord>(), weak = new Map<string,number>(), ids = new Set<string>(), anchors = new Set<string>();
     for (const row of parent) { if (row.nativeKey) native.set(row.nativeKey.keyHash,row); else weak.set(hash(row),(weak.get(hash(row)) ?? 0)+1); }
     let count = 0,totalTokens=0;
@@ -197,6 +214,7 @@ export function qualifyRecords(parent: Iterable<SyncRecord>, next: Iterable<Sync
         requireSync(!anchors.has(row.nativeKey.keyHash),'AMBIGUOUS_NATIVE_KEY'); anchors.add(row.nativeKey.keyHash);
         const old = native.get(row.nativeKey.keyHash);
         if (old) {
+          if (manifest.scope.stream) requireSync(hash(old) === hash(row), 'REQUEST_EVIDENCE_CONFLICT');
           const relocated=['commandcode','geminiCli'].includes(manifest.scope.source)&&manifest.ranges.some(range=>range.previous?.change==='rotation');
           const unchangedUsage=(record:SyncRecord)=>hash({...record.event,projectKey:undefined,projectName:undefined,workspacePath:undefined});
           requireSync(old.envelopeHash === row.envelopeHash || syncEnvelope(old) === syncEnvelope(row) || relocated&&unchangedUsage(old)===unchangedUsage(row),'REVISION_ENVELOPE_CHANGED');

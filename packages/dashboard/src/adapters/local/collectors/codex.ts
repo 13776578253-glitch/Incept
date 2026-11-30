@@ -8,10 +8,13 @@ import { toLocalDateAndMonth, resolveProjectFromPath } from '../normalization';
 import { walkFiles } from '../files';
 import { hash } from '../imports/identity';
 import { CODEX_AUTO_REVIEW_MODEL, isCodexAutoReviewModel } from './codex-purpose';
+import { codexRequestReader, type CodexRequestRow } from './codex-requests';
+import type { IndependentUsage } from './independent-usage';
 
 export type CodexSourcePolicy={autoReviewSessions?:string[]};
 export function collectCodexEvents(home: string, pricingMap: Map<string, UnitPricing>, _ingestedFiles: Set<string>, policy:CodexSourcePolicy={}) {
   const events: RawUsageEvent[] = [];
+  const independentUsage: IndependentUsage[] = [];
   const parsedFiles = new Set<string>();
   type Watermark = { totals?: Record<string, number>; historyIncomplete?: boolean; timestampMs?: number };
   const integrity = new Map<string, SessionIntegrity>();
@@ -66,11 +69,12 @@ export function collectCodexEvents(home: string, pricingMap: Map<string, UnitPri
       let sessionId = basename(filePath.replace(/\.zst$/, ''), '.jsonl').replace(/^rollout-/, '');
       let hasSessionMetaId = false;
       let malformedLines = 0;
+      const requestReader = codexRequestReader(filePath, pricingMap);
 
       for(const [lineIndex, line] of content.split('\n').entries()) {
         if(!line.trim()) continue;
         try {
-          const obj = JSON.parse(line) as {
+          const obj = JSON.parse(line) as CodexRequestRow & {
             timestamp?: string;
             type?: string;
             payload?: {
@@ -89,6 +93,7 @@ export function collectCodexEvents(home: string, pricingMap: Map<string, UnitPri
               };
             };
           };
+          if (hasSessionMetaId) requestReader.read(obj, sessionId, currentCwd);
           if(obj.type === 'session_meta') {
             if(obj.payload?.id !== undefined) {
               if (typeof obj.payload.id !== 'string' || !obj.payload.id.trim()) throw new Error('Invalid session identity');
@@ -127,6 +132,8 @@ export function collectCodexEvents(home: string, pricingMap: Map<string, UnitPri
           malformedLines++;
         }
       }
+      requestReader.finish();
+      independentUsage.push(...requestReader.readings);
       for (let index = 0; index < malformedLines; index++) diagnose(sessionId, 'MALFORMED_RECORD', filePath);
     }
   }
@@ -249,7 +256,7 @@ export function collectCodexEvents(home: string, pricingMap: Map<string, UnitPri
     });
   }
 
-  return { events, latestMtimeMs, parsedFiles, sessionIntegrity: [...integrity.values()].sort((a, b) =>
+  return { events, independentUsage, latestMtimeMs, parsedFiles, sessionIntegrity: [...integrity.values()].sort((a, b) =>
     a.sessionId.localeCompare(b.sessionId, 'en') || a.reason.localeCompare(b.reason, 'en')), errors: [
     ...(unreadable ? [`Codex: ${unreadable} files/directories could not be read.`] : []),
   ] };

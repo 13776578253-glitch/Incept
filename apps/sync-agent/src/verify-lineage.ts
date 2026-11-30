@@ -97,7 +97,8 @@ export async function verifyLineage(db: DatabaseSync, raw: unknown, identity: Id
       seen.add(key); usedReceipts.add(header.batchId);
       if (request) {
         try {
-          const resolved = await request('/scopes/resolve', 'POST', {source: manifest.scope.source, sessionId: manifest.scope.sessionId});
+          const {source,sessionId,stream} = manifest.scope;
+          const resolved = await request('/scopes/resolve', 'POST', {source,sessionId,...(stream?{stream}:{})});
           const confirmed = await request('/batches/' + header.batchId);
           if (!object(confirmed) || confirmed.dataRevision !== snapshot.dataRevision) {
             mismatches.push({scope: key, code: 'REMOTE_REVISION_CHANGED'}); continue;

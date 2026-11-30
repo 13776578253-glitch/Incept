@@ -94,6 +94,24 @@ export function KpiStrip({
       ? billingPreview.data.breakdown?.days.find((d) => d.day === selectedDay.date)
       : undefined;
 
+  const unstructuredTokens = Math.max(
+    0,
+    isSingleDay ? (selectedDay.unstructuredTokens ?? 0) : (data.totals.unstructuredTokens ?? 0),
+  );
+  const unstructuredRuns = Math.max(
+    0,
+    isSingleDay ? (selectedDay.unstructuredRuns ?? 0) : (data.totals.unstructuredRuns ?? 0),
+  );
+  const hasUnstructured = unstructuredTokens > 0;
+  const unstructuredTooltip = hasUnstructured
+    ? t('workbench.unstructuredTooltip', {
+        tokens: formatCompactTokens(unstructuredTokens),
+        runs: unstructuredRuns,
+      })
+    : undefined;
+  const withCostUncertain = (text: string) =>
+    hasUnstructured ? (text === '—' ? '?' : `~${text}`) : text;
+
 
   const renderCostColumn = () => {
     if (isSingleDay && billingPreview) {
@@ -125,7 +143,7 @@ export function KpiStrip({
         ? formatReferenceUsd(
             dayBillingPoint.estimatedCostUsd,
             dayBillingPoint.estimatedTokens,
-            true,
+            false,
           )
         : '—';
       const cov = dayBillingPoint
@@ -144,8 +162,11 @@ export function KpiStrip({
               {t('costs.reference.reviewedBadge')}
             </span>
           </div>
-          <p className="mt-1 font-mono text-[1.45rem] font-semibold leading-tight tracking-tight tabular-nums text-[var(--color-text)]">
-            {valueText}
+          <p
+            title={unstructuredTooltip}
+            className="mt-1 font-mono text-[1.45rem] font-semibold leading-tight tracking-tight tabular-nums text-[var(--color-text)]"
+          >
+            {withCostUncertain(valueText)}
           </p>
           <p className="mt-1 truncate text-[0.71rem] tabular-nums text-[var(--color-text-soft)]">
             {cov !== null
@@ -196,8 +217,11 @@ export function KpiStrip({
               {t('costs.reference.reviewedBadge')}
             </span>
           </div>
-          <p className="mt-1 font-mono text-[1.45rem] font-semibold leading-tight tracking-tight tabular-nums text-[var(--color-text)]">
-            {formatReferenceUsd(billing.estimatedCostUsd, billing.estimatedTokens, true)}
+          <p
+            title={unstructuredTooltip}
+            className="mt-1 font-mono text-[1.45rem] font-semibold leading-tight tracking-tight tabular-nums text-[var(--color-text)]"
+          >
+            {withCostUncertain(formatReferenceUsd(billing.estimatedCostUsd, billing.estimatedTokens, false))}
           </p>
           <p className="mt-1 truncate text-[0.71rem] tabular-nums text-[var(--color-text-soft)]">
             {cov !== null
@@ -225,8 +249,11 @@ export function KpiStrip({
           <p className="text-[0.72rem] font-medium text-[var(--color-text-muted)]">
             {t('workbench.referenceCost')}
           </p>
-          <p className="mt-1 font-mono text-[1.45rem] font-semibold leading-tight tracking-tight tabular-nums text-[var(--color-text)]">
-            {formatKnownCost(usageCost, isSingleDay ? selectedDay.missingPricing : data.totals.missingPricing)}
+          <p
+            title={unstructuredTooltip}
+            className="mt-1 font-mono text-[1.45rem] font-semibold leading-tight tracking-tight tabular-nums text-[var(--color-text)]"
+          >
+            {withCostUncertain(formatKnownCost(usageCost, isSingleDay ? selectedDay.missingPricing : data.totals.missingPricing))}
           </p>
           <p className="mt-1 truncate text-[0.71rem] tabular-nums text-[var(--color-text-soft)]">
             {isSingleDay
@@ -276,7 +303,10 @@ export function KpiStrip({
             {isSingleDay ? selectedDay.date : `${data.dateRange.activeDays}d`}
           </span>
         </div>
-        <p className="mt-1 font-mono text-[1.45rem] font-semibold leading-tight tracking-tight tabular-nums text-[var(--color-text)]">
+        <p
+          title={unstructuredTooltip}
+          className="mt-1 font-mono text-[1.45rem] font-semibold leading-tight tracking-tight tabular-nums text-[var(--color-text)]"
+        >
           {formatCompactTokens(displayTokens)}
         </p>
         <p className="mt-1 truncate text-[0.71rem] tabular-nums text-[var(--color-text-soft)]">
@@ -305,14 +335,24 @@ export function KpiStrip({
             {t('workbench.weightedCacheHit')}
           </span>
         </div>
-        <p className="mt-1 font-mono text-[1.45rem] font-semibold leading-tight tracking-tight tabular-nums text-[var(--color-text)]">
-          {dayPrompt > 0 ? formatPercent(displayCacheHit) : '—'}
+        <p
+          title={unstructuredTooltip}
+          className="mt-1 font-mono text-[1.45rem] font-semibold leading-tight tracking-tight tabular-nums text-[var(--color-text)]"
+        >
+          {dayPrompt > 0
+            ? `${hasUnstructured ? '~' : ''}${formatPercent(displayCacheHit)}`
+            : hasUnstructured
+              ? '?'
+              : '—'}
         </p>
-        <p className="mt-1 truncate text-[0.71rem] tabular-nums text-[var(--color-text-soft)]">
+        <p
+          title={unstructuredTooltip}
+          className="mt-1 truncate text-[0.71rem] tabular-nums text-[var(--color-text-soft)]"
+        >
           {t('workbench.cacheReadSub', {
-            value: formatCompactTokens(
+            value: `${hasUnstructured ? '~' : ''}${formatCompactTokens(
               isSingleDay ? selectedDay.cacheReadTokens || 0 : data.totals.cacheReadTokens || 0,
-            ),
+            )}`,
           })}{' '}
           · {t('workbench.outputInputRatio', { ratio: displayOutInRatio.toFixed(2) })}
         </p>

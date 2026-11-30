@@ -3,12 +3,13 @@ import type {AgentState} from './state';
 import type {AgentHttp} from './transport';
 import type {SyncHeader,SyncReceipt,SyncScope} from '../../../packages/dashboard/src/domain/sync';
 import type {ParentCapture} from '../../../packages/dashboard/src/agent/capture';
+const resolveBody = ({source,sessionId,stream}:SyncScope) => ({source,sessionId,...(stream?{stream}:{})});
 
 export async function resumeReviewed(state:AgentState,http:AgentHttp,batch:string) {
   const row=state.db.prepare("SELECT header_json FROM outbox WHERE batch=? AND state='review'").get(batch);
   if(!row)throw Error('REVIEW_BATCH_REQUIRED');
   const header=JSON.parse(String(row.header_json)) as SyncHeader,scope=header.manifest.scope;
-  const binding=await http.request<{scope:unknown;headManifest:string}>('/scopes/resolve','POST',{source:scope.source,sessionId:scope.sessionId});
+  const binding=await http.request<{scope:unknown;headManifest:string}>('/scopes/resolve','POST',resolveBody(scope));
   if(hash(binding.scope)!==hash(scope))throw Error('REVIEW_SCOPE_MISMATCH');
   const result=await http.request<{receipt?:SyncReceipt;review?:{id:number;resolution:{disposition:string;committedSuccessor?:string}|null}}>('/batches/'+batch,'GET',undefined,[200,409]);
   if(!result.receipt)throw Error('REVIEW_RECEIPT_REQUIRED');
@@ -46,7 +47,7 @@ export async function reconcileHeads(state:AgentState,http:AgentHttp,options:{se
   for(const [key,scope] of scopes){
     if(state.db.prepare("SELECT 1 FROM outbox WHERE scope=? AND state='quarantined' LIMIT 1").get(key)){skipped.push({session:scope.sessionId,reason:'QUARANTINED'});continue;}
     let admission:{scope:unknown;status?:string;headManifest?:string|null;head?:SyncHeader|null};
-    try{admission=await http.request('/scopes/resolve','POST',{source:scope.source,sessionId:scope.sessionId},[200,409]);}
+    try{admission=await http.request('/scopes/resolve','POST',resolveBody(scope),[200,409]);}
     catch(error){skipped.push({session:scope.sessionId,reason:error instanceof Error?error.message:'RESOLVE_FAILED'});continue;}
     if(admission.status==='review-required'||!admission.head||!admission.headManifest){skipped.push({session:scope.sessionId,reason:admission.status??'HEAD_UNAVAILABLE'});continue;}
     if(hash(admission.scope)!==hash(scope)||hash(admission.head.manifest.scope)!==hash(scope)||admission.head.manifest.manifestHash!==admission.headManifest){skipped.push({session:scope.sessionId,reason:'HEAD_MISMATCH'});continue;}
@@ -76,7 +77,7 @@ export async function reconcileHeadLag(state:AgentState,http:AgentHttp) {
     const latest=candidates[candidates.length-1],header=JSON.parse(String(latest.header_json)) as SyncHeader,scope=header.manifest.scope;
     if(header.manifest.intent!=='observe'||!header.manifest.parent){skipped.push({session:scope.sessionId,reason:'CANDIDATE_NOT_FULL_OBSERVATION'});continue;}
     let admission:{scope:unknown;status?:string;headManifest?:string|null;head?:SyncHeader|null};
-    try{admission=await http.request('/scopes/resolve','POST',{source:scope.source,sessionId:scope.sessionId},[200,409]);}
+    try{admission=await http.request('/scopes/resolve','POST',resolveBody(scope),[200,409]);}
     catch(error){skipped.push({session:scope.sessionId,reason:error instanceof Error?error.message:'RESOLVE_FAILED'});continue;}
     if(admission.status==='review-required'||!admission.head||!admission.headManifest){skipped.push({session:scope.sessionId,reason:admission.status??'HEAD_UNAVAILABLE'});continue;}
     if(hash(admission.scope)!==hash(scope)||hash(admission.head.manifest.scope)!==hash(scope)||admission.head.manifest.manifestHash!==admission.headManifest){skipped.push({session:scope.sessionId,reason:'HEAD_MISMATCH'});continue;}

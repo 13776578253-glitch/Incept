@@ -1,5 +1,6 @@
 import 'server-only';
 import type { SourceDescriptionKey } from '../../domain/index';
+import type { IndependentRequestKind } from '../../domain/sync';
 
 export type UnitPricing = {
   inputPerMillion: number;
@@ -26,6 +27,7 @@ export type RawUsageEvent = {
   isPeak?: boolean;
   peakMultiplier?: number;
   eventId?: string;
+  requestKind?: IndependentRequestKind;
   costSource?: 'recorded' | 'calculated';
   deviceId?: string;
   deviceLabel?: string;
