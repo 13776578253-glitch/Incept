@@ -1,82 +1,132 @@
-# Single-host production deployment and recovery
+# Single-host production release, backup and recovery
 
-The supported topology is Nginx → non-root Next.js → private PostgreSQL, with persistent media, drafts and Dashboard SQLite in a shared directory. Media stays behind authorization handlers. Do not add a static Nginx alias for restricted document images. See the [Chinese operating procedure](../zh/production-deployment.md) for exact commands and the [remediation evidence](../../finish-task/2026-10-13-production-readiness-remediation.md) for completed local checks.
+The supported topology is **Caddy → non-root Next.js → private PostgreSQL**, with Sync Gateway, shared SQLite, media, drafts and pricing data. Caddy supersedes the old Nginx/Certbot path. Historical evidence remains in `docs/finish-task/2026-10-14-final-caddy-release-readiness.md`; do not issue certificates or reload a proxy using the retired Nginx procedure.
 
-1. Install Docker, Compose v2 with `up --wait`, Node 24.21.0, GNU tar, util-linux and Certbot. Permit only HTTPS/HTTP and restricted SSH; publish neither PostgreSQL nor the app port. Keep releases under `/srv/incept/releases`, a `current` symlink, shared data owned by container UID/GID 1000, private certificates and backups outside the data directory. Build and test the repository Dockerfile on the workstation for Linux/amd64, then upload the image plus versioned deployment/operations files. The production server must not install dependencies or build the application. Retain the current and previous images.
-2. Create a root-readable 0600 `/srv/incept/.env.production` from `deployment/.env.production.example`. Generate three independent strong random hexadecimal credentials locally. Configure the release digest, hostname and absolute directories. Never commit or paste credentials. Proxy forwarding is trusted only through the production proxy, which replaces the headers; do not expose app port 3000.
-3. With DNS pointing to the server and port 80 available, obtain the first certificate using Certbot standalone before starting Nginx. Copy certificate/key into `/srv/incept/certificates`. Start private PostgreSQL, run the `migrate` service, then start app/proxy with `up -d --wait`. Only `migrate deploy` is allowed. Existing PostgreSQL volumes do not rerun initialization or rotate passwords when env changes.
-4. Install `deployment/certificate-deploy.sh` as a Certbot deploy hook. Reconfigure renewal to the `/srv/incept/acme` webroot, run `renew --dry-run --run-deploy-hooks`, and inspect the installation's renewal timer. Confirm certificate expiry, external HTTPS and TLS configuration on the actual domain. See [Certbot's official renewal guidance](https://eff-certbot.readthedocs.io/en/stable/using.html#renewing-certificates).
-5. During a maintenance window, back up the old database and files, copy old document/music media and drafts into the configured shared directories, and move Dashboard SQLite including WAL/SHM and snapshot/override files. Preserve URLs, verify checksums and UID permissions, and retain originals until recovery passes. Images without an accessible published reference are denied.
-6. Install the supplied systemd main, backup and monitor units. Docker supervises processes and caps logs at 10MB×3 per container; systemd starts the stack at boot. The monitor checks HTTPS readiness, database connectivity, 15% free disk and backup freshness under 24h. Grant its unprivileged account only the needed read/traverse permissions. Connect failed units to an operator-owned alert destination and test delivery: a journal entry alone does not establish notification delivery.
-7. Run a manual backup first, then enable the daily backup timer. The backup script locks scheduling, stops app writes, produces a binary PostgreSQL dump and an archive of the complete shared directory, hashes them, and restarts the app. Stop independent authoring CLIs as well. Copy completed backups to protected off-host storage; retain at least 14 days and remove old copies only after verified off-host upload and recovery sampling.
-8. Restore using `scripts/production-backup.mjs --env-file <recovery-env> --project <separate-project> --restore <backup-folder> --confirm-empty-target` into an empty database and an empty data directory. Start PostgreSQL only before restoring; do not migrate first because the dump includes schema and migration history. Checksums and empty targets are enforced. Database/file restoration is not an atomic cross-storage operation: preserve a failed attempt and retry into a new empty target. Verify articles, sessions, publication receipts, SQLite imports, drafts, images and playable audio, and measure RTO/RPO.
-9. For release changes, quiesce writes and back up first. Review migration backward compatibility, deploy migrations, change the image/current revision, then restart with `up -d --wait` and perform Guest/Pro/Owner smoke checks. For a compatible schema, switch back to the retained image/revision while preserving shared data. For an incompatible schema, restore the pre-release backup into a separate empty environment, verify it, and only then cut over. Preserve and account for post-backup writes; never use a production `migrate reset` or `down -v`.
+## 1. Fixed boundaries
 
-Local self-signed TLS and container restart tests do not replace actual cloud firewall, certificate renewal, host reboot, alert delivery, off-host recovery and external mobile-network acceptance. Release stays NO-GO until those checks pass.
+- Expose only 80/443 and restricted SSH. Never publish Next 3000, PostgreSQL 5432 or Caddy 2019.
+- Application containers use a non-root user and read-only root filesystem; only explicit persistent and cache paths are writable.
+- Build linux/amd64 images in a local or CI Linux environment. The server verifies and loads artifacts but never installs, builds or runs dev.
+- Never run production `migrate dev`, `migrate reset`, seeds or test cleanup. Never use `docker compose down -v`.
+- Keep env files, passwords, TOTP seeds, backup credentials and SSH private keys out of Git, chat and ordinary logs.
+- Do not run two complete application stacks or a full Next build on the 2 GB host.
 
-## 2026-10-13 automated monitoring and encrypted off-host backup
+## 2. Host and directories
 
-This section completes the manual wiring above. See [isolated validation](../../../deployment/validation/README.md) for reproducible synthetic checks.
-
-Install Restic 0.19.1 and verify its official SHA256SUMS. Configure a separate SFTP/HTTPS repository using `.env.backup.example` as `/srv/incept/.env.backup` (0600), with a stable unique host ID. Use a dedicated SSH identity, pinned known_hosts, BatchMode=yes and StrictHostKeyChecking=yes. Optional RESTIC_SFTP_COMMAND is passed as Restic's sftp.command option; for example `ssh -F /srv/incept/.secrets/ssh-config incept-backup -s sftp`. Generate an independent 32-byte random password in RESTIC_PASSWORD_FILE (0600), and preserve it in a separate controlled vault for disaster recovery.
-
-After a successful raw backup, initialize a new repository explicitly once:
+Install Docker Engine, Compose v2, supported Node 24.x, GNU tar, util-linux and tools required by the operations scripts. Use the exact Node version recorded in the release manifest.
 
 ```sh
-sudo node scripts/production-offsite.mjs --env-file /srv/incept/.env.backup \
-  --backup /srv/incept/backups/<completed-backup> --init --apply-retention
+sudo useradd --system --create-home incept
+sudo install -d -m 0755 /srv/incept/releases
+sudo install -d -m 0700 /srv/incept/backups /srv/incept/monitor
+sudo install -d -m 0700 -o 1000 -g 1000 /srv/incept/shared
+sudo install -d -m 0700 -o 1000 -g 1000 /srv/incept/caddy/data /srv/incept/caddy/config
 ```
 
-Omit --init for existing repositories. The wrapper verifies both backup SHA256 hashes before upload and runs `check --read-data` before publishing a receipt. Automatic retention is limited to the configured host and incept-production tag: keep 14 days and at least 2 snapshots, preserving unrelated backups. See [Restic retention](https://restic.readthedocs.io/en/stable/060_forget.html). Local raw backups remain private plaintext; manually remove old copies only after remote verification and restore sampling. Unverified/failed copies are never automatically deleted.
+`/srv/incept/current` points to the reviewed release. PostgreSQL volumes, `shared`, Caddy state and private env live independently of release directories; an application rollback does not roll back those data.
 
-Install incept-offsite.service and the updated backup timer, then daemon-reload. The 03:00 timer starts offsite, whose Requires/After first runs the quiescent raw backup; app is resumed before encryption/upload/verification/retention. Manually start incept-offsite.service and inspect both service journals and the published manifest/receipt before enabling the timer.
+Create `/srv/incept/.env.production` from `deployment/.env.production.example` with mode 0600. Verify at least:
 
-Use the complete `.env.monitor.example` as `/srv/incept/.env.monitor` (0640 root:incept). Create `/srv/incept/monitor` (0700 incept:incept) and grant the operator only the required read/traverse ACLs. Configure a real trusted HTTPS alert endpoint, all manifest/receipt/state paths, and an optional private bearer-token file. Probes reject redirects, require 15% free disk by default, and require both raw and verified off-host backups within 24 hours.
+- Exact application image ID, real hostname, shared paths and database settings
+- `INCEPT_PROXY=caddy`
+- `INCEPT_CADDY_STATE_DIR=/srv/incept/caddy`
+- `INCEPT_BILLING_PRICING_ROOT=/data/dashboard/pricing` when versioned reference pricing is enabled
 
-The receiver accepts JSON POST, acknowledges with 2xx and deduplicates Idempotency-Key. Payload fields are only eventId, service=incept, status=failure/recovered, check=configuration/health/disk/backup (null on recovery), and occurredAt. State is persisted before sending, retries retain their event ID, initial health is silent, persistent failures remind every 60 minutes by default, and recovery sends a separate event. Delivery failure exits nonzero. Trigger a real test failure and confirm receipt with the actual operator before release.
+Never overwrite the whole old env to “fix” one setting. Keep a private backup and change only reviewed keys.
 
-Restore encrypted snapshots with `restic restore <snapshot> --target <new-private-directory> --verify`, check manifest hashes, then use the independent empty-target PostgreSQL/shared-data restore above. Measure real-data RTO/RPO. Keep the repository password and SSH configuration recoverable independently of the original host.
+## 3. Build and delivery
 
-The certificate hook now validates hostname, remaining lifetime and matching keys before replacement; failed Nginx validation/reload restores old files and preserves a private previous directory. Local ACME used real HTTP challenge validation and renewal; production still needs actual domain dry-run, TLS grading and timer verification.
+```sh
+docker buildx build --platform linux/amd64 --load -t incept-v4-release:<revision> .
+docker image save -o incept-<revision>.tar incept-v4-release:<revision>
+```
 
-Every Nginx server overrides the image's default access log. Invitation paths, including unprefixed locale redirects, are redacted and query strings omitted. Ordinary pages use same-origin Referrer-Policy so native publication forms retain a valid Origin; invitations use no-referrer. Request error logs use crit to prevent upstream errors exposing credential URLs; diagnose outages through probes, status codes and redacted application logs. Container rotation does not bound host journald: configure a separate host retention cap suitable for its disk.
+Deliver the image, matching `deployment/`, required `scripts/` and release manifest. Record the commit, platform, image ID, package hashes, migrations, previous version and recovery path. Verify SHA-256 after transfer and the image ID after `docker image load`. A registry manifest digest and a local Docker image ID are different identities.
 
-The provided `deployment/journald-incept.conf` can be installed as `/etc/systemd/journald.conf.d/incept.conf` (0644 root:root). Restart systemd-journald and inspect `journalctl --disk-usage`. It bounds persistent logs to 256MiB, runtime logs to 64MiB and retention to 14 days. This is a host-wide policy: coordinate it with existing services before installation. The local acceptance did not alter global journald settings.
+## 4. Initial startup and Caddy
 
-The final Dockerfile separates build gates from production dependency installation. The runtime receives a frozen offline --prod install, Prisma/tsx for migration/content CLI, generated migration executables and the compiled Dashboard Worker; development test tools are absent. After replacing the app container during a release, run `docker compose ... up -d --no-deps --force-recreate proxy` and check readiness/HTTPS so Nginx resolves the new container address. A quiescent backup stops/starts the same container and preserves its address.
+Confirm DNS, reachable ports 80/443, and no other Nginx/Certbot process or timer competing for certificates or ports. Caddy obtains and renews certificates automatically; persist both `data` and `config`.
 
-## 2026-10-14 workstation builds and release review
+```sh
+cd /srv/incept/current
+sh deployment/compose.sh config --quiet
+sh deployment/compose.sh up -d --wait postgres
+sh deployment/compose.sh --profile ops run --rm migrate
+sh deployment/compose.sh up -d --wait --wait-timeout 120
+```
 
-Initial delivery uses local Docker `buildx build --platform linux/amd64 --load`, `docker image save -o`, SSH/SCP upload and server-side `docker image load -i`. Verify archive SHA256 and imported image ID. Offline delivery uses the full image ID in Compose; registry delivery uses a repository manifest digest. Image IDs and registry digests differ. Never copy Windows node_modules or an unverified .next folder as the runtime. See [Docker save](https://docs.docker.com/reference/cli/docker/image/save/), [load](https://docs.docker.com/reference/cli/docker/image/load/) and [platform builds](https://docs.docker.com/build/building/multi-platform/).
+Check `/api/health/live`, `/api/health/ready`, real HTTPS, bilingual pages, Guest/Pro/Owner, media and sync configuration. Only migration initializes an empty database. Existing volumes do not reinitialize or rotate passwords when env changes.
 
-Develop on local feature/experimental branches, review diffs and migrations, run build gates and a production dependency audit, then test the exact candidate image against independent data. Experiments must not connect to production persistent data. Record commit SHA, architecture, image ID/digest, deployment-bundle hash, test evidence, schema compatibility, previous release and recovery plan. Human release review precedes cutover; build success alone does not deploy.
+## 5. Normal release order
 
-Upload and verify the candidate, retain the old release, stop writes/authoring CLIs in a short maintenance window, and take/verify a consistent PostgreSQL/SQLite/media backup. Run approved migrations, switch image/current, then check HTTPS, real bilingual documents, identities and media before resuming writes. Do not run two full application stacks on the 2GB host. Compatible schemas permit image/config rollback; destructive migrations or corrupt writes require preserving failed data and restoring into a separate empty environment before cutover. Account for post-backup writes rather than promising zero loss.
+1. Review the exact commit, diff, migrations and rollback compatibility.
+2. Stop external import CLIs and other writers, quiesce writes and create a consistent maintenance-window backup.
+3. Retain the old image, release and private env backup.
+4. Stop app explicitly, then run the reviewed `migrate deploy`; recreating the database container can interrupt old application connections.
+5. Update image/current and start app, sync-gateway and Caddy; wait for healthy/ready.
+6. If needed, run `sh deployment/compose.sh up -d --no-deps --force-recreate proxy` so Caddy resolves the new application address.
+7. Complete Guest/Pro/Owner, HTTPS, real-content, media, sync, pricing and mobile smoke checks before restoring writes.
 
-Daily/pre-release backups must reach protected encrypted storage in another failure domain, with independent recovery credentials and an actual restore test. Git and images cannot recover live data; local backups cannot survive disk loss. Existing recovery/Restic tools passed isolated tests; real off-host recovery, alert delivery and Caddy integration remain pending. No GitHub Actions/automatic deployment workflow exists yet; future private GHCR delivery may replace SCP without moving builds onto the server.
+For a backward-compatible schema, restore the old image/release and revalidate. For an incompatible schema, an image-only rollback is unsafe: stop writes, preserve the failure scene and restore the pre-release backup into a separate empty environment. Post-backup writes may be lost and must be preserved and accounted for.
 
-## 2GB Lighthouse resource budget and SSH
+The special sync schema 2/3 procedure is in `docs/runbooks/en/sync-schema-rollback.md`.
 
-The current Compose caps app/PostgreSQL/Nginx at 768/384/96MiB (1248MiB combined); a temporary migration container is capped at 320MiB. Limits are not reservations or proof that simultaneous peaks fit the host. Run migrations/content CLIs sequentially, stop application writes before release migrations, and build images on a workstation or CI. Do not run Next builds or development servers on the 2GB host.
+## 6. Monitoring and real alert delivery
 
-App NODE_OPTIONS sets 256MiB old-space and 8MiB semi-space per isolate, inherited by Workers; the measured total V8 heap limit is 280MiB. Buffers/native allocations/stacks remain subject to the container's total memory cap. Migration old-space is 128MiB. Only app may use up to 256MiB additional swap; other containers have none. Both app tmpfs mounts are capped at 64MiB; media remains under persistent /data.
+Install `deployment/incept.service`, `incept-backup.{service,timer}`, `incept-monitor.{service,timer}` and `incept-offsite.service`; also install `incept-pricing.{service,timer}` when reference pricing is enabled. Review unit contents and paths before daemon-reload.
 
-PostgreSQL uses 20 connections, 64MB shared_buffers, 2MB work_mem with hash_mem_multiplier=1, 32MB maintenance_work_mem, and one autovacuum worker with 16MB. Parallel query/maintenance and JIT are disabled; durability and autovacuum remain enabled. effective_cache_size=128MB is a planner estimate and max_wal_size=256MB a soft target. work_mem applies per operation, not per entire session. See [PG16 resources](https://www.postgresql.org/docs/16/runtime-config-resource.html) and [Docker constraints](https://docs.docker.com/engine/containers/resource_constraints/).
+Create private monitor/backup configuration from the corresponding examples with current ownership and modes. Grant the monitor only required read/traverse ACLs, never shared-directory write access.
 
-Use deployment/ssh-hardening.sh only after an independent key-only root login succeeds. Retain the existing session and cloud-console recovery access. Run `bash deployment/ssh-hardening.sh prepare` over SSH: it validates syntax/effective connection settings, schedules a five-minute rollback, and reloads ssh. From another new key-only connection run `bash deployment/ssh-hardening.sh confirm <STATE>` before the timer expires. Do not cancel rollback on failed reconnection. The STATE directory retains the previous drop-in and reference config; authorized_keys is preserved.
+Configured probes cover:
 
-Effective settings must disable password and keyboard-interactive authentication while allowing root public-key login (prohibit-password / equivalent without-password). Verify sshd -T with the real connection context and a fresh login. OpenSSH uses the first obtained value; appending conflicting options at EOF is insufficient. See the [OpenSSH manual](https://man.openbsd.org/sshd_config).
+- HTTPS readiness, disk, raw backups and verified offsite receipts
+- Sync 504, snapshot lag, collection integrity and isolation
+- Docker/host resources, network, access and SSH checks
 
-The tested Compose still uses Nginx. Caddy automatic HTTPS, persistent certificate volumes and operational integration require deployment-stage validation against the actual sslip.io hostname. Run one proxy on 80/443 and keep Next 3000/PG 5432 private. See the [hardening evidence](../../finish-task/2026-10-13-lighthouse-security-memory-hardening.md).
+Logs or an active timer do not prove delivery. Configure a real HTTPS receiver, trigger a controlled failure, confirm both failure and recovered notifications, and verify idempotent `state.json` recovery. A delivery failure is not a successful notification.
 
-## 2026-10-14 final Caddy delivery
+## 7. Raw, offsite and local backups
 
-This release replaces the earlier Nginx-first procedure: set INCEPT_PROXY=caddy and INCEPT_CADDY_STATE_DIR, then use deployment/compose.sh for every operation. Main systemd and backup select the same overlay. Caddy 2.11.7/digest runs as UID1000 with a read-only root, only NET_BIND_SERVICE, 96MiB/no swap, GOMEMLIMIT=64MiB and one Go CPU. Create persistent data/config directories owned by UID1000; do not publish app/PG/admin ports. During authorized deployment use config, up postgres, --profile ops run migrate, and up --wait through the wrapper. The server loads the verified offline image archive and never builds.
+The daily backup locks scheduling and quiesces writes, then produces a PostgreSQL custom dump, shared data, Caddy state, a complete manifest and SHA-256 before restoring service. SQLite requires a consistent backup mechanism; never copy only a live `.db` while WAL is active.
 
-Caddy manages automatic public certificates; preserve /data and /config and retire the old Certbot procedure after checking other certificate users. Access/runtime logs omit raw URIs and headers; invitation paths are redacted, queries omitted, ordinary Referrer-Policy remains same-origin. Media is always handled by application authorization. Body limits are 4KiB auth, 128MiB music, 64MiB import preview and 1MiB otherwise; authenticated heavy uploads share one application slot. App authentication/refresh limits remain active without third-party Caddy plugins. Public HTTPS import Origin now comes from the trusted Web adapter; cross-origin writes remain rejected.
+Offsite storage uses independent encryption credentials and another failure domain. Verify Restic uploads before retention. Remove old copies only after verified offsite storage and recovery sampling. Server-side pruning recognizes valid daily backups and keeps three by default:
 
-Backup stops app/Caddy, archives PostgreSQL, complete shared data including SQLite/WAL/SHM and Caddy state, hashes all three files, then resumes services. Stop other writers. Restore requires an independent empty PostgreSQL/shared/Caddy target. Daily 03:00 offsite depends on the consistent backup. Node old-space limits are backup128/monitor64/offsite64MiB; Docker CLI/Restic Go soft targets are64/128MiB. The actual Debian Restic0.18 binary was hash-checked and passed encrypted backup/check/retention/restore --verify; /usr/bin/restic is supported. Enforce private0600 passwords and independent recovery credentials.
+```sh
+node scripts/production-backup-prune.mjs --dir /srv/incept/backups --keep 3 --dry-run
+```
 
-Real off-host storage/alerts remain unconfigured. Same-machine SFTP is only a protocol/encryption drill. Read-only cloud checks found pending security updates, including kernel6.12.111; no system upgrade occurred tonight. Review/install applicable updates and reboot/verify as needed before release, check cloud firewall, actual ACME/renewal and external devices. See the [final evidence](../../finish-task/2026-10-14-final-caddy-release-readiness.md).
+A workstation can pull and verify the latest raw backup over SSH:
 
-Stop app explicitly before release migrations or changing deployment directories. New bind paths/PG configuration may recreate the database container and invalidate live connections. After backup, stop app and other writers, migrate in the maintenance window, then start the new app and wait for readiness plus HTTPS/business checks before resuming writes. The isolated fixture reproduced and recovered this connection interruption; migration success alone is not release acceptance.
+```sh
+node scripts/production-backup-pull.mjs --dest 'D:\web-backup\incept' --max-gib 50 --min-keep 4 --dry-run
+```
+
+Remove `--dry-run` for the real pull. The Windows weekly task entry is:
+
+```powershell
+pwsh -NoProfile -File .\scripts\install-local-backup-task.ps1
+```
+
+Its default is Sunday at 11:00 for the current interactive user; destination and retention are named parameters. Installing the task does not prove a successful copy. Inspect `latest-pull-status.json` and actual file hashes.
+
+## 8. Restore into a separate empty environment
+
+Use another empty PostgreSQL, empty shared directory, empty Caddy directory and independent Compose project. Never attach existing production volumes:
+
+```sh
+cd <recovery release>
+docker compose --project-name <new-project> --env-file <recovery-env> -f deployment/compose.production.yml up -d --wait postgres
+node scripts/production-backup.mjs --env-file <recovery-env> --project <new-project> --restore <completed-backup> --confirm-empty-target
+```
+
+Start PostgreSQL first and do not migrate first; the dump contains schema and migration history. Restore enforces checksums and empty targets. Database and file restoration are not one atomic cross-media transaction. Preserve a failed attempt and retry into a new empty target.
+
+Verify articles, accounts, sessions, drafts, media, sync ledger, pricing publications and playable audio; record actual RTO/RPO. Restore an encrypted offsite copy into a new private directory and verify its manifest first. Recovery passwords and SSH configuration must be available independently of the original host.
+
+## 9. Pricing operations
+
+Candidates, Owner approval, timer, version backup, empty-directory recovery and rollback are documented in `docs/runbooks/en/dashboard-reference-pricing.md`. Without `policy.json`, do not claim automatic-publication preauthorization. Public and Owner views must be checked on the same pricing generation.
+
+## 10. Evidence requirements
+
+Every release records commit, image ID, artifact hashes, migration result, health checks, role acceptance, backup/rollback locations and unexecuted items. Local tests, image build, Git ancestry, public ready and production business acceptance are different forms of evidence and cannot substitute for one another.

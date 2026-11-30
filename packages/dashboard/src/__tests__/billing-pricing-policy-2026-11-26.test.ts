@@ -14,7 +14,7 @@ import { initializeUsageRateCatalog, publishUsageRates, readUsageRates } from '.
 import { estimateLedgerUsage } from '../sync/billing-usage-estimate';
 import { readBillingChannelMappings } from '../sync/usage-billing-channel-mappings';
 
-const CATALOG_PATH = resolve(import.meta.dirname, '../../../../docs/plans/dashboard-billing-reference-catalog-2026-11-26.json');
+const CATALOG_PATH = resolve(import.meta.dirname, '../../../../docs/research/dashboard-billing/dashboard-billing-reference-catalog-2026-11-26.json');
 const PACKAGE_CATALOG_PATH = resolve(import.meta.dirname, '../sync/usage-billing-reference-catalog.json');
 
 function loadApprovedRates() {

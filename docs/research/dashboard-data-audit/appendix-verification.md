@@ -63,7 +63,7 @@ mtime 判定通过比较输出的 timestamp 与输入文件 mtime，只有值不
 | 现网 Usage/Billing、撤回/回滚、设备并发 | 生产 readiness 不可达，本次没有运行环境发布版本、ledger 或 Owner 只读上下文。本地离线导入库存在，SQLite 只读查询存储表时返回错误 14（无法打开数据库），未获得明细。仓库历史演练记录 rev 843 的 54,475 可见成员，另有源 v1 和回滚隔离演练 | 同一 data identity、revision、asOf 比较四窗口各分项与可见成员。验证 pricing catalog、excluded 与 unpriced，单记费用语义 |
 | 去重前后 | 当前回放使用原生去重后输出。历史修复的 aiusage 只读复算为 13,220 行 → 12,927 个事件，扣除 293 行重复，互斥量从 1,484,013,262 减至 1,452,358,650。当前 fixtures 验证 fork、重复日志、SQLite WAL、导入冲突、重放与连贯性 | 在固定副本对单一采集器统计 raw observations、duplicate copies、canonical events、scope replacement 和隔离成员数，保留分阶段合计 |
 
-[历史真实演练](../../plans/2026-11-13-dashboard-sync-billing-refactor.md#身份回填演练入口) · [去重历史对账](../../finish-task/2026-10-14-dashboard-usage-remediation.md#实际数据复算与页面验收) · [Antigravity 历史样本](../antigravity-model-identity-and-token-accounting-audit.md) · [同步字段与传输](06-sync-and-data-integrity.md)
+[历史真实演练](../2026-11-13-dashboard-sync-billing-refactor.md#身份回填演练入口) · [去重历史对账](../../finish-task/2026-10-14-dashboard-usage-remediation.md#实际数据复算与页面验收) · [Antigravity 历史样本](../antigravity-model-identity-and-token-accounting-audit.md) · [同步字段与传输](06-sync-and-data-integrity.md)
 
 ## D. 隔离测试与复现
 

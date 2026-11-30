@@ -226,6 +226,10 @@ pnpm docs:import --file 2026-10-15/article.docs.md
 pnpm docs:check-markdown-like
 pnpm docs:check-media
 pnpm docs:check-code-highlighting
+
+# 检查文档本地链接：工作区全量 / 仅 Git 跟踪文件
+pnpm docs:check-links
+pnpm docs:check-links:tracked
 ```
 
 ### 音乐播放系统 (`packages/music`)

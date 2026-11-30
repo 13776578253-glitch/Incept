@@ -42,7 +42,7 @@
 
 ## 本次会话策略修复后的真实验收
 
-用户授权健康优先、损坏会话隔离后，修复已在本地代码实现，未开启allowIncomplete。会话诊断、持久隔离ledger、可靠区间恢复和明确outcome已补齐；两次以上观察不重复新增报警。详细语义和维护命令见 `docs/plans/2026-10-19-session-integrity-policy.md`。
+用户授权健康优先、损坏会话隔离后，修复已在本地代码实现，未开启allowIncomplete。会话诊断、持久隔离ledger、可靠区间恢复和明确outcome已补齐；两次以上观察不重复新增报警。详细语义和维护命令见 `docs/decisions/zh/session-integrity-policy.md`。
 
 仅向 `http://127.0.0.1:3305` 上传，先复核入口/Ready/测试身份/独立数据库及外网隔离均通过。选用两个原359基线之外的新scope，入队前要求服务端无head；独立state不复制或重写正式state。健康Codex来自原始home的严格快照；Antigravity复用预检时已冻结的124条真实记录。
 

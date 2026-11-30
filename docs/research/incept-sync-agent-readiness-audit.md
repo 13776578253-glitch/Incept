@@ -4,7 +4,7 @@
 > **调查基线**：Incept Monorepo (`main` 分支最新提交 `aef64f4`)  
 > **审计环境**：Windows 11 x64 (本地运行态) / Debian Bookworm x64 (云端容器运行态)  
 > **审计 Agent**：Antigravity Architecture & Code Audit Agent  
-> **参考规范**：`docs/plans/2026-10-16-post-launch-next-steps-plan.md` (REP-01 ～ REP-04)  
+> **参考规范**：原 2026-10-16 post-launch 计划（REP-01 ～ REP-04，已退役）；当前剩余运维见 `docs/current-task/2026-11-28-production-operations-todo.md`
 > **交付物目标**：为后续系统架构师与编码 AI 制定正式实施计划提供 100% 具备代码证据支撑的技术事实与决策依据。
 
 ---
@@ -34,21 +34,21 @@
 
 | 领域 | 当前实现 | 代码位置 | 调查证据 | 对 Sync Agent 的影响 |
 |---|---|---|---|---|
-| **Monorepo 结构** | pnpm workspace 结构，包含 `apps/web` 与 `packages/{dashboard,db,music,roadmap}` | [pnpm-workspace.yaml](file:///d:/Desktop/code/code/Incept/pnpm-workspace.yaml#L1-L4) | 声明了 `apps/*` 与 `packages/*` 两大空间 | Sync Agent 最适合作为 `apps/sync-agent` 独立应用建立，隔离 Web 依赖并保持独立打包。 |
-| **运行时引擎** | Node.js `>=24.15.0 <25`，pnpm `10.30.3`，TypeScript `5.9.3` | [package.json](file:///d:/Desktop/code/code/Incept/package.json#L4-L5) | 根配置锁定 `pnpm@10.30.3` 与 `node: >=24.15.0`，本地实测 `node v24.21.0` | Agent 可安全使用 Node 24 原生能力（如内置 `node:sqlite`、`fetch`、`crypto.randomUUID` 等），无需外挂 polyfill。 |
-| **Web 框架** | Next.js 16.4.0 (App Router), React 19.2.8 | [apps/web/package.json](file:///d:/Desktop/code/code/Incept/apps/web/package.json#L21-L25) | `apps/web` 依赖 Next.js 16.4.0，生产通过 `next start` 运行 | Next.js 16 App Router 不支持原生 WebSocket Route Handler，长连接不能直接写在 App Router 路由内。 |
-| **数据采集入口** | 统一导出函数 `exportTokenData({ home, deviceId, label })` | [packages/dashboard/src/adapters/local/imports/exporter.ts](file:///d:/Desktop/code/code/Incept/packages/dashboard/src/adapters/local/imports/exporter.ts#L25-L57) | 纯函数聚合 `commandcode` 与 `agents` 原始记录并执行本地定价映射与校验 | Agent 可直接引入此函数完成单次数据扫描，无需子进程运行 CLI。 |
-| **数据采集器实现** | 7 大来源原生解析器 + 1 个 SQLite 历史缓存解析器 | [packages/dashboard/src/adapters/local/collectors/](file:///d:/Desktop/code/code/Incept/packages/dashboard/src/adapters/local/collectors/) | `commandcode.ts`, `codex.ts`, `claude.ts`, `gemini.ts`, `antigravity.ts`, `opencode-usage.ts`, `zcode.ts`, `aiusage.ts` | 全部为纯 TS 实现，无平台相关 C++ 扩展，读取本地目录并计算 Token。 |
-| **便携式打包机制** | esbuild 将 CLI 打包为 ESM 单文件，并剥离 `server-only` | [packages/dashboard/tools/build-transfer.mjs](file:///d:/Desktop/code/code/Incept/packages/dashboard/tools/build-transfer.mjs#L8-L15) | 使用 `server-only-marker` 插件将 `server-only` 替换为空模块，输出 `dashboard-data.mjs` 与 `export-tokens.cmd` | Agent 可复用此打包方案，构建出体积 <1MB 的单文件便携脚本，脱离 Monorepo 独立常驻运行。 |
-| **导入持久化存储** | 基于 Node.js 原生 `node:sqlite` 的 SQLite WAL 数据库 | [packages/dashboard/src/adapters/local/imports/store.ts](file:///d:/Desktop/code/code/Incept/packages/dashboard/src/adapters/local/imports/store.ts#L21-L28) | `new sqlite.DatabaseSync(path)`，`PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;`，表 `batches` 与 `previews` | 服务端与本地均通过 `batches` 表读写。但目前每批次存完整 payload JSON，缺乏增量紧凑表结构。 |
-| **事件去重算法** | 基于 `canonicalTransferId` 与 `contentHash` 的哈希索引 | [packages/dashboard/src/adapters/local/imports/matching.ts](file:///d:/Desktop/code/code/Incept/packages/dashboard/src/adapters/local/imports/matching.ts#L15-L46) | `identityIndex` 对比 `exact` 与 `contentHash`，支持弱身份桥接与冲突判定 | 增量上传时可直接沿用此套去重逻辑，确保重放请求不重复计费。 |
-| **多工作区/项目映射** | 路径哈希加权映射，支持 `external:<deviceId>:<projectKey>` | [packages/dashboard/src/adapters/local/imports/planner.ts](file:///d:/Desktop/code/code/Incept/packages/dashboard/src/adapters/local/imports/planner.ts#L11) | 跨设备导入的项目默认挂在设备命名空间下，支持映射合并到本机项目 | 满足多设备独立采集、云端自动归集而不污染主项目统计的需求。 |
-| **前端自动刷新 Hook** | `useDashboardWindow`，内置 60 秒轮询与可见性挂起 | [packages/dashboard/src/react/hooks/use-dashboard-window.ts](file:///d:/Desktop/code/code/Incept/packages/dashboard/src/react/hooks/use-dashboard-window.ts#L7-L107) | `DASHBOARD_REFRESH_INTERVAL = 60_000`，`visibilitychange` 监听，`AbortController` 保护 | 前端已有成熟轮询调度与进度条同步逻辑，只需适配远程 Agent 触发与状态展示。 |
-| **云端 Usage 路由** | `GET /api/dashboard/usage`，支持 `refresh=1` 与快照缓存 | [packages/dashboard/src/next/usage-route.ts](file:///d:/Desktop/code/code/Incept/packages/dashboard/src/next/usage-route.ts#L7-L37) | `force=1` 时对 Owner 限制 30 秒冷却，非 Owner 403，调用 `refreshDashboardSnapshot` | 目前云端 `refresh=1` 只重新读取本地 SQLite 数据库，未向 Agent 派发指令。 |
-| **敏感操作与二次认证** | `withSensitiveOwnerAction` 要求 15 分钟内认证，否则触发 428 | [apps/web/src/server/auth/sensitive-action.ts](file:///d:/Desktop/code/code/Incept/apps/web/src/server/auth/sensitive-action.ts#L7-L31) | 包装 `dashboard.import.commit`，检查 `requireRecentOwnerSession`，记录 `SecurityAudit` | Agent 定时同步**不能**走此通道，否则会因 428 要求密码+TOTP 而失败。 |
-| **关系型主数据库** | PostgreSQL 16-alpine + Prisma ORM，存储权限与元数据 | [packages/db/prisma/schema.prisma](file:///d:/Desktop/code/code/Incept/packages/db/prisma/schema.prisma#L7-L9) | 仅管理 `OwnerAccount`, `AccessSession`, `Docs*`, `Music*`, `Roadmap*`，**不存 Token 数据** | Token 数据物理隔离在 SQLite 中。新增设备身份表应建立在 Prisma (PostgreSQL) 中以复用鉴权基线。 |
-| **云端部署架构** | Docker Compose 部署：Caddy 反向代理 + Next.js App + PostgreSQL | [deployment/compose.production.yml](file:///d:/Desktop/code/code/Incept/deployment/compose.production.yml#L2-L125) | `app` 容器配置 `read_only: true`，仅挂载宿主 `/data` 持久卷；内存上限 768MB | Agent 通信不能依赖容器临时写权限；服务总内存必须严格控制在 2GB 宿主机上限内。 |
-| **反向代理配置** | Caddyfile 托管 HTTPS，单入口 443，配置流控与请求体上限 | [deployment/Caddyfile](file:///d:/Desktop/code/code/Incept/deployment/Caddyfile#L50-L108) | Caddy 默认支持 WebSocket Upgrade，`@imports` 允许 64MB body，默认路径限制 1MB | Agent 走现有 443 端口无需新增防火墙规则；若上传大 JSON 包需保证路径匹配或单包体控制在限制内。 |
+| **Monorepo 结构** | pnpm workspace 结构，包含 `apps/web` 与 `packages/{dashboard,db,music,roadmap}` | [pnpm-workspace.yaml](../../pnpm-workspace.yaml#L1-L4) | 声明了 `apps/*` 与 `packages/*` 两大空间 | Sync Agent 最适合作为 `apps/sync-agent` 独立应用建立，隔离 Web 依赖并保持独立打包。 |
+| **运行时引擎** | Node.js `>=24.15.0 <25`，pnpm `10.30.3`，TypeScript `5.9.3` | [package.json](../../package.json#L4-L5) | 根配置锁定 `pnpm@10.30.3` 与 `node: >=24.15.0`，本地实测 `node v24.21.0` | Agent 可安全使用 Node 24 原生能力（如内置 `node:sqlite`、`fetch`、`crypto.randomUUID` 等），无需外挂 polyfill。 |
+| **Web 框架** | Next.js 16.4.0 (App Router), React 19.2.8 | [apps/web/package.json](../../apps/web/package.json#L21-L25) | `apps/web` 依赖 Next.js 16.4.0，生产通过 `next start` 运行 | Next.js 16 App Router 不支持原生 WebSocket Route Handler，长连接不能直接写在 App Router 路由内。 |
+| **数据采集入口** | 统一导出函数 `exportTokenData({ home, deviceId, label })` | [packages/dashboard/src/adapters/local/imports/exporter.ts](../../packages/dashboard/src/adapters/local/imports/exporter.ts#L25-L57) | 纯函数聚合 `commandcode` 与 `agents` 原始记录并执行本地定价映射与校验 | Agent 可直接引入此函数完成单次数据扫描，无需子进程运行 CLI。 |
+| **数据采集器实现** | 7 大来源原生解析器 + 1 个 SQLite 历史缓存解析器 | [packages/dashboard/src/adapters/local/collectors/](../../packages/dashboard/src/adapters/local/collectors) | `commandcode.ts`, `codex.ts`, `claude.ts`, `gemini.ts`, `antigravity.ts`, `opencode-usage.ts`, `zcode.ts`, `aiusage.ts` | 全部为纯 TS 实现，无平台相关 C++ 扩展，读取本地目录并计算 Token。 |
+| **便携式打包机制** | esbuild 将 CLI 打包为 ESM 单文件，并剥离 `server-only` | [packages/dashboard/tools/build-transfer.mjs](../../packages/dashboard/tools/build-transfer.mjs#L8-L15) | 使用 `server-only-marker` 插件将 `server-only` 替换为空模块，输出 `dashboard-data.mjs` 与 `export-tokens.cmd` | Agent 可复用此打包方案，构建出体积 <1MB 的单文件便携脚本，脱离 Monorepo 独立常驻运行。 |
+| **导入持久化存储** | 基于 Node.js 原生 `node:sqlite` 的 SQLite WAL 数据库 | [packages/dashboard/src/adapters/local/imports/store.ts](../../packages/dashboard/src/adapters/local/imports/store.ts#L21-L28) | `new sqlite.DatabaseSync(path)`，`PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;`，表 `batches` 与 `previews` | 服务端与本地均通过 `batches` 表读写。但目前每批次存完整 payload JSON，缺乏增量紧凑表结构。 |
+| **事件去重算法** | 基于 `canonicalTransferId` 与 `contentHash` 的哈希索引 | [packages/dashboard/src/adapters/local/imports/matching.ts](../../packages/dashboard/src/adapters/local/imports/matching.ts#L15-L46) | `identityIndex` 对比 `exact` 与 `contentHash`，支持弱身份桥接与冲突判定 | 增量上传时可直接沿用此套去重逻辑，确保重放请求不重复计费。 |
+| **多工作区/项目映射** | 路径哈希加权映射，支持 `external:<deviceId>:<projectKey>` | [packages/dashboard/src/adapters/local/imports/planner.ts](../../packages/dashboard/src/adapters/local/imports/planner.ts#L11) | 跨设备导入的项目默认挂在设备命名空间下，支持映射合并到本机项目 | 满足多设备独立采集、云端自动归集而不污染主项目统计的需求。 |
+| **前端自动刷新 Hook** | `useDashboardWindow`，内置 60 秒轮询与可见性挂起 | [packages/dashboard/src/react/hooks/use-dashboard-window.ts](../../packages/dashboard/src/react/hooks/use-dashboard-window.ts#L7-L107) | `DASHBOARD_REFRESH_INTERVAL = 60_000`，`visibilitychange` 监听，`AbortController` 保护 | 前端已有成熟轮询调度与进度条同步逻辑，只需适配远程 Agent 触发与状态展示。 |
+| **云端 Usage 路由** | `GET /api/dashboard/usage`，支持 `refresh=1` 与快照缓存 | [packages/dashboard/src/next/usage-route.ts](../../packages/dashboard/src/next/usage-route.ts#L7-L37) | `force=1` 时对 Owner 限制 30 秒冷却，非 Owner 403，调用 `refreshDashboardSnapshot` | 目前云端 `refresh=1` 只重新读取本地 SQLite 数据库，未向 Agent 派发指令。 |
+| **敏感操作与二次认证** | `withSensitiveOwnerAction` 要求 15 分钟内认证，否则触发 428 | [apps/web/src/server/auth/sensitive-action.ts](../../apps/web/src/server/auth/sensitive-action.ts#L7-L31) | 包装 `dashboard.import.commit`，检查 `requireRecentOwnerSession`，记录 `SecurityAudit` | Agent 定时同步**不能**走此通道，否则会因 428 要求密码+TOTP 而失败。 |
+| **关系型主数据库** | PostgreSQL 16-alpine + Prisma ORM，存储权限与元数据 | [packages/db/prisma/schema.prisma](../../packages/db/prisma/schema.prisma#L7-L9) | 仅管理 `OwnerAccount`, `AccessSession`, `Docs*`, `Music*`, `Roadmap*`，**不存 Token 数据** | Token 数据物理隔离在 SQLite 中。新增设备身份表应建立在 Prisma (PostgreSQL) 中以复用鉴权基线。 |
+| **云端部署架构** | Docker Compose 部署：Caddy 反向代理 + Next.js App + PostgreSQL | [deployment/compose.production.yml](../../deployment/compose.production.yml#L2-L125) | `app` 容器配置 `read_only: true`，仅挂载宿主 `/data` 持久卷；内存上限 768MB | Agent 通信不能依赖容器临时写权限；服务总内存必须严格控制在 2GB 宿主机上限内。 |
+| **反向代理配置** | Caddyfile 托管 HTTPS，单入口 443，配置流控与请求体上限 | [deployment/Caddyfile](../../deployment/Caddyfile#L50-L108) | Caddy 默认支持 WebSocket Upgrade，`@imports` 允许 64MB body，默认路径限制 1MB | Agent 走现有 443 端口无需新增防火墙规则；若上传大 JSON 包需保证路径匹配或单包体控制在限制内。 |
 
 ---
 
@@ -589,21 +589,21 @@ flowchart LR
 
 | 关键文件路径 | 核心模块职责 | 关键符号 / 函数 | 重要行号 | 架构影响说明 |
 |---|---|---|---|---|
-| [package.json](file:///d:/Desktop/code/code/Incept/package.json) | Monorepo 根配置与脚本 | `engines.node`, `scripts` | L4-L5, L11-L52 | 确认 Node 24 引擎与打包工具链入口。 |
-| [pnpm-workspace.yaml](file:///d:/Desktop/code/code/Incept/pnpm-workspace.yaml) | 包拓扑定义 | `packages` | L1-L4 | 证明适合以 `apps/sync-agent` 接入。 |
-| [packages/dashboard/package.json](file:///d:/Desktop/code/code/Incept/packages/dashboard/package.json) | Dashboard 包定义 | `peerDependencies`, `scripts` | L30-L41, L56-L59 | 明确依赖界限与 runtime 构建命令。 |
-| [packages/dashboard/tools/build-transfer.mjs](file:///d:/Desktop/code/code/Incept/packages/dashboard/tools/build-transfer.mjs) | 便携式 CLI 打包脚本 | `server-only-marker` 插件 | L8-L15 | 证明可通过 esbuild 剔除 `server-only` 打包独立单文件。 |
-| [packages/dashboard/src/adapters/local/imports/exporter.ts](file:///d:/Desktop/code/code/Incept/packages/dashboard/src/adapters/local/imports/exporter.ts) | 统一导出器 | `exportTokenData`, `deviceId` | L14-L57 | 核心采集聚合函数，增量改造的主切入点。 |
-| [packages/dashboard/src/adapters/local/collectors/agents.ts](file:///d:/Desktop/code/code/Incept/packages/dashboard/src/adapters/local/collectors/agents.ts) | 7 大来源采集编排 | `collectAiusageAndRawAgentEvents` | L12-L39 | 证明 7 大数据源采集器均为可直接调用的库函数。 |
-| [packages/dashboard/src/adapters/local/imports/store.ts](file:///d:/Desktop/code/code/Incept/packages/dashboard/src/adapters/local/imports/store.ts) | 导入持久化存储 | `ImportStore`, `readActiveBatches` | L17-L64 | 证明 SQLite WAL 事务可用，但存在全量大 JSON 内存反序列化瓶颈。 |
-| [packages/dashboard/src/adapters/local/imports/matching.ts](file:///d:/Desktop/code/code/Incept/packages/dashboard/src/adapters/local/imports/matching.ts) | 去重与身份匹配 | `canonicalTransferId`, `identityIndex` | L15-L46 | 增量数据排重与防重放的核心算法依据。 |
-| [packages/dashboard/src/react/hooks/use-dashboard-window.ts](file:///d:/Desktop/code/code/Incept/packages/dashboard/src/react/hooks/use-dashboard-window.ts) | 前端窗口与轮询调度 | `useDashboardWindow`, `request` | L7-L107 | 确认 60 秒轮询机制、可见性暂停与 `Refresh now` 的触发入口。 |
-| [packages/dashboard/src/next/usage-route.ts](file:///d:/Desktop/code/code/Incept/packages/dashboard/src/next/usage-route.ts) | 云端 Usage API 路由 | `dashboardUsageGet` | L7-L37 | 明确 `refresh=1` 的当前处理逻辑与 30s 限流机制。 |
-| [apps/web/src/server/auth/sensitive-action.ts](file:///d:/Desktop/code/code/Incept/apps/web/src/server/auth/sensitive-action.ts) | 敏感操作防护拦截器 | `withSensitiveOwnerAction` | L7-L31 | 证实当前导入提交受 428 二次认证约束，Agent 不能复用此接口。 |
-| [packages/db/prisma/schema.prisma](file:///d:/Desktop/code/code/Incept/packages/db/prisma/schema.prisma) | PostgreSQL 核心模型 | `OwnerAccount`, `AccessSession` | L116-L255 | 确认无机器/设备 Token 模型，需在此新增 `AgentDevice`。 |
-| [deployment/compose.production.yml](file:///d:/Desktop/code/code/Incept/deployment/compose.production.yml) | 生产容器编排 | `services.app`, `volumes` | L65-L103 | 确认生产为只读容器，内存受限 768MB，挂载 `/data` 持久卷。 |
-| [deployment/Caddyfile](file:///d:/Desktop/code/code/Incept/deployment/Caddyfile) | 反向代理配置 | `reverse_proxy`, `request_body` | L50-L108 | 确认原生支持 WSS 升级，单端口 443 入口，流控上限完备。 |
-| [scripts/production-start.mjs](file:///d:/Desktop/code/code/Incept/scripts/production-start.mjs) | 生产启动脚本 | `next start apps/web` | L28-L33 | 证实 Next.js 以标准子进程运行，不支持直接挂载 WS 路由。 |
+| [package.json](../../package.json) | Monorepo 根配置与脚本 | `engines.node`, `scripts` | L4-L5, L11-L52 | 确认 Node 24 引擎与打包工具链入口。 |
+| [pnpm-workspace.yaml](../../pnpm-workspace.yaml) | 包拓扑定义 | `packages` | L1-L4 | 证明适合以 `apps/sync-agent` 接入。 |
+| [packages/dashboard/package.json](../../packages/dashboard/package.json) | Dashboard 包定义 | `peerDependencies`, `scripts` | L30-L41, L56-L59 | 明确依赖界限与 runtime 构建命令。 |
+| [packages/dashboard/tools/build-transfer.mjs](../../packages/dashboard/tools/build-transfer.mjs) | 便携式 CLI 打包脚本 | `server-only-marker` 插件 | L8-L15 | 证明可通过 esbuild 剔除 `server-only` 打包独立单文件。 |
+| [packages/dashboard/src/adapters/local/imports/exporter.ts](../../packages/dashboard/src/adapters/local/imports/exporter.ts) | 统一导出器 | `exportTokenData`, `deviceId` | L14-L57 | 核心采集聚合函数，增量改造的主切入点。 |
+| [packages/dashboard/src/adapters/local/collectors/agents.ts](../../packages/dashboard/src/adapters/local/collectors/agents.ts) | 7 大来源采集编排 | `collectAiusageAndRawAgentEvents` | L12-L39 | 证明 7 大数据源采集器均为可直接调用的库函数。 |
+| [packages/dashboard/src/adapters/local/imports/store.ts](../../packages/dashboard/src/adapters/local/imports/store.ts) | 导入持久化存储 | `ImportStore`, `readActiveBatches` | L17-L64 | 证明 SQLite WAL 事务可用，但存在全量大 JSON 内存反序列化瓶颈。 |
+| [packages/dashboard/src/adapters/local/imports/matching.ts](../../packages/dashboard/src/adapters/local/imports/matching.ts) | 去重与身份匹配 | `canonicalTransferId`, `identityIndex` | L15-L46 | 增量数据排重与防重放的核心算法依据。 |
+| [packages/dashboard/src/react/hooks/use-dashboard-window.ts](../../packages/dashboard/src/react/hooks/use-dashboard-window.ts) | 前端窗口与轮询调度 | `useDashboardWindow`, `request` | L7-L107 | 确认 60 秒轮询机制、可见性暂停与 `Refresh now` 的触发入口。 |
+| [packages/dashboard/src/next/usage-route.ts](../../packages/dashboard/src/next/usage-route.ts) | 云端 Usage API 路由 | `dashboardUsageGet` | L7-L37 | 明确 `refresh=1` 的当前处理逻辑与 30s 限流机制。 |
+| [apps/web/src/server/auth/sensitive-action.ts](../../apps/web/src/server/auth/sensitive-action.ts) | 敏感操作防护拦截器 | `withSensitiveOwnerAction` | L7-L31 | 证实当前导入提交受 428 二次认证约束，Agent 不能复用此接口。 |
+| [packages/db/prisma/schema.prisma](../../packages/db/prisma/schema.prisma) | PostgreSQL 核心模型 | `OwnerAccount`, `AccessSession` | L116-L255 | 确认无机器/设备 Token 模型，需在此新增 `AgentDevice`。 |
+| [deployment/compose.production.yml](../../deployment/compose.production.yml) | 生产容器编排 | `services.app`, `volumes` | L65-L103 | 确认生产为只读容器，内存受限 768MB，挂载 `/data` 持久卷。 |
+| [deployment/Caddyfile](../../deployment/Caddyfile) | 反向代理配置 | `reverse_proxy`, `request_body` | L50-L108 | 确认原生支持 WSS 升级，单端口 443 入口，流控上限完备。 |
+| [scripts/production-start.mjs](../../scripts/production-start.mjs) | 生产启动脚本 | `next start apps/web` | L28-L33 | 证实 Next.js 以标准子进程运行，不支持直接挂载 WS 路由。 |
 
 ---
 *报告编制完毕。本报告旨在为后续实施规划提供客观代码事实支撑，全文不包含任何未经源码求证的假设。*

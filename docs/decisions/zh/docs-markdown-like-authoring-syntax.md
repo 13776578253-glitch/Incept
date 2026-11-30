@@ -1,586 +1,162 @@
-# Docs Markdown-like 写作语法说明
+# Docs Markdown-like 写作语法
 
-> 历史说明（2026-10-27）：文中的 `style-lab` 指已退役的内部界面。
-> `/[locale]/docs/style-lab` 于 2026-10-15 退役，相关对照表仅保留为历史，不代表当前验证路由。
+本文描述当前 `.docs.md` 写作契约。完整操作步骤见 `docs/runbooks/zh/docs-content-import.md`；导入器的双语实现说明以 `apps/web/src/features/docs/importer/docs-push/README.md` 为准。
 
-## 目标
-
-这份文档说明 `.docs.md` 原始文章如何书写，以及它如何映射到当前 docs block system。
-
-当前链路：
+## 输入与发布链路
 
 ```text
-.docs.md
-  -> markdown-like parser
+.docs.md + 内容根目录内媒体
+  -> Markdown-like parser
   -> DocsImportArticleSource
-  -> validation
-  -> import draft
-  -> preview
-  -> confirm import
+  -> validation / import draft
+  -> Owner Preview
+  -> Confirm
+  -> PostgreSQL
 ```
 
-`.docs.md` 是写作输入层，不是最终数据库结构，也不是页面渲染模型。
+`.docs.md` 是写作输入，不是数据库结构或最终渲染模型。真实文章与原始媒体位于 Git 之外；创建草稿不等于发布，只有 Owner 确认才写入正式数据。
 
-## 推荐原始存储结构
+## 内容根目录与媒体
 
-当前可以先把 docs 原始内容和图片资产从 app 代码目录中解耦出来，按日期组织：
+在 `apps/web/.env.local` 配置绝对的 `DOCS_CONTENT_ROOT`。源文件和本地媒体必须位于该根目录内：
 
 ```text
-docs/
-  2026-06-27/
-    article-a.docs.md
-    article-b.docs.md
-  2026-06-28/
-    article-c.docs.md
-
-docs-image/
-  2026-06-27/
-    article-a/
-      cover.png
-      diagram-01.png
-  2026-06-28/
-    article-c/
-      cover.png
+content-root/
+  article.docs.md
+  assets/cover.png
+  shared/diagram.png
 ```
 
-解释：
-
-| 目录 | 职责 |
-| --- | --- |
-| `docs/` | 存放 `.docs.md` 原始文章。 |
-| `docs-image/` | 存放原始图片、截图、GIF 等媒体资产。 |
-| `apps/web/public/images/docs/` | 当前 Next 页面可直接访问的发布态静态图片目录。 |
-
-重要限制：
-
-当前 parser 只会把图片语法中的 `src` 写入 image block，不会自动复制图片，也不会自动把 `docs-image/...` 发布成网页可访问资源。
-
-所以当前最稳的测试方式是：
+本地图片可使用相对路径，并可引用根目录内的共享媒体：
 
 ```md
-![图片说明](/images/docs/article-slug/cover.png "图片标题")
+![架构图](./assets/cover.png "可选说明")
 ```
 
-并确保实际图片存在于：
-
-```text
-apps/web/public/images/docs/article-slug/cover.png
-```
-
-如果希望写作源文件中使用：
-
-```md
-![图片说明](../../docs-image/2026-06-27/article-a/cover.png)
-```
-
-那需要后续新增 media publish pipeline：
-
-```text
-docs-image 原始资产
-  -> import/publish 时复制或上传
-  -> 生成可访问 URL
-  -> 写入 image.src
-```
-
-当前版本暂不做自动搬运。
+- 支持 `avif`、`gif`、`jpeg`、`jpg`、`png`、`webp`
+- 导入器校验路径和内容哈希，将本地媒体映射到 `/_docs-media/<hash>.<ext>`
+- 普通导入复制新媒体到 Git 忽略的本地预览镜像；`--dry-run` 不写草稿、数据库或媒体
+- `http://` / `https://` 图片保持外链；禁止 `file://` 和离开内容根目录的路径
 
 ## Frontmatter
 
-每篇文章必须以 frontmatter 开头。
+必填字段为 `locale`、`slug`、`title`、`summary`。新文章建议始终提供稳定的 `documentKey`，中英文版本共用该身份。
 
-```md
----
-locale: en
-slug: article-slug
-title: Article Title
-summary: Article summary.
-eyebrow: Optional eyebrow
----
-```
-
-| 字段 | 是否必填 | 当前支持 | 说明 |
-| --- | --- | --- | --- |
-| `locale` | 是 | 是 | 当前通常为 `en` 或 `zh`。 |
-| `slug` | 是 | 是 | 文章 URL slug。 |
-| `title` | 是 | 是 | 页面标题。 |
-| `summary` | 是 | 是 | 页面描述。 |
-| `eyebrow` | 否 | 是 | 页面标题上方的小标签。 |
-| `seoTitle` | 否 | 是 | SEO 标题。 |
-| `seoDescription` | 否 | 是 | SEO 描述。 |
-| `publishedAt` | 否 | 是 | 发布时间。 |
-| `kind` | 否 | 是 | `article` / `reference` / `note`。 |
-| `layoutMode` | 否 | 仅 `contentOnly` | Markdown-like v1 只支持单文章阅读页。 |
-| `accessRole` | 否 | 是 | `guest` / `member` / `pro`。 |
-| `routeType` | 否 | 仅 `singleArticle` | v1 不支持 collection article。 |
-| `documentKey` | 否 | 未支持 | 后续用于多语言关联。 |
-
-默认值：
-
-| 字段 | 默认值 |
+| 字段 | 当前契约 |
 | --- | --- |
-| `routeType` | `singleArticle` |
-| `kind` | `article` |
-| `layoutMode` | `contentOnly` |
-| `accessRole` | `guest` |
+| `documentKey` | 可选的小写连字符稳定身份，用于关联 locale 版本 |
+| `locale` | `en` 或 `zh` |
+| `routeType` | 默认 `singleArticle`；合集文章为 `collectionArticle` |
+| `slug` | 当前 locale 的路由 slug |
+| `title` / `summary` / `eyebrow` | 页面与列表元数据 |
+| `publishedAt` | 可选；省略时使用导入时间，首次发布历史保留该值 |
+| `kind` | `article` / `reference` / `note`；note 进入 `/{locale}/notes/{slug}` |
+| `layoutMode` | 单文章默认 `contentOnly`，也可为 `sidebar`；合集固定 `sidebar` |
+| `accessRole` | `guest` / `pro` / `private`，默认 `guest` |
+| `isListed` | 单文章默认 `true`；`false` 创建不公开列出的 Docs 内容 |
+| `seoTitle` / `seoDescription` | 可选搜索元数据 |
 
-## Section
+合集文章还需要 `collectionKey`、`collectionSlug`、`collectionTitle` 和整数 `position`。同一 `documentKey` 的 locale 版本必须保持合集身份和位置一致；同一合集及其中文章使用相同 `accessRole`。
 
-一级标题 `#` 映射为 docs section。
+目录批次中，带连续数字前缀的 `.docs.md` 成为文章节点，带数字前缀的目录成为 folder；同级从 `01` 开始连续编号，folder 最多三层。`assets` 等无编号目录不进入导航树。移动文件不改变 `documentKey`。
+
+## 正文结构
+
+`#` 创建 Docs section，`##`–`####` 创建当前 section 内的正文标题。内容必须位于 section 中。
 
 ```md
-# Opening section
+# 概述
+
+## 背景
+
+普通段落包含 [链接](https://example.com)、`inline code`、==高亮== 和 ~~删除文字~~。
 ```
 
-映射结果：
-
-```text
-section.title = Opening section
-section.id = opening-section
-```
-
-规则：
-
-| 规则 | 说明 |
+| 写法 | 结果 |
 | --- | --- |
-| 必须先写 section | 内容块必须出现在 `#` section 后面。 |
-| section 不能为空 | 每个 section 至少要有一个 block。 |
-| `#` 不是 heading block | 它是页面正文的 section 分组。 |
+| 普通文本 | 段落；连续非空行合并 |
+| `{paragraph variant=lead spacing=relaxed} 文本` | 带层级和间距的段落 |
+| `- item` / `1. item` | 无序或有序列表 |
+| `- [ ] item` / `- [x] item` | 单层级 Checklist |
+| `> quote` | 引用；连续引用行合并 |
+| `:::callout ...` | 提示框 |
+| 代码围栏 | 带语言、caption 和 variant 的代码块 |
+| `---` / `--- {variant=spacious}` | 分割线 |
+| `![alt](src "caption")` | 图片块 |
+| `:::html ...` | 沙箱 HTML / Canvas / Three.js 可视化 |
 
-## Heading Block
+### 段落与行内语法
 
-当前基础语法：
+段落 `variant` 支持 `default`、`lead`、`muted`；`spacing` 支持 `default`、`relaxed`。
 
-```md
-## Default heading level 2
-### Default heading level 3
-#### Default heading level 4
-```
+行内支持普通文字、链接、inline code、`==mark==`、`~~delete~~` 和 `$…$` 行内公式。Bold 和 italic Markdown 语法不受支持，解析器会报告源行而不是猜测转换。
 
-当前映射：
-
-| 语法 | level | 当前 variant |
-| --- | --- | --- |
-| `##` | 2 | `default` |
-| `###` | 3 | `default` |
-| `####` | 4 | `default` |
-
-style-lab 中已有但 Markdown-like 尚未完整写入的 heading variant：
-
-| style-lab 样式 | 当前 Markdown-like 状态 |
-| --- | --- |
-| `display` | 未支持语法 |
-| `default` | 默认支持 |
-| `compact` | 未支持语法 |
-| `subtle` | 未支持语法 |
-
-建议后续语法：
+### Callout
 
 ```md
-## {variant=display} Display heading level 1/2/3/4
-## {variant=default} Default heading level 1/2/3/4
-### {variant=compact} Compact heading level 1/2/3/4
-#### {variant=subtle} Subtle heading level 1/2/3/4
-```
-
-当前 parser 尚未实现这个 heading attributes 语法。
-
-## Paragraph Block
-
-普通段落：
-
-```md
-This is a standard paragraph.
-```
-
-带样式段落：
-
-```md
-{paragraph variant=lead spacing=relaxed} This lead paragraph opens the section.
-{paragraph variant=muted spacing=default} This muted paragraph is secondary context.
-```
-
-当前支持：
-
-| 参数 | 可选值 | 说明 |
-| --- | --- | --- |
-| `variant` | `default` / `lead` / `muted` | 控制段落视觉层级。 |
-| `spacing` | `default` / `relaxed` | 控制段落行距节奏。 |
-
-style-lab 覆盖状态：
-
-| style-lab 样式 | 当前 Markdown-like 状态 |
-| --- | --- |
-| lead + relaxed | 支持 |
-| default + default | 支持 |
-| default + relaxed | 支持 |
-| muted + default | 支持 |
-| inline link | 支持 |
-| inline mark | 支持 |
-| inline delete | 支持 |
-| inline code | 支持 |
-| strong / bold | 未支持，当前会报错 |
-| italic | 未支持，当前会报错 |
-
-## Inline 语法
-
-```md
-This paragraph includes [a link](https://openai.com), ==marked text==, ~~deleted text~~, and `inlineCode`.
-```
-
-| 语法 | 映射 |
-| --- | --- |
-| 普通文字 | `text` |
-| `[label](href)` | `link` |
-| `` `code` `` | `inlineCode` |
-| `==mark==` | `mark` |
-| `~~delete~~` | `delete` |
-| `**bold**` | 未支持 |
-| `_italic_` / `*italic*` | 未支持 |
-
-## List Block
-
-无序列表：
-
-```md
-- First item.
-- Second item.
-```
-
-有序列表：
-
-```md
-1. First step.
-2. Second step.
-```
-
-当前映射：
-
-| 语法 | listStyle | 当前 variant |
-| --- | --- | --- |
-| `- item` | `unordered` | `default` |
-| `1. item` | `ordered` | `default` |
-
-style-lab 中已有但 Markdown-like 尚未完整写入的 list variant：
-
-| style-lab 样式 | 当前 Markdown-like 状态 |
-| --- | --- |
-| unordered default | 支持 |
-| ordered default | 支持 |
-| unordered emphasis | 未支持语法 |
-| ordered emphasis | 未支持语法 |
-
-建议后续语法：
-
-```md
-:::list style=unordered variant=emphasis
-- First emphasized item.
-- Second emphasized item.
+:::callout tone=tip variant=soft title="写作提示"
+放置一段需要从正文节奏中突出的简短说明。
 :::
 ```
 
-当前 parser 尚未实现 list container attributes。
+`tone` 为 `note`、`tip`、`attention`、`warning`、`meta`；`variant` 为 `default`、`soft`、`context`。Callout 当前不是通用嵌套容器，不要假定其中支持任意块或行内语法。
 
-## Checklist Block
-
-```md
-- [x] Completed task.
-- [ ] Open task.
-```
-
-当前映射：
-
-| 语法 | checked | 当前 variant |
-| --- | --- | --- |
-| `- [x] item` | `true` | `default` |
-| `- [ ] item` | `false` | `default` |
-
-style-lab 中已有但 Markdown-like 尚未完整写入的 checklist variant：
-
-| style-lab 样式 | 当前 Markdown-like 状态 |
-| --- | --- |
-| default mixed | 支持 |
-| default completed | 支持 |
-| emphasis mixed | 未支持语法 |
-| emphasis completed | 未支持语法 |
-
-建议后续语法：
-
-```md
-:::checklist variant=emphasis
-- [ ] Important open task.
-- [x] Important completed task.
-:::
-```
-
-当前 parser 尚未实现 checklist container attributes。
-
-## Callout Block
-
-```md
-:::callout tone=tip variant=soft title="Writing tip"
-Use callouts for short context that should stand apart from the main paragraph rhythm.
-:::
-```
-
-当前支持：
-
-| 参数 | 可选值 |
-| --- | --- |
-| `tone` | `note` / `tip` / `attention` / `warning` / `meta` |
-| `variant` | `default` / `soft` / `context` |
-| `title` | 任意字符串 |
-
-style-lab 覆盖状态：
-
-| style-lab 样式 | 当前 Markdown-like 状态 |
-| --- | --- |
-| note default | 支持 |
-| tip soft | 支持 |
-| tip context | 支持 |
-| attention default | 支持 |
-| warning default | 支持 |
-| meta default | 支持 |
-
-限制：
-
-| 限制 | 说明 |
-| --- | --- |
-| 不支持嵌套 block | callout 内部当前只会变成纯文本。 |
-| 不支持 inline 解析 | callout text 当前不会拆成 inline content。 |
-
-## Quote Block
-
-```md
-> A useful docs block system feels editorial before it feels feature-rich.
-> Keep quotes short enough to preserve momentum.
-```
-
-当前支持：
-
-| 能力 | 状态 |
-| --- | --- |
-| 多行 quote 合并 | 支持 |
-| attribution / 出处 | 未支持语法 |
-
-style-lab 中已有但 Markdown-like 尚未完整写入：
-
-| style-lab 样式 | 当前 Markdown-like 状态 |
-| --- | --- |
-| quote with attribution | 未支持 attribution |
-| quote without attribution | 支持 |
-
-建议后续语法：
-
-```md
-> Quote text.
-> -- Quote source
-```
-
-当前 parser 尚未实现 attribution。
-
-## Divider Block
-
-标准分割线：
-
-```md
----
-```
-
-带间距变体：
-
-```md
---- {variant=spacious}
-```
-
-当前支持：
-
-| 参数 | 可选值 |
-| --- | --- |
-| `variant` | `default` / `spacious` |
-
-style-lab 覆盖状态：
-
-| style-lab 样式 | 当前 Markdown-like 状态 |
-| --- | --- |
-| default divider | 支持 |
-| spacious divider | 支持 |
-
-## Code Block
-
-```md
-```ts caption="DocsImportArticleSource target" variant=block
-type DocsImportArticleSource = {
-  meta: DocsImportArticleMeta;
-  body: DocsImportArticleBody;
-};
-```
-```
-
-紧凑代码块：
-
-```md
-```bash caption="CLI commands" variant=compact
-pnpm docs:import --file path/to/article.docs.md
-```
-```
-
-当前支持：
-
-| 参数 | 可选值 |
-| --- | --- |
-| language | fence 后的语言名，如 `ts` / `bash` / `json` |
-| `caption` | 任意字符串 |
-| `variant` | `block` / `compact` |
-
-style-lab 覆盖状态：
-
-| style-lab 样式 | 当前 Markdown-like 状态 |
-| --- | --- |
-| block multiline code | 支持 |
-| compact command code | 支持 |
-| block long-line code | 支持 |
-
-## Image Block
-
-当前基础语法：
-
-```md
-![图片说明](/images/docs/article-slug/cover.png "图片标题")
-```
-
-映射：
-
-| Markdown 字段 | image block 字段 |
-| --- | --- |
-| `alt` | `alt` |
-| `src` | `src` |
-| `"caption"` | `caption` |
-
-当前支持：
-
-| 能力 | 状态 |
-| --- | --- |
-| PNG/JPG/WebP/GIF URL | 理论支持，取决于前端可访问 URL。 |
-| caption | 支持 |
-| alt 必填 | 支持校验 |
-| 本地相对路径自动发布 | 未支持 |
-| 图片上传 | 未支持 |
-| 图片压缩/转码 | 未支持 |
-
-如果采用解耦目录：
-
-```text
-docs-image/2026-06-27/article-a/cover.png
-```
-
-建议后续新增一种 source-only 写法：
-
-```md
-![图片说明](./cover.png "图片标题")
-```
-
-然后由 media pipeline 解析为：
-
-```text
-/images/docs/article-a/cover.png
-```
-
-当前 parser 尚未实现这个相对路径解析和复制发布流程。
-
-## HTML Visualization Block（`:::html`）
-
-自 Batch 2 起，Markdown-like 支持通过 `:::html` 围栏嵌入极简无控件的 HTML / Canvas / Three.js 交互可视化块：
+### 代码
 
 ````md
-:::html title="Rotating Cube" height="420" caption="Three.js wireframe cube"
+```ts variant=compact caption="示例"
+export const answer = 42;
+```
+````
+
+代码围栏保留源文本；高亮、亮暗主题和护眼配色由 Docs 渲染器处理。
+
+### 数学与表格
+
+行内公式使用 `$…$`，可用于段落、列表、引用、正文标题和表格单元格。
+
+展示公式以独立 `$$` 行开始和结束，可在关闭前使用 `\tag{M0-01}`。编号显示在公式右侧，并可通过 `#eq-m0-01` 链接。tag 允许字母、数字、点和连字符，在同一文章内忽略大小写保持唯一。
+
+表格每行以 `|` 开始和结束，包含表头和每列至少三个连字符的分隔行。`:---`、`:---:`、`---:` 控制对齐；未显式指定的列居中。每个数据行必须具有相同列数，空单元格也保留分隔符。普通文本中的字面值竖线写成 `\|`；公式和 inline code 内的竖线留在单元格中。
+
+### HTML 可视化
+
+````md
+:::html title="Orbiting Cube" height="420" caption="交互示例"
 <!doctype html>
-<html>
-  <body>
-    <canvas id="scene"></canvas>
-    <script type="module">
-      import * as THREE from 'https://esm.sh/three@0.170.0';
-      // 宿主会通过 postMessage 同步亮暗主题与强调色
-      window.addEventListener('message', (event) => {
-        if (event.data?.type === 'incept:theme') {
-          document.documentElement.dataset.theme = event.data.theme;
-        }
-      });
-    </script>
-  </body>
-</html>
+<html><body><canvas id="scene"></canvas></body></html>
 :::
 ````
 
-也支持引用同目录或同级 `assets/` 下的 `.html` / `.htm` 文件：
+也可引用同目录或同级 `assets/` 内的 `.html` / `.htm`：
 
 ```md
-:::html src="./scene.html" height="380" :::
+:::html src="./scene.html" height="380" caption="本地可视化" :::
 ```
 
-| 约束项 | 说明 |
-| --- | --- |
-| 参数 | `title`（可选）、`height`（`120`–`1200` 整数，默认 `380`，支持 `px` 后缀）、`caption`（可选）、`src`（可选本地 `.html`/`.htm` 路径）。 |
-| 内容来源 | 内联正文与 `src` 互斥，必须二选一非空；UTF-8 大小上限 `512 KB`，`src` 不得离开 `DOCS_CONTENT_ROOT`。 |
-| 沙箱安全 | 前端渲染为极简无工具栏 `<iframe sandbox="allow-scripts" loading="lazy" referrerPolicy="no-referrer">`，严禁启用 `allow-same-origin`。 |
-| 主题通知 | 加载完成及全站 `data-theme` / `data-accent` 变化时，向容器发送 `{ type: 'incept:theme', theme, accent }`。 |
+- 参数为 `title`、`height`、`caption`、`src`；height 为 120–1200 的整数，默认 380，可带 `px`
+- 内联正文与 `src` 互斥，必须二选一且非空；UTF-8 最大 512 KB，`src` 不得离开内容根目录
+- 使用 `<iframe sandbox="allow-scripts" loading="lazy" referrerPolicy="no-referrer">`，不启用 `allow-same-origin`
+- 加载及主题变化时，宿主通过 `postMessage` 发送 `{ type: 'incept:theme', theme, accent }`
 
-## GIF / Video / Embed
+## 不支持的语法
 
-当前状态：
+解析器对以下语法给出带源行的错误，不做静默降级：
 
-| 类型 | 当前建议 |
-| --- | --- |
-| GIF | 可以先作为 image block 使用，只要 URL 可访问。 |
-| 交互式 HTML / Three.js | 使用 `:::html ... :::` 沙箱块承载。 |
-| MP4 / WebM | 不建议塞进 image block，后续新增 video block。 |
-| YouTube / Bilibili / iframe | 当前不支持，后续做 embed block，并加白名单。 |
-| 正文顶层原始 HTML / iframe | 当前禁止（未包裹在 `:::html` 中的原始 `<tag>` 会报错 `unsupported_html`）。 |
+- `:::html` 之外的原始 HTML 标签
+- Bold / italic Markdown
+- 多行或嵌套 Checklist
+- Heading attributes、list/checklist emphasis container、quote attribution
+- 原生视频或第三方视频/embed；它们需要单独块契约
 
-建议后续语法：
+## 校验与确认
 
-```md
-:::video src="/videos/docs/article-slug/demo.mp4" poster="/images/docs/article-slug/poster.png" title="Demo video"
-:::
+```powershell
+pnpm docs:check-markdown-like
+pnpm docs:check-media
+pnpm docs:check-code-highlighting
+pnpm docs:import --file <source> --dry-run
+pnpm docs:import --dir <collection-directory> --dry-run
 ```
 
-```md
-:::embed provider=youtube url="https://www.youtube.com/watch?v=xxx" title="Demo"
-:::
-```
-
-什么时候考虑图床或外部媒体服务：
-
-| 条件 | 建议 |
-| --- | --- |
-| 图片/GIF 体积明显拖慢 repo | 考虑 R2/S3/OSS + CDN。 |
-| 视频开始进入正式文章 | 使用对象存储或视频平台，不建议进 Git。 |
-| 非开发者也需要上传素材 | 做后台上传入口。 |
-| 需要替换、压缩、审计素材 | 建立 media asset 管理层。 |
-
-## 当前未写入 Markdown-like 的 style-lab 能力
-
-| 能力 | block system 已有 | style-lab 已展示 | Markdown-like 当前状态 |
-| --- | --- | --- | --- |
-| heading `display` | 是 | 是 | 未支持语法 |
-| heading `compact` | 是 | 是 | 未支持语法 |
-| heading `subtle` | 是 | 是 | 未支持语法 |
-| list `emphasis` | 是 | 是 | 未支持语法 |
-| checklist `emphasis` | 是 | 是 | 未支持语法 |
-| quote attribution | 是 | 是 | 未支持语法 |
-| image 本地相对路径 | block 可承载 URL | 未专门展示 | 未支持发布流程 |
-| video block | 否 | 否 | 未支持 |
-| embed block | 否 | 否 | 未支持 |
-| table block | 否 | TODO | 未支持 |
-| bold / italic inline | 否 | TODO | 当前严格报错 |
-
-## 建议下一步实现顺序
-
-| 优先级 | 内容 | 原因 |
-| --- | --- | --- |
-| P0 | 文档先统一使用可访问 URL 图片 | 保证当前导入和预览稳定。 |
-| P1 | 支持 heading attributes | 补齐截图里 heading system 的样式差异。 |
-| P1 | 支持 list/checklist container attributes | 补齐 emphasis 列表样式。 |
-| P1 | 支持 quote attribution | 补齐 style-lab 引用样式。 |
-| P2 | 设计 media publish pipeline | 让 `docs-image/` 原始资产自动发布为可访问 URL。 |
-| P3 | 新增 video/embed block | 处理 GIF 以外的非文本媒体。 |
-
+非 dry-run 目录导入会创建批次草稿并输出 Preview URL，仍不会直接发布。确认操作要求 Owner、有效草稿、同源和当前发布鉴权策略；普通 Owner 的合集确认不因旧文档而额外假定 TOTP。

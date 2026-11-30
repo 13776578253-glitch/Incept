@@ -22,4 +22,4 @@
 
 今日 00:24 远端只读预检：可用内存 1,088,188,416 bytes（约 1.01 GiB），低于 1.5 GiB 门槛。生产 v2 App/Caddy/gateway/PG 均 healthy；旧 staging 运行且共挂生产可写目录，旧辅助恢复 PG 已 exited/unhealthy。本轮没有停止或修改容器。
 
-需先决定扩容或独立验收主机，再冻结种子卷填充和传输方案，单独申请远端部署。完整模板及保卷回滚见 `docs/plans/2026-10-20-production-preparation.md`。沿用 Plan A：迁移审阅与重演、独立远端验收、正式授权和 Owner 确认、迁移切换，最后才申请启用正式 Agent。
+需先决定扩容或独立验收主机，再冻结种子卷填充和传输方案，单独申请远端部署。完整模板及保卷回滚见 原 2026-10-20 生产准备计划（已退役），最终成果见 `docs/finish-task/2026-10-20-final-release.md`。沿用 Plan A：迁移审阅与重演、独立远端验收、正式授权和 Owner 确认、迁移切换，最后才申请启用正式 Agent。

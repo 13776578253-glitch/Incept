@@ -2,7 +2,7 @@
 
 日期：2026-10-16，Asia/Singapore。源码基线：`aef64f4`，分支 `codex/production-readiness`。
 
-本页承接 [Phase 0 决策](sync-agent-phase0-decisions.md)、[Phase 0B 契约](sync-agent-phase0b-contract.md) 和 [Phase 0B 证明](sync-agent-phase0b-proof.md)。架构顺序遵守 [正式计划](../plans/incept-sync-agent-implementation-plan.md) R1～R5；本次用户授权将 B1 收敛为有限的来源连续性。Phase 0/0B 文件和业务运行时代码保持原样。本轮停在研究、合成证据适配器与隔离测试；准入结果见 [Phase 0C proof](sync-agent-phase0c-proof.md)。
+本页承接 [Phase 0 决策](sync-agent-phase0-decisions.md)、[Phase 0B 契约](sync-agent-phase0b-contract.md) 和 [Phase 0B 证明](sync-agent-phase0b-proof.md)。架构顺序遵守 原正式计划（已退役，成果由后续 Phase proof 和发布记录承接） R1～R5；本次用户授权将 B1 收敛为有限的来源连续性。Phase 0/0B 文件和业务运行时代码保持原样。本轮停在研究、合成证据适配器与隔离测试；准入结果见 [Phase 0C proof](sync-agent-phase0c-proof.md)。
 
 ## 1. 保证的精确定义
 

@@ -26,24 +26,28 @@ pnpm docs:import --dir <collection-directory> [--replace] [--dry-run]
 
 ## 2. 配置内容根目录
 
-在未跟踪的 `apps/web/.env.local` 中配置绝对路径：
+在未跟踪的 `apps/web/.env.local` 中配置内容根目录。该值属于本机配置，不要提交到仓库：
 
 ```env
-DOCS_CONTENT_ROOT="D:\\Desktop\\docs-push"
+DOCS_CONTENT_ROOT="<你的内容目录绝对路径>"
 ```
 
-该目录可以放在仓库外，例如：
+该目录可以放在仓库外。常见的本地布局是把内容目录与检出目录并列：
 
 ```text
-D:\Desktop\docs-push\
-├─ 2026-09-02\
-│  └─ first-article.docs.md
-└─ account-access\
-   ├─ 01-overview.docs.md
-   └─ 02-identity\
-      ├─ 01-principal.docs.md
-      └─ 02-session.docs.md
+<上级目录>/
+├─ Incept/                     # 本仓库
+└─ docs-push/                  # DOCS_CONTENT_ROOT
+   ├─ 2026-09-02/
+   │  └─ first-article.docs.md
+   └─ account-access/
+      ├─ 01-overview.docs.md
+      └─ 02-identity/
+         ├─ 01-principal.docs.md
+         └─ 02-session.docs.md
 ```
+
+下文出现的路径示例均按此布局书写，实际使用时替换为你自己的根目录。
 
 `--file` 和 `--dir` 可以接收内容根目录下的相对路径，也可以接收绝对路径：
 
@@ -110,7 +114,7 @@ pnpm docs:import --file 2026-09-02/first-article.docs.md
 
 CLI 会输出 Preview URL。使用 Owner session 打开该 URL，检查标题、正文、代码高亮和图片，然后点击 `Confirm import`。
 
-创建 draft 不等于发布。只有 Owner 在 Preview 页面确认后，文章才会写入数据库。
+创建 draft 不等于发布。只有 Owner 在 Preview 页面确认后，文章才会写入数据库。确认要求有效 Owner 会话、同源校验并记录发布审计；2026-11-15 起普通导入确认不再额外要求近期 TOTP，其他敏感操作的近期验证策略不受此规则影响。
 
 ### 3.4 更新单篇文章
 
@@ -223,7 +227,7 @@ pnpm docs:import --dir account-access --dry-run
 
 ```text
 Docs collection directory scan
-- Directory: D:\Desktop\docs-push\account-access
+- Directory: <DOCS_CONTENT_ROOT>/account-access
 - Collection key: account-access
 - Locale: zh
 - Articles: 4
@@ -257,6 +261,8 @@ pnpm docs:import --dir account-access
 - `Batch changes` 中的变化类型。
 
 确认后，合集中的 folder、article、locale 和发布事件会在一个数据库事务中写入。任一文章或 folder 写入失败，整批回滚。
+
+当前 `renamed` 和 `removed` 预览状态均已实现。单 locale `--replace` 与共享 `nodeKey` 的跨语言收缩仍是 B-14 验收边界；在真实双语内容验证前，不要把单语言删除结果当作另一语言也可以安全停用。
 
 ## 5. 合集更新、diff 与重命名
 

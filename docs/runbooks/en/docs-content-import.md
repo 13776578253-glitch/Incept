@@ -26,24 +26,28 @@ pnpm docs:import --dir <collection-directory> [--replace] [--dry-run]
 
 ## 2. Configure The Content Root
 
-Set an absolute path in the untracked `apps/web/.env.local`:
+Set the content root in the untracked `apps/web/.env.local`. Keep this value in your own local configuration; never commit a workstation path:
 
 ```env
-DOCS_CONTENT_ROOT="D:\\Desktop\\docs-push"
+DOCS_CONTENT_ROOT="<absolute path to your content directory>"
 ```
 
-That directory may live outside the repository, for example:
+That directory may live outside the repository. A common local layout puts it beside the checkout:
 
 ```text
-D:\Desktop\docs-push\
-├─ 2026-09-02\
-│  └─ first-article.docs.md
-└─ account-access\
-   ├─ 01-overview.docs.md
-   └─ 02-identity\
-      ├─ 01-principal.docs.md
-      └─ 02-session.docs.md
+<parent directory>/
+├─ Incept/                     # this repository
+└─ docs-push/                  # DOCS_CONTENT_ROOT
+   ├─ 2026-09-02/
+   │  └─ first-article.docs.md
+   └─ account-access/
+      ├─ 01-overview.docs.md
+      └─ 02-identity/
+         ├─ 01-principal.docs.md
+         └─ 02-session.docs.md
 ```
+
+The printed paths below follow that layout; substitute your own root.
 
 `--file` and `--dir` accept either a path relative to the content root or an absolute path:
 
@@ -110,7 +114,7 @@ pnpm docs:import --file 2026-09-02/first-article.docs.md
 
 The CLI prints a Preview URL. Open it in an Owner session, check the title, body, code highlighting and images, then click `Confirm import`.
 
-Creating a draft is not publication. The article reaches the database only after the Owner confirms on the Preview page.
+Creating a draft is not publication. The article reaches the database only after the Owner confirms on the Preview page. Confirmation requires a valid Owner session, same-origin validation and a publication audit. Since 2026-11-15, ordinary import confirmation no longer adds a recent-TOTP requirement; recent verification for other sensitive actions is unaffected.
 
 ### 3.4 Update A Single Article
 
@@ -223,7 +227,7 @@ Expected output includes:
 
 ```text
 Docs collection directory scan
-- Directory: D:\Desktop\docs-push\account-access
+- Directory: <DOCS_CONTENT_ROOT>/account-access
 - Collection key: account-access
 - Locale: zh
 - Articles: 4
@@ -257,6 +261,8 @@ The command creates one batch draft and prints a Preview URL. In the page the Ow
 - the change types in `Batch changes`
 
 After confirmation, the collection's folders, articles, locale rows and publication events are written inside a single database transaction. If any article or folder write fails, the whole batch rolls back.
+
+Both `renamed` and `removed` preview states are implemented. Single-locale `--replace` with shared `nodeKey` values remains the B-14 cross-locale acceptance boundary. Until real bilingual content verifies it, do not assume that deactivating a node in one language is safe for the other.
 
 ## 5. Collection Updates, Diff And Renames
 

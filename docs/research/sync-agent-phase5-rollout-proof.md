@@ -1,6 +1,6 @@
 # Sync Agent Phase 5：上线准备与隔离验收
 
-日期：2026-10-17。生产操作：**未执行，等待 Owner 一次批准**。范围为本地代码、正式部署模板、Windows ZIP 与隔离完整站点。原始数值见 [phase5-evidence.json](sync-agent-phase5-evidence.json)，执行步骤见 [production rollout runbook](../runbooks/sync-agent-production-rollout.md)。
+日期：2026-10-17。生产操作：**未执行，等待 Owner 一次批准**。范围为本地代码、正式部署模板、Windows ZIP 与隔离完整站点。原始数值见 [phase5-evidence.json](sync-agent-phase5-evidence.json)，执行步骤见 [production rollout runbook](../runbooks/zh/sync-agent-production-rollout.md)。
 
 ## 分项结论
 

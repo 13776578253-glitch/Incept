@@ -1,6 +1,6 @@
 # Incept Sync Agent Phase 1：增量存储与 v1 兼容层验收
 
-日期：2026-10-16，Asia/Singapore。分支 `codex/production-readiness`，HEAD `aef64f4`。本轮遵守 [Phase 1 执行计划](../plans/incept-sync-agent-phase1-execution-plan.md)，并沿用 [Phase 0C 有限准入](sync-agent-phase0c-evidence.md)；旧计划中的暂停结论由本轮授权替代。
+日期：2026-10-16，Asia/Singapore。分支 `codex/production-readiness`，HEAD `aef64f4`。本轮遵守 原 Phase 1 执行计划（已退役，成果由本 proof 承接），并沿用 [Phase 0C 有限准入](sync-agent-phase0c-evidence.md)；旧计划中的暂停结论由本轮授权替代。
 
 ## 1. 阶段结果与停止位置
 

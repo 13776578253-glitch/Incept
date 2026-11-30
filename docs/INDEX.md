@@ -115,9 +115,11 @@ flight.
 - a plan that is finished has no home here; its outcome is recorded as a `finish-task/`
   record and any stable rule it produced moves to `decisions/`
 
-No plan is currently active. The 2026-10-16 post-launch plan was executed through the
-2026-10-27 releases; its outcome is recorded in `finish-task/` and the remaining verification
-is in `current-task/`. Finished plans move to `docs/finish-task/`.
+The current large-plan reference is `plans/2026-11-28-p2-sync-integrity-and-codex-recovery-plan.md`.
+Its active verification slice is `current-task/2026-11-29-sync-integrity-remaining.md`; the current
+operations checklist is `current-task/2026-11-28-production-operations-todo.md`. A finished plan
+leaves this directory after its outcome is recorded in `finish-task/` and any durable evidence is
+explicitly reclassified under `research/`.
 
 ### `finish-task/`
 
@@ -131,9 +133,21 @@ Examples:
 
 ### `research/`
 
-Stores phase proofs, benchmark/evidence artifacts and rollout research. They are read-only
-references, not plans or decisions. Evidence files keep their dated run names and may point at
-historical tools now kept under `scripts/archive/`.
+Stores phase proofs, benchmark/evidence artifacts, rollout research and recovered Git-only text
+evidence. They are read-only references, not active plans or current decisions. Evidence files keep
+their dated run names and identify their source branch/tag and subsequent replacement when recovered
+from outside main. Do not import generated screenshots, metrics or experimental code merely to make
+an old evidence link resolve.
+
+### `performance/`
+
+Stores dated performance investigations and measurements. Expected improvements are not measured
+results; each document must identify its source revision and environment.
+
+### `audit/`
+
+Stores focused repository/integration corrections and audit conclusions that are not general research
+reports. Current operational status still belongs in `NEXT.md` or the active task, not in an old audit.
 
 ### `history/`
 
@@ -143,8 +157,8 @@ It holds two kinds of material, described below.
 #### `history/dbml/`
 
 Every snapshot is dated and named `<date>-<subject>.dbml`. The current model snapshot is
-`2026-11-04-current-database-schema.dbml`; older ones are kept as history and are not the
-current model.
+`2026-11-29-current-database-schema.dbml`; older ones are kept as history and are not the
+current model. A snapshot is refreshed after schema changes such as Docs curation or a new sync source.
 
 #### `history/decisions/`
 
@@ -161,7 +175,7 @@ Current contents:
 
 | Archived document | Superseded by |
 | --- | --- |
-| `docs-database-draft.md` (en + zh) and `dbml/2026-05-06-docs-database-draft.dbml` | The shipped schema; see `packages/db/prisma/schema.prisma` and the 2026-11-04 snapshot |
+| `docs-database-draft.md` (en + zh) and `dbml/2026-05-06-docs-database-draft.dbml` | The shipped schema; see `packages/db/prisma/schema.prisma` and the 2026-11-29 snapshot |
 | `docs-prisma-postgres-workflow.md` (en + zh) | `decisions/*/prisma-basics-and-evolution.md` and `decisions/*/db-layer-architecture-rules.md` |
 | `docs-authoring-markdown-like-rules.md` (zh) | `decisions/zh/docs-markdown-like-authoring-syntax.md` and the docs-push README |
 | `docs-import-flow-rules.md` (zh) | `runbooks/*/docs-content-import.md` |
@@ -198,22 +212,21 @@ Current content import manuals:
 
 Current infrastructure and deployment manuals:
 
-- `docs/runbooks/en/local-postgres-docker-setup.md`
-- `docs/runbooks/zh/local-postgres-docker-setup.md`
-- `docs/runbooks/en/production-deployment.md`
-- `docs/runbooks/zh/production-deployment.md`
-- `docs/runbooks/zh/local-artifacts.md`
-- `docs/runbooks/zh/owner-account-aegis.md`
+- `docs/runbooks/{en,zh}/local-postgres-docker-setup.md`
+- `docs/runbooks/{en,zh}/production-deployment.md`
+- `docs/runbooks/{en,zh}/dashboard-reference-pricing.md`
+- `docs/runbooks/{en,zh}/local-artifacts.md`
+- `docs/runbooks/{en,zh}/owner-account-aegis.md`
+- `docs/runbooks/{en,zh}/sync-schema-rollback.md`
 
-Current workflow manuals:
+Current workflow and historical rollout manuals:
 
-- `docs/runbooks/zh/multi-ai-worktrees.md`
-- `docs/runbooks/en/multi-ai-worktrees.md`
+- `docs/runbooks/{en,zh}/multi-ai-worktrees.md`
+- `docs/runbooks/{en,zh}/sync-agent-production-rollout.md`
+- `docs/runbooks/{en,zh}/sync-agent-phase5-owner-authorization.md`
 
-Current flat runbooks (single-language, tracked in the bilingual gaps below):
-
-- `docs/runbooks/sync-agent-production-rollout.md`
-- `docs/runbooks/sync-agent-phase5-owner-authorization.md`
+The Phase 5 manuals are historical procedures and link to the current production runbook rather than
+granting new authorization.
 
 ### `decisions/`
 
@@ -225,6 +238,21 @@ Examples:
 - db layer architecture rules
 - data model decisions
 - workflow decisions that should remain stable
+
+### Why this repository keeps authoring material outside `docs/`
+
+`docs/` documents Incept itself: product code, operations and content-pipeline mechanics. Two kinds
+of material deliberately live outside it, at the repository root:
+
+- `authoring/` — writing rules and archives for articles published *through* Incept, such as the
+  `authoring/nlp-series/` playbook, module archives, handoff prompts and staged figures. These are
+  authoring artifacts, not Incept engineering records, so they must not be mixed into
+  `current-task/`, `finish-task/` or `runbooks/`.
+- `notes/` — records about third-party tooling or the developer's own machine that produced no
+  Incept code or production outcome.
+
+Both are Git-tracked so the material stays durable, and both are excluded from the Docs link sweep
+because they do not describe the product.
 
 ### Why there is no `modules/` layer
 
@@ -259,19 +287,12 @@ Rules:
 - do not mix `en` and `zh` in the same directory level
 - when adding a new stable human-facing doc, plan for both language versions
 
-### Known bilingual gaps
+### Bilingual coverage
 
-Documents with no counterpart in the other language. They are listed here so the gap is
-visible rather than silently tolerated; adding the missing version is the fix.
-
-| Document | Missing version | Area |
-| --- | --- | --- |
-| `docs/decisions/zh/docs-markdown-like-authoring-syntax.md` | English | Decisions |
-| `docs/decisions/en/account-and-access-design.md` | Chinese | Decisions |
-| `docs/runbooks/zh/local-artifacts.md` | English | Runbooks |
-| `docs/runbooks/zh/owner-account-aegis.md` | English | Runbooks |
-| `docs/runbooks/sync-agent-production-rollout.md` | Bilingual counterpart | Runbooks |
-| `docs/runbooks/sync-agent-phase5-owner-authorization.md` | Bilingual counterpart | Runbooks |
+Current stable runbooks and decisions have matching `en/` and `zh/` files. The two zh files
+`docs-authoring-markdown-like-rules.md` and `docs-import-flow-rules.md` are archival pointers, not
+untranslated current decisions; their English archived bodies live under `history/decisions/en/`.
+New stable docs must land with both language versions in the same change.
 
 ## Legacy Rules
 

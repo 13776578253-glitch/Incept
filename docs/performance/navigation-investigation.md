@@ -217,7 +217,7 @@ React 数字是 V8 栈采样估算。用实际生产 React chunk 中的 render l
 - `Trace-20261111T154316 (2).json.gz` · 488,378 个事件 · SHA-256 `0cdfe01576e0aeecc6009af65506a5cab03c26ea1796eb4a5617d7c00e2fec82`
 - `test2.gz` · 230,190 个事件 · SHA-256 `59956ea289ced2fb76b7360126c64f1c469fcc60918673d70e61fa7b2d7b5904`
 
-本地忽略目录 [output/playwright/navigation-investigation](../../output/playwright/navigation-investigation/) 保存 [Trace 提取脚本](../../output/playwright/navigation-investigation/trace.cjs)、[Playwright/CDP 采集脚本](../../output/playwright/navigation-investigation/browser.cjs)、[浏览器汇总脚本](../../output/playwright/navigation-investigation/browser-summary.cjs)、[Node HTTP 打点](../../output/playwright/navigation-investigation/server-timing.cjs) 和 [原始汇总](../../output/playwright/navigation-investigation/browser-summary.txt)。每个实验子目录包含 `samples.jsonl`、每轮压缩 CDP Trace、`summary.json` 和适用时的 `errors.jsonl`。下载目录的输入 Trace 没有复制到仓库。复跑时将 `NAV_PLAYWRIGHT` 指向本机 Playwright 包，选用新的输出目录：
+本地忽略目录 `output/playwright/navigation-investigation/` 当时保存 Trace 提取脚本 `trace.cjs`、Playwright/CDP 采集脚本 `browser.cjs`、浏览器汇总脚本 `browser-summary.cjs`、Node HTTP 打点 `server-timing.cjs` 和原始汇总 `browser-summary.txt`。这些临时证据不作为仓库内长期链接；复跑时需要按当时脚本重建隔离材料。每个实验子目录包含 `samples.jsonl`、每轮压缩 CDP Trace、`summary.json` 和适用时的 `errors.jsonl`。下载目录的输入 Trace 没有复制到仓库。复跑时将 `NAV_PLAYWRIGHT` 指向本机 Playwright 包，选用新的输出目录：
 
 ```powershell
 $p = 'output/playwright/navigation-investigation'

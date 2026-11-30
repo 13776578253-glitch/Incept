@@ -35,6 +35,8 @@
     "docs:check-media": "pnpm --filter @incept/db exec tsx ../../scripts/docs-media-check.mjs",
     "docs:check-code-highlighting": "pnpm --filter @incept/db exec tsx ../../scripts/docs-code-highlighting-check.mjs",
     "docs:archive": "pnpm --filter @incept/db exec tsx ../../scripts/docs-archive.mjs",
+    "docs:check-links": "node scripts/docs-link-check.mjs",
+    "docs:check-links:tracked": "node scripts/docs-link-check.mjs --tracked",
     "docs:cleanup-test-data": "pnpm --filter @incept/db exec tsx ../../scripts/docs-cleanup-test-data.mjs",
     "auth:revoke-owner-sessions": "pnpm --filter @incept/db exec tsx ../../scripts/auth-revoke-owner-sessions.mjs",
     "auth:grant": "pnpm --filter @incept/db exec tsx ../../scripts/auth-grant.mjs",

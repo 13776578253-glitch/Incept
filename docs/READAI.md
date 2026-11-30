@@ -61,11 +61,15 @@ This version has breaking changes — APIs, conventions, and file structure may 
 - 单次修改禁止大量重构代码，仅处理核心逻辑
 - 若出现缓存命中失败或上下文错乱的情况，立即停止代码生成并等待进一步指示
 
-### 2.3 提交需求
-- 生成的新内容及大功能修改，统一存放至 `current-task` 目录
+### 2.3 提交与归档需求
+- 新功能和大修改先在 `current-task/` 记录；完成、被取代或不再承接跨会话工作时移入 `finish-task/`
 - 输出内容需遵循「3. 提交样式」的格式要求
-- 所有内容均以追加方式存储，禁止覆盖原有内容
-- 当界面内容条目超过20条时，自动将相关task迁移至 `finish-task` 目录
+- `finish-task/`、`history/` 与已回收研究证据的历史正文以追加勘误头或后记的方式保留，不改写当时事实
+- `NEXT.md`、`BACKLOG.md`、现行 `runbooks/` 与 `decisions/` 是可持续修正的事实源，不受“只能追加”限制
+- 归档不以条目数量触发；归档前必须把真实遗留事项转入 `NEXT.md`、`BACKLOG.md` 或新的活跃任务
+- 分支或 tag 独有的文字证据回收到 `research/` 时，记录原始 ref、后续承接和未核实边界；不连带恢复旧代码或生成物
+- 文档修改后运行 `pnpm docs:check-links`（工作区全量）与 `pnpm docs:check-links:tracked`（仅 Git 跟踪文件，用于发现未跟踪文件掩盖的断链）；历史证据未保留时使用纯文本和明确说明，不添加指向 `.scratch/`、`output/` 或旧 worktree 的相对链接
+- `docs/` 只服务 Incept 产品本身的开发与运维：内容创作规范、学习记录、第三方工具与本机环境日记不得写入 `docs/`，长期保留的材料放仓库根的 `authoring/`（内容写作）或 `notes/`（个人环境记录）
 
 ## 3. Commit Summary Rule (提交摘要规则)
 ### 3.1 提交信息格式

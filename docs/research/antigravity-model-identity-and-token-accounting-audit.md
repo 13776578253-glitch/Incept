@@ -76,7 +76,7 @@
 #### P2（高）— 三个模型缺少渠道映射，导致 179.29M Token 未被估价
 
 - 位置：`packages/dashboard/src/sync/usage-billing-channel-mappings.json`（version 2，36 条规则）。其中 **没有** `gemini-flash-worker-agy`、`gemini-pro-orchestrator-g1-pro`、`gemini-pro-orchestrator-neon` 的任何条目。
-- 证据：`docs/plans/dashboard-billing-reference-catalog-2026-11-13.json` 的 33 条费率版本中，`gemini-4-argon`（L119/L128）、`gemini-4-hydrogen`（L136）、`gemini-4-neon`（L144）存在，**没有** orchestrator / worker 的任何费率。
+- 证据：`docs/research/dashboard-billing/dashboard-billing-reference-catalog-2026-11-13.json` 的 33 条费率版本中，`gemini-4-argon`（L119/L128）、`gemini-4-hydrogen`（L136）、`gemini-4-neon`（L144）存在，**没有** orchestrator / worker 的任何费率。
 - 机理：`billing-usage-estimate.ts` L10–L11 先查渠道映射；无映射则用 `event.modelName` 原样选价（L12），选不到即 `RATE_NOT_FOUND`（`usage-billing.ts` L94），最终进入 `billing_members.reason`。
 - 实测复现（与截图完全一致）：`gemini-flash-worker-agy` 127.19M / 478 gen 记录；`gemini-pro-orchestrator-g1-pro` 34.23M / 179；`gemini-pro-orchestrator-neon` 17.87M / 96。截图中的 481 / 180 / 97 是 gen+step 合计（每个多一条无 Token 或无名的镜像），差异可解释。
 

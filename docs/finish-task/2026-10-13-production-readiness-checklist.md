@@ -1,6 +1,8 @@
+> 2026-11-29 链接勘误：当前未保留或位于私有临时区的历史证据链接已改为纯文本；原始路径仅用于历史定位。
+
 # 项目生产环境上线准备逐项处理清单
 
-- **关联报告**：[2026-10-13-production-readiness-audit.md](file:///d:/Desktop/code/code/Incept/docs/finish-task/2026-10-13-production-readiness-audit.md)
+- **关联报告**：[2026-10-13-production-readiness-audit.md](2026-10-13-production-readiness-audit.md)
 - **创建日期**：2026-10-13
 - **目标周期**：3 天内达到 CONDITIONAL GO / GO 状态并完成安全上线
 - **核心策略**：收缩首发范围（限制公开用量与私密媒体） + 最小闭环运维（单机 Nginx + PostgreSQL + systemd）
@@ -27,9 +29,9 @@ flowchart LR
 ### [ ] Task 01: [T01 / R01] 升级核心依赖并消除高危安全漏洞
 - **风险等级**：`P0 致命`
 - **涉及文件**：
-  - [package.json](file:///d:/Desktop/code/code/Incept/package.json)
-  - [apps/web/package.json](file:///d:/Desktop/code/code/Incept/apps/web/package.json)
-  - [pnpm-lock.yaml](file:///d:/Desktop/code/code/Incept/pnpm-lock.yaml)
+  - [package.json](../../package.json)
+  - [apps/web/package.json](../../apps/web/package.json)
+  - [pnpm-lock.yaml](../../pnpm-lock.yaml)
 - **现状与问题**：
   - `Next.js 16.2.0`、`sharp 0.34.5`、`music-metadata 11.15.0` 命中已知 CVE 公告（包含 Server Function CPU DoS、AVIF 图片解码 RCE 等）。生产环境依赖扫描存在 46 条记录。
 - **具体改造方案**：
@@ -45,9 +47,9 @@ flowchart LR
 ### [ ] Task 02: [T02 / R02] Dashboard 用量数据与强制采集权限收口
 - **风险等级**：`P0 致命`
 - **涉及文件**：
-  - [apps/web/src/app/api/dashboard/usage/route.ts](file:///d:/Desktop/code/code/Incept/apps/web/src/app/api/dashboard/usage/route.ts)
-  - [packages/dashboard/src/next/usage-route.ts](file:///d:/Desktop/code/code/Incept/packages/dashboard/src/next/usage-route.ts)
-  - [packages/dashboard/src/adapters/local/aggregation/summarize.ts](file:///d:/Desktop/code/code/Incept/packages/dashboard/src/adapters/local/aggregation/summarize.ts)
+  - [apps/web/src/app/api/dashboard/usage/route.ts](../../apps/web/src/app/api/dashboard/usage/route.ts)
+  - [packages/dashboard/src/next/usage-route.ts](../../packages/dashboard/src/next/usage-route.ts)
+  - [packages/dashboard/src/adapters/local/aggregation/summarize.ts](../../packages/dashboard/src/adapters/local/aggregation/summarize.ts)
 - **现状与问题**：
   - `/api/dashboard/usage` 匿名即可读取，返回了开发者的会话标题、文件路径、设备和模型费用；且支持匿名传入 `forceRefresh` 强行触发后台 Worker 采集，易被外部滥用打满服务器 CPU。
 - **具体改造方案**：
@@ -63,8 +65,8 @@ flowchart LR
 ### [ ] Task 03: [T03 / R03] 文档媒体访问控制与首发范围策略
 - **风险等级**：`P0 致命（条件项）`
 - **涉及文件**：
-  - [apps/web/src/features/docs/importer/media/local-store.ts](file:///d:/Desktop/code/code/Incept/apps/web/src/features/docs/importer/media/local-store.ts)
-  - [apps/web/src/proxy.ts](file:///d:/Desktop/code/code/Incept/apps/web/src/proxy.ts)
+  - [apps/web/src/features/docs/importer/media/local-store.ts](../../apps/web/src/features/docs/importer/media/local-store.ts)
+  - [apps/web/src/proxy.ts](../../apps/web/src/proxy.ts)
 - **现状与问题**：
   - 导入文章时，本地图片直接写入了公开目录 `public/_docs-media/`。即使文章本身设为 Pro 或私密，只要图片 URL 被猜出或转发，外部访客仍能免鉴权直接下载。
 - **具体改造方案（二选一，推荐方案 A 以保障 3 天快速上线）**：
@@ -78,8 +80,8 @@ flowchart LR
 ### [ ] Task 04: [T12 / R11] 补齐 ESLint 9 配置并修复代码门禁
 - **风险等级**：`P1 严重`
 - **涉及文件**：
-  - [package.json](file:///d:/Desktop/code/code/Incept/package.json)
-  - [apps/web/package.json](file:///d:/Desktop/code/code/Incept/apps/web/package.json)
+  - [package.json](../../package.json)
+  - [apps/web/package.json](../../apps/web/package.json)
   - 根目录 `eslint.config.mjs`
 - **现状与问题**：
   - 运行 `pnpm run lint` 报错（退出码 2），原因是缺少 ESLint 9 所要求的 Flat Config 配置文件，导致代码质量自动化检查失效。
@@ -94,9 +96,9 @@ flowchart LR
 ### [ ] Task 05: [T07 / R07] 修复 Roadmap 管理面板 GET 请求同源拦截 Bug
 - **风险等级**：`P1 严重`
 - **涉及文件**：
-  - [apps/web/src/server/roadmap/assembly.ts](file:///d:/Desktop/code/code/Incept/apps/web/src/server/roadmap/assembly.ts)
-  - [apps/web/src/server/auth/request-origin.ts](file:///d:/Desktop/code/code/Incept/apps/web/src/server/auth/request-origin.ts)
-  - [packages/roadmap/src/react/admin/roadmap-admin-panel.tsx](file:///d:/Desktop/code/code/Incept/packages/roadmap/src/react/admin/roadmap-admin-panel.tsx)
+  - [apps/web/src/server/roadmap/assembly.ts](../../apps/web/src/server/roadmap/assembly.ts)
+  - [apps/web/src/server/auth/request-origin.ts](../../apps/web/src/server/auth/request-origin.ts)
+  - packages/roadmap/src/react/admin/roadmap-admin-panel.tsx
 - **现状与问题**：
   - `authorizeOwner` 校验逻辑中，对所有请求都要求必须携带 `Origin` 请求头。但普通浏览器在发起同源 GET 请求时通常不附带 `Origin`，导致 Owner 登录后刷新页面或获取列表时被误判为非法请求并返回 404。
 - **具体改造方案**：
@@ -110,8 +112,8 @@ flowchart LR
 ### [ ] Task 06: [T07 / R08] 单篇文档发布事务性与反馈一致性
 - **风险等级**：`P1 严重`
 - **涉及文件**：
-  - [packages/db/src/docs/import.ts](file:///d:/Desktop/code/code/Incept/packages/db/src/docs/import.ts)
-  - [apps/web/src/app/[locale]/docs/import-preview/[draftId]/confirm/route.ts](file:///d:/Desktop/code/code/Incept/apps/web/src/app/[locale]/docs/import-preview/[draftId]/confirm/route.ts)
+  - [packages/db/src/docs/import.ts](../../packages/db/src/docs/import.ts)
+  - [apps/web/src/app/[locale]/docs/import-preview/[draftId]/confirm/route.ts](../../apps/web/src/app/[locale]/docs/import-preview/[draftId]/confirm/route.ts)
 - **现状与问题**：
   - 单篇文档导入时，正文写入与发布事件记录分布在多个独立的数据库调用中，未包裹在同一事务；且确认发布后立即删除了草稿文件。如果后续调用异常，会导致正文已入库但界面报错，且草稿已丢失。
 - **具体改造方案**：
@@ -125,9 +127,9 @@ flowchart LR
 ### [ ] Task 07: [T11 / R10] 清理公开端死链与导航栏权限错位
 - **风险等级**：`P1 严重`
 - **涉及文件**：
-  - [apps/web/src/features/home/index.tsx](file:///d:/Desktop/code/code/Incept/apps/web/src/features/home/index.tsx)
-  - [apps/web/src/components/layouts/site-navigation.ts](file:///d:/Desktop/code/code/Incept/apps/web/src/components/layouts/site-navigation.ts)
-  - [apps/web/src/app/[locale]/about/page.tsx](file:///d:/Desktop/code/code/Incept/apps/web/src/app/[locale]/about/page.tsx)
+  - apps/web/src/features/home/index.tsx
+  - [apps/web/src/components/layouts/site-navigation.ts](../../apps/web/src/components/layouts/site-navigation.ts)
+  - [apps/web/src/app/[locale]/about/page.tsx](../../apps/web/src/app/[locale]/about/page.tsx)
 - **现状与问题**：
   - 首页写作者活动流卡片中存在 4 条测试链接直接指向 `/test` 或 `/zh/test`（线上访问 404）。
   - 公共顶栏导航包含 “About”，但 About 页面源码设置了仅 Owner 访问，导致普通访客点击进入时页面呈现 not-found。
@@ -146,7 +148,7 @@ flowchart LR
 ### [ ] Task 08: [T04 / R12] 固化生产运行环境契约与 Linux 构建标准
 - **风险等级**：`P1 严重`
 - **涉及文件**：
-  - [package.json](file:///d:/Desktop/code/code/Incept/package.json)
+  - [package.json](../../package.json)
 - **现状与问题**：
   - 项目缺少明确的 Node.js 引擎限制声明；Dashboard 依赖了 `node:sqlite`（Node 22+ 特性）。如果生产机按 Node 20 或更低版本安装，会导致构建通过但运行时崩盘。
 - **具体改造方案**：
@@ -168,8 +170,8 @@ flowchart LR
 ### [ ] Task 09: [T05 / R04] 生产数据库安全隔离与标准初始化
 - **风险等级**：`P1 严重`
 - **涉及文件**：
-  - [docker-compose.yml](file:///d:/Desktop/code/code/Incept/docker-compose.yml)
-  - [.env.docker.example](file:///d:/Desktop/code/code/Incept/.env.docker.example)
+  - [docker-compose.yml](../../docker-compose.yml)
+  - [.env.docker.example](../../.env.docker.example)
   - 生产环境变量配置
 - **现状与问题**：
   - 现有 Compose 仅用于本地开发，使用默认的弱密码 `postgres`，且端口暴露在宿主机所有网卡。若照搬上线，数据库易被公网扫描爆破。
@@ -188,8 +190,8 @@ flowchart LR
 ### [ ] Task 10: [T06 / R05, R06] 共享持久化目录架构与解决运行中媒体 404
 - **风险等级**：`P1 严重`
 - **涉及文件**：
-  - [packages/music/src/next/music-tracks.ts](file:///d:/Desktop/code/code/Incept/packages/music/src/next/music-tracks.ts)
-  - [apps/web/src/features/docs/importer/media/local-store.ts](file:///d:/Desktop/code/code/Incept/apps/web/src/features/docs/importer/media/local-store.ts)
+  - [packages/music/src/next/music-tracks.ts](../../packages/music/src/next/music-tracks.ts)
+  - [apps/web/src/features/docs/importer/media/local-store.ts](../../apps/web/src/features/docs/importer/media/local-store.ts)
   - Nginx 配置文件
 - **现状与问题**：
   - Next.js 在 `next start` 启动后，新写入 `public/` 的静态文件不会被内存路由追踪，客户端访问返回 404（除非重启进程）。
@@ -264,7 +266,7 @@ flowchart LR
 - **风险等级**：`P1 严重`
 - **涉及文件**：
   - 备份脚本 `backup.sh` 与恢复脚本 `restore.sh`
-  - [packages/db/src/docs/cleanup.ts](file:///d:/Desktop/code/code/Incept/packages/db/src/docs/cleanup.ts)
+  - [packages/db/src/docs/cleanup.ts](../../packages/db/src/docs/cleanup.ts)
 - **现状与问题**：
   - 无自动化备份方案，一旦磁盘故障或数据误删将不可逆。
   - `cleanup.ts` 存在根据固定规则删除测试数据的逻辑，**严禁对生产环境误执行**。
@@ -306,26 +308,26 @@ flowchart LR
 
 ### [ ] Task 15: [R15] 文件上传写入原子性加固
 - **涉及文件**：
-  - [apps/web/src/features/docs/importer/media/local-store.ts](file:///d:/Desktop/code/code/Incept/apps/web/src/features/docs/importer/media/local-store.ts)
-  - [packages/music/src/adapters/media-store.ts](file:///d:/Desktop/code/code/Incept/packages/music/src/adapters/media-store.ts)
+  - [apps/web/src/features/docs/importer/media/local-store.ts](../../apps/web/src/features/docs/importer/media/local-store.ts)
+  - [packages/music/src/adapters/media-store.ts](../../packages/music/src/adapters/media-store.ts)
 - **现状**：文档与音乐文件写盘时先判断存在或直接写入，缺乏临时文件替换保护。
 - **改动**：采用 `tempfile -> fs.rename` 的原子写入模式，防止服务意外崩溃产生半截坏文件。
 
 ### [ ] Task 16: [R17] GitHub 外部活动 API 调用超时保护
 - **涉及文件**：
-  - [apps/web/src/server/activity/github-api.ts](file:///d:/Desktop/code/code/Incept/apps/web/src/server/activity/github-api.ts)
+  - [apps/web/src/server/activity/github-api.ts](../../apps/web/src/server/activity/github-api.ts)
 - **现状**：GitHub 请求无显式超时，外网波动时可能拖慢页面加载。
 - **改动**：为 `fetch` 添加 `AbortSignal.timeout(5000)`，并在接口异常时代替抛错返回优雅空状态；首发阶段若非必要可暂不配置 GitHub Token。
 
 ### [ ] Task 17: [R19] 邀请与会话 URL 凭证安全
 - **涉及文件**：
-  - [apps/web/src/app/[locale]/settings/access/[credential]/route.ts](file:///d:/Desktop/code/code/Incept/apps/web/src/app/[locale]/settings/access/[credential]/route.ts)
+  - [apps/web/src/app/[locale]/settings/access/[credential]/route.ts](../../apps/web/src/app/[locale]/settings/access/[credential]/route.ts)
 - **现状**：邀请兑换码直接作为 GET URL 参数传递，容易记录在反代与浏览器历史日志中。
 - **改动**：Nginx 日志格式过滤该路径，或建议兑换后立即使单次兑换码失效。
 
 ### [ ] Task 18: [R20] 隐藏或禁用未实现的占位页面
 - **涉及文件**：
-  - [apps/web/src/app/[locale]/resources/page.tsx](file:///d:/Desktop/code/code/Incept/apps/web/src/app/[locale]/resources/page.tsx)
+  - apps/web/src/app/[locale]/resources/page.tsx
 - **现状**：`resources/create` 等部分设置页点击无实质响应（返回 null），易引起用户误解。
 - **改动**：对未开放功能的入口添加 “敬请期待” 提示或直接在首发版本中对访客隐藏入口。
 

@@ -5,7 +5,7 @@
 ## 可直接用于交接的结论
 
 - 展示归一、计价映射和客户端来源是三个不同维度。`resolveModelIdentity` 给出展示身份；`estimateLedgerUsage` 使用 `(source, modelName)` 查询显式计价映射；`source` 是采集客户端，不能单独证明实际交易渠道。[展示身份](../../../packages/dashboard/src/domain/model-registry.ts#L69) · [计价选模](../../../packages/dashboard/src/sync/billing-usage-estimate.ts#L5)
-- Usage 旧路径的 `cost` 对单条事件优先使用来源记录金额，否则使用本地单价计算；新版 Billing 汇总官方 API USD 等效估算，保留未知、排除与来源原额审计。两者不是相同指标。订阅费、实际支付和订阅额度权重分别需要各自的来源与契约。[旧价格](../../../packages/dashboard/src/adapters/local/collectors/common.ts#L23) · [计价契约](../../plans/2026-11-14-dashboard-billing-contract.md)
+- Usage 旧路径的 `cost` 对单条事件优先使用来源记录金额，否则使用本地单价计算；新版 Billing 汇总官方 API USD 等效估算，保留未知、排除与来源原额审计。两者不是相同指标。订阅费、实际支付和订阅额度权重分别需要各自的来源与契约。[旧价格](../../../packages/dashboard/src/adapters/local/collectors/common.ts#L23) · [计价契约](../../decisions/zh/dashboard-api-equivalent-billing.md)
 - Billing Owner 读接口受开关保护。静态 publication 要求账本 revision 与摘要匹配；managed 模式允许返回较旧 checkpoint 并触发异步更新，响应带 `liveRevision`。前端当前只检查范围并在存在 breakdown 时拼接，**未校验 Usage 与 Billing revision 或 asOf**。同期对账需要独立固定数据集、水位、时间范围、时区和排除策略。[读取](../../../packages/dashboard/src/adapters/runtime/billing-publication.ts#L42) · [客户端](../../../packages/dashboard/src/react/reconcile-billing-models.ts#L285)
 - Billing 的窗口和日合计可直接使用其返回值。当前 UI 将同一计价模型的合计按旧成本或 Token 分摊给多个展示模型，再按窗口模型 Token 占比分配到各日。该分摊不能作为精确的模型日成本，也未保证每天模型成本之和等于该日 Billing 总额。[模型分摊](../../../packages/dashboard/src/react/reconcile-billing-models.ts#L96) · [每日分摊](../../../packages/dashboard/src/react/reconcile-billing-models.ts#L254)
 
