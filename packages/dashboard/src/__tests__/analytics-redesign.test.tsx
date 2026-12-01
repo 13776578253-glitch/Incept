@@ -227,6 +227,9 @@ describe('dashboard analytics derivation & workbench redesign', () => {
       ],
     };
 
+    writeDashboardPreferences({
+      modules: { cacheHitRate: true, performance: false, referenceCost: false },
+    });
     render(wrap(<TokenDashboardFeature data={data} canImport />));
 
     // Switch to 1D single-day view
@@ -443,6 +446,9 @@ describe('dashboard analytics derivation & workbench redesign', () => {
       ],
     };
 
+    writeDashboardPreferences({
+      modules: { cacheHitRate: true, performance: false, referenceCost: true },
+    });
     render(wrap(<TokenDashboardFeature data={data} canImport />));
 
     // Inline diagnostics button absorbs warning count without rendering the removed standalone warning banner
@@ -747,6 +753,9 @@ describe('dashboard analytics derivation & workbench redesign', () => {
       ],
     };
 
+    writeDashboardPreferences({
+      modules: { cacheHitRate: true, performance: false, referenceCost: true },
+    });
     render(wrap(<TokenDashboardFeature data={data7d} canImport />));
 
     const weekBtn = screen.getByRole('button', { name: zh.workbench.grainWeek });
