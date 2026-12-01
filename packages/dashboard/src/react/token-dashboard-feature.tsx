@@ -14,6 +14,7 @@ import {
 } from './dashboard-preferences';
 import { useDashboardWindow } from './hooks/use-dashboard-window';
 import { useBillingPreview } from './hooks/use-billing-preview';
+import { useModelPerformance } from './hooks/use-model-performance';
 import { reconcileDashboardWithBilling } from './reconcile-billing-models';
 import { DashboardToolbar } from './components/dashboard-toolbar';
 import { KpiStrip, KpiStripPlaceholder } from './sections/workbench/kpi-strip';
@@ -153,7 +154,19 @@ export function TokenDashboardFeature({
     return sortedDaily[sortedDaily.length - 1] ?? null;
   }, [selectedDate, sortedDaily]);
 
+  const performanceFrom = viewMode === 'day' ? selectedDay?.date : displayData.dateRange.from;
+  const performanceTo = viewMode === 'day' ? selectedDay?.date : displayData.dateRange.to;
+  const performanceEnabled = effectiveOwner && hasSnapshot && preferences.modules.performance;
+  const performance = useModelPerformance(performanceEnabled, performanceFrom, performanceTo);
+  const effectiveTrendTab: WorkbenchTrendTab =
+    (trendTab === 'cache' && !preferences.modules.cacheHitRate) ||
+    (trendTab === 'performance' && !performanceEnabled) ||
+    (trendTab === 'cost' && !preferences.modules.referenceCost)
+      ? 'volume'
+      : trendTab;
+
   const handleInspectModelCache = (modelName: string) => {
+    if (!preferences.modules.cacheHitRate) return;
     if (viewMode === 'day') {
       setViewMode('range');
     }
@@ -236,6 +249,7 @@ export function TokenDashboardFeature({
             <div ref={trendRef}>
               <TrendWorkbench
                 data={displayData}
+                performance={performanceEnabled ? performance : undefined}
                 billingPreview={billingPreview}
                 preferences={effectivePreferences}
                 themeMode={themeMode}
@@ -247,7 +261,7 @@ export function TokenDashboardFeature({
                   setViewMode('day');
                 }}
                 onExitSingleDay={() => setViewMode('range')}
-                activeTab={trendTab}
+                activeTab={effectiveTrendTab}
                 onTabChange={setTrendTab}
                 cacheSubView={cacheSubView}
                 onCacheSubViewChange={setCacheSubView}
@@ -261,11 +275,12 @@ export function TokenDashboardFeature({
           <div className="dashboard-models-region mt-5">
             <CompositionAndModels
               data={displayData}
+              performance={performanceEnabled ? performance : undefined}
               billingPreview={billingPreview}
               colorOverrides={activeColorOverrides}
               viewMode={viewMode}
               selectedDay={selectedDay}
-              onInspectModelCache={handleInspectModelCache}
+              onInspectModelCache={preferences.modules.cacheHitRate ? handleInspectModelCache : undefined}
             />
           </div>
         </>

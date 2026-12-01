@@ -91,3 +91,48 @@ export function IconSearch({ className = 'size-3.5' }: { className?: string }) {
     </svg>
   );
 }
+
+export function IconActivity({ className = 'size-3.5' }: { className?: string }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <path d="M1.75 8.25h2.5l1.6-4.5 3.1 8.5 1.8-4h3.5" />
+    </svg>
+  );
+}
+
+export function IconLayers({ className = 'size-3.5' }: { className?: string }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <path d="m8 2.25 6 3-6 3-6-3 6-3Z" />
+      <path d="m2 8.25 6 3 6-3" />
+      <path d="m2 11.25 6 3 6-3" />
+    </svg>
+  );
+}
+
+export function IconCpu({ className = 'size-3.5' }: { className?: string }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <rect x="4" y="4" width="8" height="8" rx="1.5" />
+      <path d="M6.5 2v2M9.5 2v2M6.5 12v2M9.5 12v2M2 6.5h2M2 9.5h2M12 6.5h2M12 9.5h2" />
+    </svg>
+  );
+}
+
+export function IconWallet({ className = 'size-3.5' }: { className?: string }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <rect x="2" y="3.5" width="12" height="9.5" rx="1.75" />
+      <path d="M2 6.5h12" />
+      <circle cx="11.25" cy="9.75" r="0.75" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+export function IconArrowDown({ className = 'size-3' }: { className?: string }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <path d="M8 3.25v9.5M4.5 9.25 8 12.75l3.5-3.5" />
+    </svg>
+  );
+}

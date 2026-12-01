@@ -4,6 +4,7 @@ export { TokenDashboardFeature } from './token-dashboard-feature';
 export { ImportDialog } from './imports/import-dialog';
 export {
   DEFAULT_DASHBOARD_PREFERENCES,
+  DEFAULT_WORKBENCH_MODULES,
   readDashboardPreferences,
   writeDashboardPreferences,
   resetDashboardPreferences,
@@ -17,6 +18,7 @@ export {
   type DashboardPaletteStyle,
   type DashboardPreferences,
   type DashboardThemeMode,
+  type DashboardWorkbenchModules,
   type KnownDashboardModel,
 } from './dashboard-preferences';
 export {

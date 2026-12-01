@@ -42,7 +42,7 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     anchorId: 'appearance-accent',
     title: { zh: '强调色', en: 'Accent color' },
     sectionLabel: { zh: '外观', en: 'Appearance' },
-    keywords: ['highlight', 'accent', 'neutral', 'mist blue', 'cobalt', 'dusty rose', 'sage', 'amber', '雾蓝', '靛蓝', '尘玫', '鼠尾草', '琥珀'],
+    keywords: ['highlight', 'accent', 'neutral', 'sky blue', 'iris', 'lavender', 'mint', 'emerald', 'sakura', 'camellia', 'amber', 'custom', 'hex', '曜石黑', '晴空蓝', '鸢尾紫', '薰衣草紫', '薄荷青', '青瓷绿', '樱花粉', '山茶红', '落日琥珀', '自定义'],
   },
   {
     id: 'appearance-accent-contrast',
@@ -152,6 +152,30 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
   },
 
   // Dashboard
+  {
+    id: 'dashboard-module-cache',
+    sectionId: 'dashboard',
+    anchorId: 'dashboard-module-cache',
+    title: { zh: '工作台模块：缓存命中率', en: 'Workbench module: Cache hit rate' },
+    sectionLabel: { zh: '仪表盘', en: 'Dashboard' },
+    keywords: ['dashboard', 'module', 'cache', 'hit rate', '仪表盘', '模块', '缓存命中率', '缓存'],
+  },
+  {
+    id: 'dashboard-module-performance',
+    sectionId: 'dashboard',
+    anchorId: 'dashboard-module-performance',
+    title: { zh: '工作台模块：性能', en: 'Workbench module: Performance' },
+    sectionLabel: { zh: '仪表盘', en: 'Dashboard' },
+    keywords: ['dashboard', 'module', 'performance', 'tps', 'ttft', '仪表盘', '模块', '性能', '延迟', '吞吐'],
+  },
+  {
+    id: 'dashboard-module-cost',
+    sectionId: 'dashboard',
+    anchorId: 'dashboard-module-cost',
+    title: { zh: '工作台模块：参考费用', en: 'Workbench module: Reference cost' },
+    sectionLabel: { zh: '仪表盘', en: 'Dashboard' },
+    keywords: ['dashboard', 'module', 'cost', 'billing', 'usd', '仪表盘', '模块', '参考费用', '费用'],
+  },
   {
     id: 'dashboard-palette',
     sectionId: 'dashboard',

@@ -1,4 +1,4 @@
-param([Parameter(Mandatory=$true)][string]$Endpoint,[string]$HomeDirectory=$env:USERPROFILE,[string]$StateDirectory,[switch]$EnableRemote)
+param([Parameter(Mandatory=$true)][string]$Endpoint,[string]$HomeDirectory=$env:USERPROFILE,[string]$StateDirectory,[switch]$EnableRemote,[switch]$EnablePerformance)
 . (Join-Path $PSScriptRoot 'Common.ps1')
 $state=Get-AgentState $StateDirectory
 $secret=Read-Host 'Device Token (hidden, issued once by Owner Settings)' -AsSecureString
@@ -7,6 +7,7 @@ try {
   $pointer=[Runtime.InteropServices.Marshal]::SecureStringToBSTR($secret)
   $info=New-Object Diagnostics.ProcessStartInfo
   $bindArguments=@((Get-AgentCli),'bind','--endpoint',$Endpoint,'--home',$HomeDirectory,'--state',$state,'--token-stdin');if($EnableRemote){$bindArguments+='--remote'}
+  if($EnablePerformance){$bindArguments+='--performance'}
   $info.FileName=Get-AgentNode;$info.Arguments=(($bindArguments|ForEach-Object {Quote-AgentArgument $_}) -join ' ')
   $info.UseShellExecute=$false;$info.CreateNoWindow=$true;$info.RedirectStandardInput=$true;$info.RedirectStandardOutput=$true;$info.RedirectStandardError=$true
   $process=[Diagnostics.Process]::Start($info)

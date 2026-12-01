@@ -732,14 +732,14 @@ details[open] > .dashboard-disclosure-summary::before { rotate: 0deg; color: var
   .dashboard-page-shell {
     display: flex;
     flex-direction: column;
-    height: calc(100dvh - var(--navbar-height, 56px));
+    min-height: calc(100dvh - var(--navbar-height, 56px));
     padding-top: 16px;
     padding-bottom: 16px;
   }
 
   .dashboard-models-region {
     display: flex;
-    flex: 1 1 0%;
+    flex: 1 1 auto;
     flex-direction: column;
     min-height: 0;
     margin-top: 16px;
@@ -748,12 +748,11 @@ details[open] > .dashboard-disclosure-summary::before { rotate: 0deg; color: var
   .dashboard-models-card {
     display: flex;
     flex-direction: column;
-    height: min(468px, 100%);
-    min-height: 0;
+    min-height: 468px;
   }
 
   .dashboard-models-page-frame {
-    flex: 1 1 0%;
+    flex: 1 1 auto;
     min-height: 0;
   }
 }
@@ -821,6 +820,20 @@ details[open] > .dashboard-disclosure-summary::before { rotate: 0deg; color: var
   height: 2px;
   border-radius: 999px;
   background: var(--color-text);
+}
+
+.dashboard-nav-tabs.is-compact {
+  gap: 14px;
+}
+
+.dashboard-nav-tabs.is-compact > .dashboard-nav-tab {
+  padding: 0 1px 4px;
+  font-size: 0.78rem;
+  line-height: 18px;
+}
+
+.dashboard-nav-tabs.is-compact > .dashboard-nav-tab[data-active="true"]::after {
+  height: 1.5px;
 }
 
 .dashboard-ghost-toggle {
@@ -910,6 +923,30 @@ details[open] > .dashboard-disclosure-summary::before { rotate: 0deg; color: var
 .dashboard-wb-tab:focus-visible {
   outline: 2px solid var(--color-ring-focus, var(--color-accent));
   outline-offset: 1px;
+}
+
+.dashboard-wb-tabs.is-compact {
+  padding: 2px;
+  border-radius: 8px;
+}
+
+.dashboard-wb-tabs.is-compact > .dashboard-wb-tab {
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 0.72rem;
+  line-height: 18px;
+}
+
+.dashboard-perf-track {
+  background: var(
+    --surface-hatched-bg,
+    repeating-linear-gradient(
+      -45deg,
+      color-mix(in srgb, var(--color-text-muted) 6%, transparent) 0 4px,
+      transparent 4px 8px
+    )
+  );
+  background-color: var(--surface-recessed-bg, var(--color-row-bg));
 }
 
 .dashboard-diagnostics-backdrop {

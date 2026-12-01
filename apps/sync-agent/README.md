@@ -83,6 +83,8 @@ node node_modules/typescript/bin/tsc --noEmit -p apps/sync-agent/tsconfig.json
 
 Phase 4 已接入 Gateway/WSS、持久远程 Job、吊销连接及网页 Refresh 联动。使用 `Bind.ps1 -EnableRemote` 或 CLI `bind --remote` 显式启用；默认保持原本地模式。远程 Job 先保存到 `state.db`，执行复用同一 `SyncEngine.run()`；上传暂时失败时，在 Job TTL 内保留原 cursor 续传，完成后才上报结果。详见 `apps/sync-gateway/README.md` 和 `docs/research/sync-agent-phase4-proof.md`。
 
+模型性能采集使用独立后台任务和 `performance-outbox.db`。服务端通过 `INCEPT_PERFORMANCE_DEVICES` 配置允许接收性能数据的设备 ID，多个 ID 用逗号分隔，`INCEPT_PERFORMANCE_DATABASE_FILE` 可指定独立性能 SQLite 路径。绑定设备时使用 `Bind.ps1 -EnablePerformance` 或 CLI `bind --performance` 启用。已绑定设备停止 Agent 后可用 `performance-enable` 或 `performance-disable` 切换，再启动 Agent。`status` 中的 `performanceStatus` 显示上次处理状态和待上传样本数。
+
 ## Phase 5 灰度与历史审阅
 
 首批限定一台经 Owner 授权的设备，云端新批次上限 20,000 条。429/503 依 Retry-After 延后，原 outbox 保留。完整部署、备份、影子对照与回滚命令见 `docs/runbooks/sync-agent-production-rollout.md`。

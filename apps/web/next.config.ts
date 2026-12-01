@@ -20,6 +20,7 @@ const nextConfig: NextConfig = {
   },
   outputFileTracingIncludes: {
     '/api/dashboard/usage': ['../../packages/dashboard/dist/dashboard-usage-worker.mjs','../../packages/dashboard/dist/dashboard-sync-worker.mjs'],
+    '/api/dashboard/performance': ['../../packages/dashboard/dist/dashboard-performance-worker.mjs'],
     '/api/dashboard/sync/*': ['../../packages/dashboard/dist/dashboard-sync-worker.mjs'],
     '/api/internal/sync/*': ['../../packages/dashboard/dist/dashboard-sync-worker.mjs'],
   },

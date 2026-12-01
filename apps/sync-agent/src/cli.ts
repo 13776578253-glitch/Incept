@@ -5,6 +5,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
+import {Worker} from 'node:worker_threads';
 import {AgentState,SyncEngine,AgentHttp,validateEndpoint,scopeKey,captureHome,buildCandidate,type Config} from './engine';
 import {hash} from '../../../packages/dashboard/src/adapters/local/imports/identity';
 import {SYNC_LIMITS} from '../../../packages/dashboard/src/adapters/local/imports/sync/contract';
@@ -28,6 +29,13 @@ async function main(){
   if(command==='pause'||command==='resume'){
     if(!existsSync(join(directory,'config.json')))throw Error('AGENT_NOT_CONFIGURED');
     const state=new AgentState(directory);try{const paused=command==='pause';state.set('paused',paused);publishStatus(state,await isRunning(directory),true);output({paused});}finally{state.close();}return;
+  }
+  if(command==='performance-enable'||command==='performance-disable'){
+    if(await isRunning(directory))throw Error('STOP_AGENT_FOR_MAINTENANCE');
+    const config=readConfig<Config>(directory);
+    config.performance=command==='performance-enable';
+    atomicJson(join(directory,'config.json'),config);
+    output({performance:config.performance});return;
   }
   if(command==='quarantine-status'){
     if(await isRunning(directory))throw Error('STOP_AGENT_FOR_MAINTENANCE');
@@ -112,6 +120,7 @@ async function main(){
     if(old&&(old.deviceId!==identity.deviceId||old.endpoint!==endpoint||old.home!==home))throw Error('BINDING_CHANGE_REQUIRES_NEW_STATE');
     protectDirectory(directory);storeToken(directory,token);const config:Config={version:1,endpoint,home,deviceId:identity.deviceId,allowedSources:identity.allowedSources,...(argv.includes('--allow-loopback-http')?{allowLoopbackHttp:true}:{}),...(argv.includes('--allow-incomplete')?{allowIncomplete:true}:{})};
     if(argv.includes('--remote'))config.remote=true;
+    if(argv.includes('--performance')||old?.performance)config.performance=true;
     if(argv.includes('--independent-requests')||old?.independentRequests){
       config.independentRequests=true;
       config.independentRequestsFrom=old?.independentRequestsFrom??new Date().toISOString();
@@ -151,12 +160,23 @@ async function main(){
   }catch{/* Keep the last verified local policy while offline. */}
   const engine=new SyncEngine(state,config,http);
   let remote:RemoteLink|undefined;
+  let performanceWorker:Worker|undefined,performancePaused:boolean|undefined,nextPerformanceRestart=0;
   let timer:NodeJS.Timeout|undefined,job:Promise<unknown>|undefined,stopping=false,next=0;
-  const stop=()=>{stopping=true;remote?.stop();abort.abort();if(timer)clearInterval(timer);};process.once('SIGINT',stop);process.once('SIGTERM',stop);
+  const stop=()=>{stopping=true;remote?.stop();performanceWorker?.postMessage('stop');abort.abort();if(timer)clearInterval(timer);};process.once('SIGINT',stop);process.once('SIGTERM',stop);
   state.db.exec("UPDATE commands SET state='pending' WHERE state='running'");
   const tick=()=>{const parent=Number(process.env.INCEPT_AGENT_SUPERVISOR_PID);if(Number.isSafeInteger(parent)&&parent>0){try{process.kill(parent,0);}catch{stop();return;}}state.set('heartbeat',{pid:process.pid,at:Date.now(),rssBytes:process.memoryUsage().rss,cpu:process.cpuUsage()});publishStatus(state);const commands=state.db.prepare("SELECT id,kind FROM commands WHERE state='pending'").all();
     if(commands.some(c=>c.kind==='stop')){state.db.prepare("UPDATE commands SET state='done' WHERE kind='stop'").run();stop();return;}
-    if(job||stopping)return;const paused=state.get<boolean>('paused')===true;if(paused&&!commands.some(c=>c.kind==='sync'))return;void remote?.discover();
+    const paused=state.get<boolean>('paused')===true;
+    if(config.performance&&!performanceWorker&&!stopping&&Date.now()>=nextPerformanceRestart){
+      try{const worker=new Worker(fileURLToPath(new URL('./performance-worker.mjs',import.meta.url)),{workerData:{directory,home:config.home,endpoint:config.endpoint,token,allowedSources:config.allowedSources,paused},resourceLimits:{maxOldGenerationSizeMb:1024}});
+        performanceWorker=worker;performancePaused=paused;
+        worker.on('message',(status:unknown)=>{state.set('performanceStatus',status);});
+        worker.on('error',()=>{log('PERFORMANCE_WORKER_FAILED');});
+        worker.on('exit',()=>{if(performanceWorker===worker)performanceWorker=undefined;nextPerformanceRestart=Date.now()+30000;});
+      }catch{nextPerformanceRestart=Date.now()+30000;log('PERFORMANCE_WORKER_FAILED');}
+    }
+    if(performanceWorker&&performancePaused!==paused){performancePaused=paused;performanceWorker.postMessage(paused?'pause':'resume');}
+    if(job||stopping)return;if(paused&&!commands.some(c=>c.kind==='sync'))return;void remote?.discover();
     const dueCycle=Date.now()>=next||commands.length>0||Boolean(remote?.hasPending());
     if(!dueCycle){
       // Prioritize flushing due pending outbox batches without re-scanning all source files.
@@ -175,6 +195,6 @@ async function main(){
     if(command==='flush'){const result=await engine.flush(abort.signal);output(result);if(state.pending().length||state.db.prepare('SELECT 1 FROM outbox LIMIT 1').get())process.exitCode=2;}
     else if(command==='run-once'){const result=await engine.run(abort.signal);output(result);if(result&&typeof result==='object'&&'outcome' in result&&result.outcome==='source_failed'||state.pending().length||state.db.prepare('SELECT 1 FROM outbox LIMIT 1').get())process.exitCode=2;}
     else {if(config.remote){remote=new RemoteLink(state,config,http,token,()=>{next=0;});remote.start();}timer=setInterval(tick,1000);tick();while(!stopping)await new Promise(r=>setTimeout(r,100));await job;}
-  }finally{remote?.stop();if(timer)clearInterval(timer);await job;state.set('heartbeat',null);publishStatus(state,false,true);state.close();await new Promise<void>(yes=>lock.close(()=>yes()));}
+  }finally{remote?.stop();if(timer)clearInterval(timer);await job;if(performanceWorker){performanceWorker.postMessage('stop');await performanceWorker.terminate();}state.set('heartbeat',null);publishStatus(state,false,true);state.close();await new Promise<void>(yes=>lock.close(()=>yes()));}
 }
 main().catch(error=>{const code=typeof error?.message==='string'&&/^[A-Z][A-Z0-9_]{0,80}$/.test(error.message)?error.message:'AGENT_COMMAND_FAILED';if(process.env.INCEPT_CAPTURE_DEBUG)console.error(error);if(command==='daemon')log(code);output({error:code});process.exitCode=code==='ALREADY_RUNNING'&&command!=='verify-lineage'?0:1;});

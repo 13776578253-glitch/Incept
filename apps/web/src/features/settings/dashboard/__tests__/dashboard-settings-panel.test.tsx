@@ -39,8 +39,23 @@ describe('DashboardSettingsPanel', () => {
     render(<DashboardSettingsPanel />);
 
     expect(screen.getByRole('heading', { name: '仪表盘' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '工作台扩展模块' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: '图表配色' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: '固化模型与单模型配色（0 / 8）' })).toBeInTheDocument();
+
+    // Workbench modules default to off and toggle independently
+    const cacheSwitch = screen.getByRole('switch', { name: '启用缓存命中率模块' });
+    const perfSwitch = screen.getByRole('switch', { name: '启用性能模块' });
+    const costSwitch = screen.getByRole('switch', { name: '启用参考费用模块' });
+    expect(cacheSwitch).toHaveAttribute('aria-checked', 'false');
+    expect(perfSwitch).toHaveAttribute('aria-checked', 'false');
+    expect(costSwitch).toHaveAttribute('aria-checked', 'false');
+    await user.click(perfSwitch);
+    expect(readDashboardPreferences().modules).toEqual({
+      cacheHitRate: false,
+      performance: true,
+      referenceCost: false,
+    });
 
     // Switch Light palette style to Vivid & pick Light DeepSeek swatch
     expect(screen.getByRole('button', { name: '亮色模式' })).toHaveAttribute('aria-pressed', 'true');
@@ -83,6 +98,7 @@ describe('DashboardSettingsPanel', () => {
       light: { paletteStyle: 'theme', familyColors: {}, modelColors: {} },
       dark: { paletteStyle: 'theme', familyColors: {}, modelColors: {} },
       pinnedModels: [],
+      modules: { cacheHitRate: false, performance: false, referenceCost: false },
     });
   });
 

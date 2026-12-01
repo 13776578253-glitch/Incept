@@ -8,6 +8,7 @@ import {
   resolveBreakdownTokens,
 } from '../../analytics/derive-analytics';
 import {
+  cacheHitLogBarPercent,
   formatCompactTokens,
   formatKnownCost,
   formatPercent,
@@ -15,6 +16,7 @@ import {
   referenceCoverageRatio,
 } from '../../formatters';
 import type { BillingPreview } from '../../hooks/use-billing-preview';
+import { IconActivity, IconCpu, IconLayers, IconWallet } from './workbench-icons';
 
 type KpiStripProps = {
   data: TokenDashboardData;
@@ -23,17 +25,27 @@ type KpiStripProps = {
   selectedDay: DailyUsagePoint | null;
 };
 
-const stripClass = 'grid grid-cols-1 gap-y-4 border-y border-[var(--color-border-faint)] py-3.5 sm:grid-cols-2 xl:grid-cols-4 xl:gap-y-0 xl:divide-x xl:divide-[var(--color-border-faint)]';
-const colBase = 'min-w-0 sm:px-4 sm:first:pl-0 sm:last:pr-0 xl:px-5';
+const stripClass = 'grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4';
+const cardClass =
+  'flex min-w-0 flex-col justify-between gap-2.5 rounded-[13px] border border-[var(--color-border-card,var(--color-border))] bg-[var(--color-surface-card)] px-3.5 py-3 shadow-[var(--shadow-card-sm)]';
 
 export function KpiStripPlaceholder() {
   return (
     <div aria-hidden="true" className={stripClass}>
-      {[0, 1, 2, 3].map(index => (
-        <div key={index} className={`${colBase} flex min-h-[58px] flex-col justify-center gap-2 motion-safe:animate-pulse`}>
-          <div className="h-2.5 w-20 rounded-full bg-[var(--color-row-bg)]" />
-          <div className="h-5 w-28 rounded bg-[var(--color-row-bg)]" />
-          <div className="h-2.5 w-24 rounded-full bg-[var(--color-row-bg)]" />
+      {[0, 1, 2, 3].map((index) => (
+        <div
+          key={index}
+          className={`${cardClass} min-h-[96px] motion-safe:animate-pulse`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="h-2.5 w-16 rounded-full bg-[var(--color-row-bg)]" />
+            <div className="h-2.5 w-10 rounded-full bg-[var(--color-row-bg)]" />
+          </div>
+          <div className="h-6 w-24 rounded bg-[var(--color-row-bg)]" />
+          <div className="flex items-center justify-between gap-2">
+            <div className="h-2.5 w-20 rounded-full bg-[var(--color-row-bg)]" />
+            <div className="h-2.5 w-20 rounded-full bg-[var(--color-row-bg)]" />
+          </div>
         </div>
       ))}
     </div>
@@ -77,11 +89,9 @@ export function KpiStrip({
       : 0
     : data.totals.cacheHitRate;
 
-  const displayOutInRatio = isSingleDay
-    ? dayPrompt > 0
-      ? ((selectedDay.outputTokens || 0) + (selectedDay.reasoningTokens || 0)) / dayPrompt
-      : 0
-    : data.totals.outputToInputRatio;
+  const displayOutputTokens = isSingleDay
+    ? (selectedDay.outputTokens || 0) + (selectedDay.reasoningTokens || 0)
+    : (data.totals.outputTokens || 0) + (data.totals.reasoningTokens || 0);
 
   const displayDayTopModel = isSingleDay
     ? [...selectedDay.modelBreakdowns].sort(
@@ -112,30 +122,39 @@ export function KpiStrip({
   const withCostUncertain = (text: string) =>
     hasUnstructured ? (text === '—' ? '?' : `~${text}`) : text;
 
+  const cacheHitDisplay =
+    dayPrompt > 0
+      ? `${hasUnstructured ? '~' : ''}${formatPercent(displayCacheHit)}`
+      : hasUnstructured
+        ? '?'
+        : '—';
+  const cacheHitPct = dayPrompt > 0 ? cacheHitLogBarPercent(displayCacheHit) : 0;
 
   const renderCostColumn = () => {
     if (isSingleDay && billingPreview) {
-      if (billingPreview.status === 'loading') {
+      if (billingPreview.status === 'loading' || billingPreview.status === 'unavailable') {
         return (
-          <article className={colBase}>
-            <p className="text-[0.72rem] font-medium text-[var(--color-text-muted)]">
-              {t('workbench.referenceCost')}
+          <article className={cardClass}>
+            <div className="flex items-center justify-between gap-2 text-[0.7rem]">
+              <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-[var(--color-text-muted)]">
+                <IconWallet className="size-3.5 shrink-0" />
+                <span className="truncate">{t('workbench.referenceCost')}</span>
+              </span>
+              <span className="shrink-0 font-mono text-[0.68rem] tabular-nums text-[var(--color-text-soft)]">
+                {selectedDay.date}
+              </span>
+            </div>
+            <p className="text-[0.8rem] leading-6 text-[var(--color-text-soft)]">
+              {t(
+                billingPreview.status === 'loading'
+                  ? 'costs.reference.loading'
+                  : 'costs.reference.unavailable',
+              )}
             </p>
-            <p className="mt-1.5 text-[0.82rem] text-[var(--color-text-soft)]">
-              {t('costs.reference.loading')}
-            </p>
-          </article>
-        );
-      }
-      if (billingPreview.status === 'unavailable') {
-        return (
-          <article className={colBase}>
-            <p className="text-[0.72rem] font-medium text-[var(--color-text-muted)]">
-              {t('workbench.referenceCost')}
-            </p>
-            <p className="mt-1.5 text-[0.82rem] text-[var(--color-text-soft)]">
-              {t('costs.reference.unavailable')}
-            </p>
+            <div className="flex items-center justify-between gap-2 text-[0.69rem] text-[var(--color-text-soft)]">
+              <span>{t('workbench.singleDayTitle')}</span>
+              <span className="font-mono tabular-nums">—</span>
+            </div>
           </article>
         );
       }
@@ -153,52 +172,54 @@ export function KpiStrip({
           )
         : null;
       return (
-        <article className={colBase}>
-          <div className="flex items-center justify-between gap-2">
-            <span className="truncate text-[0.72rem] font-medium text-[var(--color-text-muted)]">
-              {t('workbench.referenceCost')}
+        <article className={cardClass}>
+          <div className="flex items-center justify-between gap-2 text-[0.7rem]">
+            <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-[var(--color-text-muted)]">
+              <IconWallet className="size-3.5 shrink-0" />
+              <span className="truncate">{t('workbench.referenceCost')}</span>
             </span>
-            <span className="shrink-0 rounded-full bg-[var(--surface-chip-bg,var(--color-row-bg))] px-2 py-0.5 text-[0.64rem] text-[var(--color-text-muted)]">
+            <span className="shrink-0 text-[0.68rem] text-[var(--color-text-soft)]">
               {t('costs.reference.reviewedBadge')}
             </span>
           </div>
           <p
             title={unstructuredTooltip}
-            className="mt-1 font-mono text-[1.45rem] font-semibold leading-tight tracking-tight tabular-nums text-[var(--color-text)]"
+            className="font-mono text-[1.28rem] font-semibold leading-6 tracking-tight tabular-nums text-[var(--color-text)]"
           >
             {withCostUncertain(valueText)}
           </p>
-          <p className="mt-1 truncate text-[0.71rem] tabular-nums text-[var(--color-text-soft)]">
-            {cov !== null
-              ? t('costs.reference.coverage', { coverage: formatPercent(cov, 0) })
-              : selectedDay.date}
-          </p>
+          <div className="flex items-center justify-between gap-2 text-[0.69rem] tabular-nums text-[var(--color-text-soft)]">
+            <span className="truncate">
+              {cov !== null
+                ? t('costs.reference.coverage', { coverage: formatPercent(cov, 0) })
+                : selectedDay.date}
+            </span>
+            <span className="shrink-0 font-mono">{selectedDay.date.slice(5)}</span>
+          </div>
         </article>
       );
     }
 
     if (billingPreview) {
-      if (billingPreview.status === 'loading') {
+      if (billingPreview.status === 'loading' || billingPreview.status !== 'ready') {
         return (
-          <article className={colBase}>
-            <p className="text-[0.72rem] font-medium text-[var(--color-text-muted)]">
-              {t('workbench.referenceCost')}
+          <article className={cardClass}>
+            <div className="flex items-center justify-between gap-2 text-[0.7rem]">
+              <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-[var(--color-text-muted)]">
+                <IconWallet className="size-3.5 shrink-0" />
+                <span className="truncate">{t('workbench.referenceCost')}</span>
+              </span>
+            </div>
+            <p className="text-[0.8rem] leading-6 text-[var(--color-text-soft)]">
+              {t(
+                billingPreview.status === 'loading'
+                  ? 'costs.reference.loading'
+                  : 'costs.reference.unavailable',
+              )}
             </p>
-            <p className="mt-1.5 text-[0.82rem] text-[var(--color-text-soft)]">
-              {t('costs.reference.loading')}
-            </p>
-          </article>
-        );
-      }
-      if (billingPreview.status !== 'ready') {
-        return (
-          <article className={colBase}>
-            <p className="text-[0.72rem] font-medium text-[var(--color-text-muted)]">
-              {t('workbench.referenceCost')}
-            </p>
-            <p className="mt-1.5 text-[0.82rem] text-[var(--color-text-soft)]">
-              {t('costs.reference.unavailable')}
-            </p>
+            <div className="flex items-center justify-between gap-2 text-[0.69rem] tabular-nums text-[var(--color-text-soft)]">
+              <span>{t('workbench.activeDaysSessions', { days: data.dateRange.activeDays, sessions: data.totals.sessionCount })}</span>
+            </div>
           </article>
         );
       }
@@ -208,32 +229,40 @@ export function KpiStrip({
         billing.liveRevision !== undefined && billing.liveRevision !== billing.revision;
 
       return (
-        <article className={colBase}>
-          <div className="flex items-center justify-between gap-2">
-            <span className="truncate text-[0.72rem] font-medium text-[var(--color-text-muted)]">
-              {t('workbench.referenceCost')}
+        <article className={cardClass}>
+          <div className="flex items-center justify-between gap-2 text-[0.7rem]">
+            <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-[var(--color-text-muted)]">
+              <IconWallet className="size-3.5 shrink-0" />
+              <span className="truncate">{t('workbench.referenceCost')}</span>
             </span>
-            <span className="shrink-0 rounded-full bg-[var(--surface-chip-bg,var(--color-row-bg))] px-2 py-0.5 text-[0.64rem] text-[var(--color-text-muted)]">
+            <span className="shrink-0 text-[0.68rem] text-[var(--color-text-soft)]">
               {t('costs.reference.reviewedBadge')}
             </span>
           </div>
           <p
             title={unstructuredTooltip}
-            className="mt-1 font-mono text-[1.45rem] font-semibold leading-tight tracking-tight tabular-nums text-[var(--color-text)]"
+            className="font-mono text-[1.28rem] font-semibold leading-6 tracking-tight tabular-nums text-[var(--color-text)]"
           >
             {withCostUncertain(formatReferenceUsd(billing.estimatedCostUsd, billing.estimatedTokens, false))}
           </p>
-          <p className="mt-1 truncate text-[0.71rem] tabular-nums text-[var(--color-text-soft)]">
-            {cov !== null
-              ? t('costs.reference.coverage', { coverage: formatPercent(cov, 0) })
-              : t('costs.reference.notApplicable')}
-            {isCatchingUp
-              ? ` · ${t('costs.reference.catchingUp', {
-                  revision: billing.revision,
-                  liveRevision: billing.liveRevision ?? billing.revision,
-                })}`
-              : ''}
-          </p>
+          <div className="flex items-center justify-between gap-2 text-[0.69rem] tabular-nums text-[var(--color-text-soft)]">
+            <span className="truncate">
+              {cov !== null
+                ? t('costs.reference.coverage', { coverage: formatPercent(cov, 0) })
+                : t('costs.reference.notApplicable')}
+            </span>
+            <span className="shrink-0 truncate font-mono">
+              {isCatchingUp
+                ? t('costs.reference.catchingUp', {
+                    revision: billing.revision,
+                    liveRevision: billing.liveRevision ?? billing.revision,
+                  })
+                : t('workbench.activeDaysSessions', {
+                    days: data.dateRange.activeDays,
+                    sessions: data.totals.sessionCount,
+                  })}
+            </span>
+          </div>
         </article>
       );
     }
@@ -245,126 +274,196 @@ export function KpiStrip({
         ? selectedDay.modelBreakdowns.filter((b) => resolveBreakdownTokens(b) > 0).length
         : 0;
       return (
-        <article className={colBase}>
-          <p className="text-[0.72rem] font-medium text-[var(--color-text-muted)]">
-            {t('workbench.referenceCost')}
-          </p>
+        <article className={cardClass}>
+          <div className="flex items-center justify-between gap-2 text-[0.7rem]">
+            <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-[var(--color-text-muted)]">
+              <IconWallet className="size-3.5 shrink-0" />
+              <span className="truncate">{t('workbench.referenceCost')}</span>
+            </span>
+            <span className="shrink-0 font-mono text-[0.68rem] tabular-nums text-[var(--color-text-soft)]">
+              {isSingleDay ? selectedDay.date.slice(5) : `${data.dateRange.activeDays}d`}
+            </span>
+          </div>
           <p
             title={unstructuredTooltip}
-            className="mt-1 font-mono text-[1.45rem] font-semibold leading-tight tracking-tight tabular-nums text-[var(--color-text)]"
+            className="font-mono text-[1.28rem] font-semibold leading-6 tracking-tight tabular-nums text-[var(--color-text)]"
           >
-            {withCostUncertain(formatKnownCost(usageCost, isSingleDay ? selectedDay.missingPricing : data.totals.missingPricing))}
+            {withCostUncertain(
+              formatKnownCost(usageCost, isSingleDay ? selectedDay.missingPricing : data.totals.missingPricing),
+            )}
           </p>
-          <p className="mt-1 truncate text-[0.71rem] tabular-nums text-[var(--color-text-soft)]">
-            {isSingleDay
-              ? t('workbench.dayKnownSummary', {
-                  tokens: formatCompactTokens(displayTokens),
-                  models: dayActiveModels,
-                })
-              : t('workbench.activeDaysSessions', {
-                  days: data.dateRange.activeDays,
-                  sessions: data.totals.sessionCount,
-                })}
-          </p>
+          <div className="flex items-center justify-between gap-2 text-[0.69rem] tabular-nums text-[var(--color-text-soft)]">
+            {isSingleDay ? (
+              <>
+                <span className="truncate">{formatCompactTokens(displayTokens)}</span>
+                <span className="shrink-0">{t('workbench.activeModelsCount', { count: dayActiveModels })}</span>
+              </>
+            ) : (
+              <>
+                <span className="truncate">
+                  {t('workbench.activeDaysSessions', {
+                    days: data.dateRange.activeDays,
+                    sessions: data.totals.sessionCount,
+                  })}
+                </span>
+                <span className="shrink-0 font-mono">
+                  {data.dateRange.activeDays > 0
+                    ? `${formatKnownCost(usageCost / data.dateRange.activeDays, false)}/d`
+                    : '—'}
+                </span>
+              </>
+            )}
+          </div>
         </article>
       );
     }
 
     return (
-      <article className={colBase}>
-        <p className="text-[0.72rem] font-medium text-[var(--color-text-muted)]">
-          {t('workbench.activeOverview')}
-        </p>
-        <p className="mt-1 font-mono text-[1.45rem] font-semibold leading-tight tracking-tight tabular-nums text-[var(--color-text)]">
+      <article className={cardClass}>
+        <div className="flex items-center justify-between gap-2 text-[0.7rem]">
+          <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-[var(--color-text-muted)]">
+            <IconWallet className="size-3.5 shrink-0" />
+            <span className="truncate">{t('workbench.activeOverview')}</span>
+          </span>
+        </div>
+        <p className="font-mono text-[1.28rem] font-semibold leading-6 tracking-tight tabular-nums text-[var(--color-text)]">
           {data.dateRange.activeDays}d
         </p>
-        <p className="mt-1 truncate text-[0.71rem] tabular-nums text-[var(--color-text-soft)]">
-          {t('workbench.activeDaysSessions', {
-            days: data.dateRange.activeDays,
-            sessions: data.totals.sessionCount,
-          })}
-        </p>
+        <div className="flex items-center justify-between gap-2 text-[0.69rem] tabular-nums text-[var(--color-text-soft)]">
+          <span className="truncate">
+            {t('workbench.activeDaysSessions', {
+              days: data.dateRange.activeDays,
+              sessions: data.totals.sessionCount,
+            })}
+          </span>
+        </div>
       </article>
     );
   };
 
+  const leadModelName = isSingleDay
+    ? displayDayTopModel?.modelName ?? t('workbench.noActiveModel')
+    : topModel?.displayName || topModel?.modelName || t('workbench.noActiveModel');
+  const leadModelTokens = isSingleDay
+    ? displayDayTopModel
+      ? formatCompactTokens(resolveBreakdownTokens(displayDayTopModel))
+      : '—'
+    : topModel
+      ? formatCompactTokens(topModel.totalTokens)
+      : '—';
+  const leadModelShare = isSingleDay
+    ? displayDayTopModel && displayTokens > 0
+      ? t('workbench.topShare', {
+          share: formatPercent(resolveBreakdownTokens(displayDayTopModel) / displayTokens),
+        })
+      : t('workbench.noData')
+    : topModel
+      ? t('workbench.topShare', { share: formatPercent(topModel.shareOfTokens) })
+      : t('workbench.noData');
+
   return (
-    <section
-      aria-label={t('overview.title')}
-      className={stripClass}
-    >
-      {/* Col 1: Throughput */}
-      <article className={colBase}>
-        <div className="flex items-center justify-between gap-2">
-          <span className="truncate text-[0.72rem] font-medium text-[var(--color-text-muted)]">
-            {t('workbench.totalThroughput')}
+    <section aria-label={t('overview.title')} className={stripClass}>
+      {/* Card 1: Throughput */}
+      <article className={cardClass}>
+        <div className="flex items-center justify-between gap-2 text-[0.7rem]">
+          <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-[var(--color-text-muted)]">
+            <IconActivity className="size-3.5 shrink-0" />
+            <span className="truncate">{t('workbench.totalThroughput')}</span>
           </span>
-          <span className="shrink-0 rounded-full bg-[var(--surface-chip-bg,var(--color-row-bg))] px-2 py-0.5 font-mono text-[0.64rem] tabular-nums text-[var(--color-text-muted)]">
+          <span className="shrink-0 font-mono text-[0.68rem] tabular-nums text-[var(--color-text-soft)]">
             {isSingleDay ? selectedDay.date : `${data.dateRange.activeDays}d`}
           </span>
         </div>
         <p
           title={unstructuredTooltip}
-          className="mt-1 font-mono text-[1.45rem] font-semibold leading-tight tracking-tight tabular-nums text-[var(--color-text)]"
+          className="font-mono text-[1.28rem] font-semibold leading-6 tracking-tight tabular-nums text-[var(--color-text)]"
         >
           {formatCompactTokens(displayTokens)}
         </p>
-        <p className="mt-1 truncate text-[0.71rem] tabular-nums text-[var(--color-text-soft)]">
-          {isSingleDay
-            ? `${t('workbench.dayVsAvg')}: ${
-                windowDailyAvg > 0
-                  ? `${((displayTokens / windowDailyAvg) * 100).toFixed(0)}%`
-                  : '—'
-              }`
-            : peakDay
-              ? `${t('workbench.dailyAvg', { value: formatCompactTokens(windowDailyAvg) })} · ${t(
-                  'workbench.peakDay',
-                  {
+        <div className="flex items-center justify-between gap-2 text-[0.69rem] tabular-nums text-[var(--color-text-soft)]">
+          {isSingleDay ? (
+            <>
+              <span className="truncate">{t('workbench.dayVsAvg')}</span>
+              <span className="shrink-0 font-mono">
+                {windowDailyAvg > 0 ? `${((displayTokens / windowDailyAvg) * 100).toFixed(0)}%` : '—'}
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="truncate">
+                {t('workbench.dailyAvg', { value: formatCompactTokens(windowDailyAvg) })}
+              </span>
+              {peakDay ? (
+                <span className="shrink-0 font-mono">
+                  {t('workbench.peakDay', {
                     date: peakDay.date.slice(5),
                     value: formatCompactTokens(resolveBreakdownTokens(peakDay)),
-                  },
-                )}`
-              : t('workbench.dailyAvg', { value: formatCompactTokens(windowDailyAvg) })}
-        </p>
+                  })}
+                </span>
+              ) : null}
+            </>
+          )}
+        </div>
       </article>
 
-      {/* Col 2: Weighted Cache Efficiency */}
-      <article className={colBase}>
-        <div className="flex items-center justify-between gap-2">
-          <span className="truncate text-[0.72rem] font-medium text-[var(--color-text-muted)]">
-            {t('workbench.weightedCacheHit')}
+      {/* Card 2: Weighted Cache Efficiency (Operations-style hatched meter bar) */}
+      <article className={cardClass}>
+        <div className="flex items-center justify-between gap-2 text-[0.7rem]">
+          <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-[var(--color-text-muted)]">
+            <IconLayers className="size-3.5 shrink-0" />
+            <span className="truncate">{t('workbench.weightedCacheHit')}</span>
+          </span>
+          <span
+            title={unstructuredTooltip}
+            className="shrink-0 font-mono text-[0.78rem] font-semibold tabular-nums text-[var(--color-text)]"
+          >
+            {cacheHitDisplay}
           </span>
         </div>
-        <p
-          title={unstructuredTooltip}
-          className="mt-1 font-mono text-[1.45rem] font-semibold leading-tight tracking-tight tabular-nums text-[var(--color-text)]"
+        <div
+          title={unstructuredTooltip ? `${unstructuredTooltip} · Log scale (90%=50%, 99%=100%)` : 'Log scale · 90% = 50% · 99% = 100%'}
+          className="dashboard-perf-track relative h-5 w-full overflow-hidden rounded-[6px] border border-[var(--color-border-faint)]"
         >
-          {dayPrompt > 0
-            ? `${hasUnstructured ? '~' : ''}${formatPercent(displayCacheHit)}`
-            : hasUnstructured
-              ? '?'
-              : '—'}
-        </p>
-        <p
+          {cacheHitPct > 0 ? (
+            <div
+              className="h-full rounded-[inherit] transition-[width] duration-500 ease-out"
+              style={{
+                width: `${cacheHitPct}%`,
+                background:
+                  'var(--color-accent-fill, color-mix(in oklab, var(--color-accent) 18%, var(--color-surface-card)))',
+                boxShadow:
+                  'inset 0 0 0 1px var(--color-accent-fill-border, color-mix(in oklab, var(--color-accent) 36%, transparent))',
+              }}
+            />
+          ) : null}
+        </div>
+        <div
           title={unstructuredTooltip}
-          className="mt-1 truncate text-[0.71rem] tabular-nums text-[var(--color-text-soft)]"
+          className="flex items-center justify-between gap-2 text-[0.69rem] tabular-nums text-[var(--color-text-soft)]"
         >
-          {t('workbench.cacheReadSub', {
-            value: `${hasUnstructured ? '~' : ''}${formatCompactTokens(
-              isSingleDay ? selectedDay.cacheReadTokens || 0 : data.totals.cacheReadTokens || 0,
-            )}`,
-          })}{' '}
-          · {t('workbench.outputInputRatio', { ratio: displayOutInRatio.toFixed(2) })}
-        </p>
+          <span className="truncate">
+            {t('workbench.cacheReadSub', {
+              value: `${hasUnstructured ? '~' : ''}${formatCompactTokens(
+                isSingleDay ? selectedDay.cacheReadTokens || 0 : data.totals.cacheReadTokens || 0,
+              )}`,
+            })}
+          </span>
+          <span className="shrink-0 font-mono">
+            {t('workbench.outputSub', {
+              value: `${hasUnstructured ? '~' : ''}${formatCompactTokens(displayOutputTokens)}`,
+            })}
+          </span>
+        </div>
       </article>
 
-      {/* Col 3: Lead Model */}
-      <article className={colBase}>
-        <div className="flex items-center justify-between gap-2">
-          <span className="truncate text-[0.72rem] font-medium text-[var(--color-text-muted)]">
-            {t('workbench.topModel')}
+      {/* Card 3: Lead Model */}
+      <article className={cardClass}>
+        <div className="flex items-center justify-between gap-2 text-[0.7rem]">
+          <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-[var(--color-text-muted)]">
+            <IconCpu className="size-3.5 shrink-0" />
+            <span className="truncate">{t('workbench.topModel')}</span>
           </span>
-          <span className="shrink-0 rounded-full bg-[var(--surface-chip-bg,var(--color-row-bg))] px-2 py-0.5 font-mono text-[0.64rem] tabular-nums text-[var(--color-text-muted)]">
+          <span className="shrink-0 font-mono text-[0.68rem] tabular-nums text-[var(--color-text-soft)]">
             {t('workbench.activeModelsCount', {
               count: isSingleDay
                 ? selectedDay.modelBreakdowns.filter((m) => resolveBreakdownTokens(m) > 0).length
@@ -373,33 +472,18 @@ export function KpiStrip({
           </span>
         </div>
         <p
-          className="mt-1 truncate font-mono text-[1.22rem] font-semibold leading-tight tracking-tight text-[var(--color-text)]"
-          title={
-            isSingleDay
-              ? displayDayTopModel?.modelName
-              : topModel?.displayName || topModel?.modelName
-          }
+          className="truncate text-[1.12rem] font-semibold leading-6 tracking-tight text-[var(--color-text)]"
+          title={leadModelName}
         >
-          {isSingleDay
-            ? displayDayTopModel?.modelName ?? t('workbench.noActiveModel')
-            : topModel?.displayName || topModel?.modelName || t('workbench.noActiveModel')}
+          {leadModelName}
         </p>
-        <p className="mt-1 truncate text-[0.71rem] tabular-nums text-[var(--color-text-soft)]">
-          {isSingleDay
-            ? displayDayTopModel && displayTokens > 0
-              ? t('workbench.topShare', {
-                  share: formatPercent(resolveBreakdownTokens(displayDayTopModel) / displayTokens),
-                })
-              : t('workbench.noData')
-            : topModel
-              ? `${formatCompactTokens(topModel.totalTokens)} · ${t('workbench.topShare', {
-                  share: formatPercent(topModel.shareOfTokens),
-                })}`
-              : t('workbench.noData')}
-        </p>
+        <div className="flex items-center justify-between gap-2 text-[0.69rem] tabular-nums text-[var(--color-text-soft)]">
+          <span className="truncate font-mono">{leadModelTokens}</span>
+          <span className="shrink-0">{leadModelShare}</span>
+        </div>
       </article>
 
-      {/* Col 4: Reviewed Billing Cost / Activity Fallback */}
+      {/* Card 4: Reference Cost */}
       {renderCostColumn()}
     </section>
   );

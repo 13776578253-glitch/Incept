@@ -31,6 +31,14 @@
       "types": "./src/next/index.ts",
       "default": "./src/next/index.ts"
     },
+    "./performance": {
+      "types": "./src/performance/index.ts",
+      "default": "./src/performance/index.ts"
+    },
+    "./performance/types": {
+      "types": "./src/performance/types.ts",
+      "default": "./src/performance/types.ts"
+    },
     "./messages/en": "./src/messages/en.json",
     "./messages/zh": "./src/messages/zh.json"
   },

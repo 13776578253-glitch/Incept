@@ -8,19 +8,19 @@ if(process.platform!=='win32')throw Error('WINDOWS_PACKAGING_REQUIRES_WINDOWS');
 const root=fileURLToPath(new URL('../',import.meta.url)),output=join(root,'dist','package');
 if(existsSync(join(output,'incept-sync-agent-win-node24.zip')))throw Error('PACKAGE_OUTPUT_EXISTS');
 mkdirSync(output,{recursive:true});
-for(const file of ['agent.mjs','collect-worker.mjs']){
+for(const file of ['agent.mjs','collect-worker.mjs','performance-worker.mjs']){
   if(!existsSync(join(root,'dist',file)))throw Error('BUILD_ARTIFACT_MISSING');
 }
 const staging=join(root,'dist','incept-sync-agent-win-node24');
 rmSync(staging,{recursive:true,force:true});
 mkdirSync(staging,{recursive:true});
 mkdirSync(join(staging,'dist'),{recursive:true});
-for(const file of ['agent.mjs','collect-worker.mjs'])copyFileSync(join(root,'dist',file),join(staging,'dist',file));
+for(const file of ['agent.mjs','collect-worker.mjs','performance-worker.mjs'])copyFileSync(join(root,'dist',file),join(staging,'dist',file));
 const windows=join(staging,'windows');mkdirSync(windows,{recursive:true});
 for(const file of ['Bind.ps1','Common.ps1','Install.ps1','Invoke-Agent.ps1','Start.ps1','Stop.ps1','Uninstall.ps1'])copyFileSync(join(root,'windows',file),join(windows,file));
 copyFileSync(join(root,'README.md'),join(staging,'README.md'));
 const manifest={version:JSON.parse(readFileSync(join(root,'package.json'),'utf8')).version,createdAt:new Date().toISOString(),
-  files:Object.fromEntries(['dist/agent.mjs','dist/collect-worker.mjs','README.md',...['Bind.ps1','Common.ps1','Install.ps1','Invoke-Agent.ps1','Start.ps1','Stop.ps1','Uninstall.ps1'].map(file=>'windows/'+file)]
+  files:Object.fromEntries(['dist/agent.mjs','dist/collect-worker.mjs','dist/performance-worker.mjs','README.md',...['Bind.ps1','Common.ps1','Install.ps1','Invoke-Agent.ps1','Start.ps1','Stop.ps1','Uninstall.ps1'].map(file=>'windows/'+file)]
     .map(file=>[file,createHash('sha256').update(readFileSync(join(staging,file))).digest('hex')]))};
 writeFileSync(join(staging,'manifest.json'),JSON.stringify(manifest,null,2),{mode:0o600});
 const zip=join(output,'incept-sync-agent-win-node24.zip');

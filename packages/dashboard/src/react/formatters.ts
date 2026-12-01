@@ -43,6 +43,17 @@ export function formatPercent(ratio: number, digits = 1): string {
   return `${(ratio * 100).toFixed(digits)}%`;
 }
 
+/**
+ * Maps a cache hit rate ratio (0..1) onto a logarithmic miss-reduction bar percentage (0..100).
+ * Every 10x reduction in cache misses occupies half the bar: 90% -> 50%, 95% -> 65%, 97% -> 76%, 99% -> 100%.
+ */
+export function cacheHitLogBarPercent(ratio: number): number {
+  if (!Number.isFinite(ratio) || ratio <= 0) return 0;
+  if (ratio >= 0.99) return 100;
+  const clamped = Math.max(0, Math.min(0.99, ratio));
+  return Math.max(0, Math.min(100, (-Math.log10(1 - clamped) / 2) * 100));
+}
+
 export function formatShortDate(isoOrDate: string): string {
   if(!isoOrDate) return '—';
   if(isoOrDate.length === 10) return isoOrDate.slice(5);

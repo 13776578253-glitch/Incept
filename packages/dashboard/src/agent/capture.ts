@@ -21,7 +21,7 @@ import {INDEPENDENT_REQUEST_STREAM,type IndependentRequestStream,type ReportedUs
 import type {TransferSource,TransferEvent} from '../domain';
 
 export type RangeProof={range:SyncRange;parts?:{schema:string;rows:string[];envelopes:string[]}[];recoveryAfterTimestampMs?:number};
-export type Capture={source:TransferSource;sessionId:string;stream?:IndependentRequestStream;reader:TransferSource|'aiusage';records:SyncRecord[];proofs:RangeProof[];rates:SyncHeader['basis']['rates'];prefixes:Record<string,string>};
+export type Capture={source:TransferSource;sessionId:string;stream?:IndependentRequestStream;reader:TransferSource|'aiusage';records:SyncRecord[];proofs:RangeProof[];rates:SyncHeader['basis']['rates'];prefixes:Record<string,string>;codexArchivePredecessors?:Record<string,string>};
 export type ParentCapture={header:SyncHeader;proofs:RangeProof[]};
 export type SessionIsolation={source:TransferSource;sessionId:string;reason:string;affectedRecords:number;unattributedTokens:number;
   stream?:IndependentRequestStream;
@@ -103,6 +103,7 @@ function fileProof(file:File,scope:{source:TransferSource;sessionId:string},read
 export async function captureHome(home:string,snapshot:string,allowed:TransferSource[],parents:ParentCapture[]=[],options:CaptureOptions={}):Promise<CaptureResult>{
   mkdirSync(snapshot,{recursive:true,mode:0o700});const files:File[]=[],issues:string[]=[],failed=new Set<string>(),isolations:SessionIsolation[]=[];let bytes=0,snapshotBytes=0;
   const list=inventory(home,allowed).filter(item=>!options.sessionIds?.length||item.source!=='antigravity'||options.sessionIds.includes(basename(item.locator,'.db')));
+  const inventoryLocators=new Set(list.map(item=>item.locator));
   for(const item of list){if(item.source!=='aiusage'&&!allowed.includes(item.source as TransferSource))continue;
     try{const input=join(home,item.locator),st=lstatSync(input),database=/\.(db|sqlite)$/.test(input);
       if(st.isSymbolicLink()||st.size>256*1024**2||(snapshotBytes+=st.size)>4*1024**3||(!database&&(bytes+=st.size)>1024*1024**2))throw Error('CAPTURE_LIMIT');
@@ -155,7 +156,8 @@ export async function captureHome(home:string,snapshot:string,allowed:TransferSo
     ...(options.independentRequests ? independent.events.filter(row => row.timestampMs >= (options.independentRequestsAfterMs ?? 0)) : [])];
   const groups=new Map<string,typeof rows>();for(const row of rows){if(!allowed.includes(row.sourceId as TransferSource))continue;const key=JSON.stringify([row.sourceId,row.sessionId,row.requestKind??null]),group=groups.get(key)??[];group.push(row);groups.set(key,group);}
   const captures:Capture[]=[];
-  const summarizeGroup=(items:typeof rows)=>{
+  const summarizeGroup=(items:ReadonlyArray<Pick<(typeof rows)[number],
+    'inputTokens'|'outputTokens'|'cacheReadTokens'|'cacheCreationTokens'|'reasoningTokens'|'modelName'|'timestampMs'>>)=>{
     let tokens=0,first:number|undefined,last:number|undefined;
     const models=new Set<string>();
     for(const item of items){
@@ -199,6 +201,7 @@ export async function captureHome(home:string,snapshot:string,allowed:TransferSo
       if(!suffix.length)continue;
       group=suffix;recoveryAfterTimestampMs=recovery.afterTimestampMs;for(const item of quarantined)item.coverage='prefix';
     }
+    let candidateRecords:SyncRecord[]|undefined;
     try{
       const independentReview=source==='codex'&&reader==='codex'&&group.every(row=>isCodexAutoReviewModel(row.modelName));
       if(group.some(row=>isCodexAutoReviewModel(row.modelName))&&!independentReview)throw Error('MIXED_USAGE_BASIS');
@@ -231,6 +234,7 @@ export async function captureHome(home:string,snapshot:string,allowed:TransferSo
       const records=mapped.filter((record):record is SyncRecord=>record!==null);
       const counters=points.map(p=>({timestampMs:Date.parse(p.timestamp),total:p.payload?.info?.total_token_usage,last:p.payload?.info?.last_token_usage}));
       const normalized=source==='codex'&&reader==='codex'&&!stream?normalizeCodexRecords(records,independentReview?[]:counters):records;
+      candidateRecords=normalized;
       if(normalized.length>SYNC_LIMITS.records||new Set(normalized.map(r=>r.event.eventId)).size!==normalized.length)throw Error('AMBIGUOUS_RECORD');
       const rates=Object.fromEntries([...new Set(normalized.map(r=>r.event.modelName))].flatMap(name=>{
         if(isCodexAutoReviewModel(name))return [];
@@ -244,11 +248,16 @@ export async function captureHome(home:string,snapshot:string,allowed:TransferSo
           const file=selected.find(f=>normalizeFile(sourceFile)===normalizeFile(f.path)||normalizeFile(sourceFile).endsWith('/'+normalizeFile(f.locator)));if(!file)continue;
           const locator=hash(file.locator),keys=keysByLocator.get(locator)??[];if(!keys.includes(key))keys.push(key);keysByLocator.set(locator,keys);
         }}
+      const codexArchivePredecessors:Record<string,string>={};
       const proofs=selected.map(file=>{const proof=fileProof(file,{source,sessionId},reader);
+        if(source==='codex'&&reader==='codex'&&file.locator.endsWith('.jsonl.zst')){
+          const plainLocator=file.locator.slice(0,-'.zst'.length);
+          if(!inventoryLocators.has(plainLocator))codexArchivePredecessors[proof.range.locatorHash]=hash(plainLocator);
+        }
         if(source==='antigravity'&&proof.parts){const keys=keysByLocator.get(hash(file.locator))??[];
           proof.range.commitment={version:1,kind:'stable-key-set',keyRoot:hash(keys.slice().sort()),count:keys.length,schemaHash:hash(proof.parts.map(part=>part.schema).sort())};}
         return {...proof,...(recoveryAfterTimestampMs!==undefined?{recoveryAfterTimestampMs}:{})};});
-      const capture:Capture={source,sessionId,...(stream?{stream}:{}),reader,records:normalized,proofs,rates,prefixes};
+      const capture:Capture={source,sessionId,...(stream?{stream}:{}),reader,records:normalized,proofs,rates,prefixes,codexArchivePredecessors};
       const parent=parents.find(sameScope);
       const candidate=buildCandidate(capture,parent?.header.manifest.scope??{deviceId:'00000000-0000-4000-8000-000000000000',source,sessionId,
         ...(stream?{stream}:{}),originId:syncOriginId(capture)},parent,'00000000-0000-4000-8000-000000000000');
@@ -256,7 +265,10 @@ export async function captureHome(home:string,snapshot:string,allowed:TransferSo
       captures.push(capture);
     }catch(error){if(error instanceof Error&&error.message==='RUNNING_USAGE'){continue;}if(process.env.INCEPT_CAPTURE_DEBUG)console.error('CAPTURE_GROUP_FAILED',source,sessionId,error instanceof Error?error.stack:String(error));
       const reason=error instanceof Error&&/^[A-Z][A-Z0-9_]+$/.test(error.message)?error.message:'SOURCE_REVIEW_REQUIRED';
-      isolations.push({source,sessionId,...(stream?{stream}:{}),reason,affectedRecords:group.length,unattributedTokens:groupMeta.tokens,models:groupMeta.models,firstAffectedAtMs:groupMeta.firstAffectedAtMs,lastAffectedAtMs:groupMeta.lastAffectedAtMs,coverage:'session'});issues.push(source+':SESSION_ISOLATED');}
+      const affected=summarizeGroup(candidateRecords?.map(record=>record.event)??group);
+      isolations.push({source,sessionId,...(stream?{stream}:{}),reason,affectedRecords:candidateRecords?.length??group.length,
+        unattributedTokens:affected.tokens,models:affected.models,firstAffectedAtMs:affected.firstAffectedAtMs,lastAffectedAtMs:affected.lastAffectedAtMs,coverage:'session'});
+      issues.push(source+':SESSION_ISOLATED');}
   }
   return {captures,issues:[...new Set(issues)],isolations,requestUsageGaps:independent.gaps,reportedUsageBuckets:independent.reportedBuckets,observedIndependentRequests:independent.events.length};
 }
@@ -265,7 +277,18 @@ export function buildCandidate(capture:Capture,scope:SyncScope,parent:ParentCapt
   const proofs=capture.proofs.map(p=>structuredClone(p));
   for(const proof of proofs){const next=proof.range,old=parent?.proofs.find(p=>p.range.locatorHash===next.locatorHash);
     if(next.commitment?.kind==='stable-key-set')continue;
-    if(old&&(old.range.root!==next.root||old.range.identityHash!==next.identityHash)){let retained=false;
+    if(!old){
+      const predecessor=scope.source==='codex'&&capture.reader==='codex'&&next.kind==='jsonl'
+        ?capture.codexArchivePredecessors?.[next.locatorHash]:undefined;
+      const archived=predecessor?parent?.proofs.find(p=>p.range.locatorHash===predecessor)?.range:undefined;
+      // Codex archives can retain the old range only when the decoded file is byte-for-byte identical.
+      if(archived?.kind==='jsonl'&&archived.root===next.root&&archived.byteLength===next.byteLength
+        &&next.sessionAnchorHash&&next.sessionAnchorHash===archived.sessionAnchorHash){
+        next.previous={locatorHash:archived.locatorHash,root:archived.root,retainedRoot:archived.root,retainedBytes:archived.byteLength,change:'rotation'};
+      }
+      continue;
+    }
+    if(old.range.root!==next.root||old.range.identityHash!==next.identityHash){let retained=false;
       if(proof.parts&&old.parts){
         retained=old.parts.every((part,i)=>part.schema===proof.parts![i]?.schema&&part.rows.every((h,n)=>h===proof.parts![i].rows[n]));
       }

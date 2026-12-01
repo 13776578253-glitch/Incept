@@ -16,6 +16,12 @@ export type DashboardColorScheme = {
   modelColors: Record<string, string>;
 };
 
+export type DashboardWorkbenchModules = {
+  cacheHitRate: boolean;
+  performance: boolean;
+  referenceCost: boolean;
+};
+
 export type DashboardPreferences = {
   paletteStyle: DashboardPaletteStyle;
   familyColors: Partial<Record<ColorFamilyKey, string>>;
@@ -23,6 +29,7 @@ export type DashboardPreferences = {
   light: DashboardColorScheme;
   dark: DashboardColorScheme;
   pinnedModels: string[];
+  modules: DashboardWorkbenchModules;
 };
 
 export type KnownDashboardModel = {
@@ -44,6 +51,12 @@ export const DEFAULT_COLOR_SCHEME: DashboardColorScheme = {
   modelColors: {},
 };
 
+export const DEFAULT_WORKBENCH_MODULES: DashboardWorkbenchModules = {
+  cacheHitRate: false,
+  performance: false,
+  referenceCost: false,
+};
+
 let cachedPrefRaw: string | null | undefined = undefined;
 let cachedPrefValue: DashboardPreferences = {
   paletteStyle: 'theme',
@@ -52,6 +65,7 @@ let cachedPrefValue: DashboardPreferences = {
   light: DEFAULT_COLOR_SCHEME,
   dark: DEFAULT_COLOR_SCHEME,
   pinnedModels: [],
+  modules: DEFAULT_WORKBENCH_MODULES,
 };
 let cachedModelsRaw: string | null | undefined = undefined;
 let cachedModelsValue: KnownDashboardModel[] = EMPTY_KNOWN_MODELS;
@@ -63,6 +77,7 @@ export const DEFAULT_DASHBOARD_PREFERENCES: DashboardPreferences = {
   light: DEFAULT_COLOR_SCHEME,
   dark: DEFAULT_COLOR_SCHEME,
   pinnedModels: [],
+  modules: DEFAULT_WORKBENCH_MODULES,
 };
 
 const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
@@ -108,6 +123,18 @@ function sanitizeColorScheme(raw: unknown): DashboardColorScheme {
   return { paletteStyle, familyColors, modelColors };
 }
 
+function sanitizeWorkbenchModules(raw: unknown): DashboardWorkbenchModules {
+  if (!raw || typeof raw !== 'object') {
+    return DEFAULT_WORKBENCH_MODULES;
+  }
+  const obj = raw as Record<string, unknown>;
+  return {
+    cacheHitRate: obj.cacheHitRate === true,
+    performance: obj.performance === true,
+    referenceCost: obj.referenceCost === true,
+  };
+}
+
 function sanitizePreferences(raw: unknown): DashboardPreferences {
   if (!raw || typeof raw !== 'object') {
     return DEFAULT_DASHBOARD_PREFERENCES;
@@ -138,6 +165,8 @@ function sanitizePreferences(raw: unknown): DashboardPreferences {
     }
   }
 
+  const modules = sanitizeWorkbenchModules(obj.modules);
+
   return {
     paletteStyle: light.paletteStyle,
     familyColors: light.familyColors,
@@ -145,6 +174,7 @@ function sanitizePreferences(raw: unknown): DashboardPreferences {
     light,
     dark,
     pinnedModels,
+    modules,
   };
 }
 
@@ -194,6 +224,9 @@ export function writeDashboardPreferences(
               nextOrUpdater.dark ??
               (hasLegacyFields ? { ...prev.dark, ...legacyPatch } : prev.dark),
             pinnedModels: nextOrUpdater.pinnedModels ?? prev.pinnedModels,
+            modules: nextOrUpdater.modules
+              ? { ...prev.modules, ...nextOrUpdater.modules }
+              : prev.modules,
           };
         })();
   const sanitized = sanitizePreferences(merged);

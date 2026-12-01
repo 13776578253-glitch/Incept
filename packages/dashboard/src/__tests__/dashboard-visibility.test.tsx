@@ -6,6 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import zh from '../messages/zh.json';
 import en from '../messages/en.json';
 import { emptyDashboard, type BillingReadResponse, type UsageRange } from '../domain';
+import { resetDashboardPreferences, writeDashboardPreferences } from '../react/dashboard-preferences';
 import { clearSnapshots } from '../react/hooks/client-snapshots';
 import { useBillingPreview } from '../react/hooks/use-billing-preview';
 import { buildReferenceTrendDays } from '../react/sections/overview/reference-cost-trend';
@@ -18,6 +19,7 @@ import { TokenDashboardFeature } from '../react/token-dashboard-feature';
 afterEach(() => {
   cleanup();
   clearSnapshots('owner');
+  resetDashboardPreferences();
   vi.unstubAllGlobals();
 });
 
@@ -30,6 +32,11 @@ it('Guest sees the workbench overview and the minimalist Diagnostics checklist w
   expect(screen.getByRole('button', { name: zh.page.range30d })).toBeDefined();
   expect(screen.getByRole('heading', { name: zh.workbench.trendTitle })).toBeDefined();
   expect(screen.getByRole('heading', { name: zh.workbench.modelsTitle })).toBeDefined();
+  expect(screen.getByRole('tab', { name: zh.workbench.tabVolume })).toBeDefined();
+  expect(screen.getByRole('tab', { name: zh.workbench.tabMigration })).toBeDefined();
+  expect(screen.getByRole('tab', { name: zh.workbench.tabCalendar })).toBeDefined();
+  expect(screen.queryByRole('tab', { name: zh.workbench.tabCache })).toBeNull();
+  expect(screen.queryByRole('tab', { name: zh.workbench.tabCost })).toBeNull();
   expect(screen.queryByRole('button', { name: '导入' })).toBeNull();
   expect(screen.queryByRole('heading', { name: zh.costs.reference.diagnostics })).toBeNull();
 
@@ -88,6 +95,7 @@ it('shows the reviewed USD total and coverage to an Owner, then clears them when
     return Response.json({ ...emptyDashboard('7d'), checkedAt: new Date().toISOString() });
   });
   vi.stubGlobal('fetch', fetchDashboard);
+  writeDashboardPreferences({ modules: { cacheHitRate: true, performance: true, referenceCost: true } });
   render(withMessages(<TokenDashboardFeature data={data} canImport billingPreviewEnabled />));
   await waitFor(() => expect(screen.getAllByText('$1.25').length).toBeGreaterThan(0));
   expect(screen.getByText(/估算覆盖率 75%/)).toBeDefined();
@@ -246,6 +254,7 @@ it('preserves channel selection across range switches, formats sub-cent totals w
     return Response.json({ ...emptyDashboard('all'), checkedAt: new Date().toISOString() });
   }));
 
+  writeDashboardPreferences({ modules: { cacheHitRate: true, performance: true, referenceCost: true } });
   render(withMessages(<TokenDashboardFeature data={data} canImport billingPreviewEnabled />));
   await waitFor(() => expect(screen.getByText('<$0.01')).toBeDefined());
   expect(screen.queryByText('$0.00')).toBeNull();
@@ -338,6 +347,7 @@ it('fills continuous calendar dates for all-range reference cost trend and prese
     return Response.json(data);
   }));
 
+  writeDashboardPreferences({ modules: { cacheHitRate: true, performance: true, referenceCost: true } });
   render(withMessages(<TokenDashboardFeature data={data} canImport billingPreviewEnabled />));
   await waitFor(() => expect(screen.getAllByText('$3.00').length).toBeGreaterThan(0));
   expect(screen.queryByText('$999.00')).toBeNull();

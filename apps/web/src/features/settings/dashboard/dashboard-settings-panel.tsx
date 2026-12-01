@@ -17,9 +17,10 @@ import {
   type DashboardColorScheme,
   type DashboardPaletteStyle,
   type DashboardThemeMode,
+  type DashboardWorkbenchModules,
   type KnownDashboardModel,
 } from '@incept/dashboard/react';
-import { SegmentedControl, SettingsGroup, SettingsRow } from '@incept/ui';
+import { SegmentedControl, SettingsGroup, SettingsRow, Switch } from '@incept/ui';
 import { Check, ChevronDown, Moon, Palette, Pin, Plus, RotateCcw, Search, Sun, Upload } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLanguage } from '@/hooks/use-language';
@@ -220,7 +221,20 @@ export function DashboardSettingsPanel({ isOwner = false }: { isOwner?: boolean 
   const hasCustomizations =
     isColorSchemeCustomized(preferences.light) ||
     isColorSchemeCustomized(preferences.dark) ||
-    preferences.pinnedModels.length > 0;
+    preferences.pinnedModels.length > 0 ||
+    preferences.modules.cacheHitRate ||
+    preferences.modules.performance ||
+    preferences.modules.referenceCost;
+
+  const updateModule = (key: keyof DashboardWorkbenchModules, checked: boolean) => {
+    updatePreferences((prev) => ({
+      ...prev,
+      modules: {
+        ...prev.modules,
+        [key]: checked,
+      },
+    }));
+  };
 
   // Merge known observed models + pinned/colored models so custom entries always remain visible
   const mergedModels = useMemo(() => {
@@ -338,8 +352,8 @@ export function DashboardSettingsPanel({ isOwner = false }: { isOwner?: boolean 
           </h1>
           <p className="mt-1 text-[length:var(--text-sm)] text-[var(--color-text-muted)]">
             {isZh
-              ? '按亮色与暗色模式独立配置图表色彩、模型家族色系与趋势图固化模型'
-              : 'Configure Light/Dark chart palettes, family hues, and pinned trend models'}
+              ? '按需开启工作台扩展模块，并按亮暗模式独立配置图表色彩与固化模型'
+              : 'Enable optional workbench modules and configure Light/Dark chart palettes and pinned models'}
           </p>
         </div>
 
@@ -354,6 +368,63 @@ export function DashboardSettingsPanel({ isOwner = false }: { isOwner?: boolean 
           </button>
         ) : null}
       </header>
+
+      {/* Group 0: Optional Workbench Modules */}
+      <SettingsGroup title={isZh ? '工作台扩展模块' : 'Workbench modules'}>
+        <SettingsRow
+          id="dashboard-module-cache"
+          title={isZh ? '缓存命中率' : 'Cache hit rate'}
+          description={
+            isZh
+              ? '在近 7 天、近 30 天与全部视图中启用「缓存命中率」趋势标签页与模型缓存下钻'
+              : 'Show the Cache Hit Rate trend tab and per-model cache drill-down in 7d, 30d, and All ranges'
+          }
+          control={
+            <Switch
+              checked={preferences.modules.cacheHitRate}
+              onCheckedChange={(checked) => updateModule('cacheHitRate', checked)}
+              ariaLabel={isZh ? '启用缓存命中率模块' : 'Enable cache hit rate module'}
+              stateLabel={preferences.modules.cacheHitRate ? (isZh ? '已启用' : 'On') : (isZh ? '已关闭' : 'Off')}
+            />
+          }
+        />
+
+        <SettingsRow
+          id="dashboard-module-performance"
+          title={isZh ? '性能' : 'Performance'}
+          description={
+            isZh
+              ? '启用「性能」历史走势页，以及单日/按周的「性能视图」与底部模型表「性能」展开列'
+              : 'Show the Performance history tab, single-day/weekly performance views, and the models table performance toggle'
+          }
+          control={
+            <Switch
+              checked={preferences.modules.performance}
+              onCheckedChange={(checked) => updateModule('performance', checked)}
+              ariaLabel={isZh ? '启用性能模块' : 'Enable performance module'}
+              stateLabel={preferences.modules.performance ? (isZh ? '已启用' : 'On') : (isZh ? '已关闭' : 'Off')}
+            />
+          }
+        />
+
+        <SettingsRow
+          id="dashboard-module-cost"
+          title={isZh ? '参考费用' : 'Reference cost'}
+          description={
+            isZh
+              ? '在近 7 天、近 30 天与全部视图中启用「参考费用」趋势标签页'
+              : 'Show the Reference Cost trend tab in 7d, 30d, and All ranges'
+          }
+          control={
+            <Switch
+              checked={preferences.modules.referenceCost}
+              onCheckedChange={(checked) => updateModule('referenceCost', checked)}
+              ariaLabel={isZh ? '启用参考费用模块' : 'Enable reference cost module'}
+              stateLabel={preferences.modules.referenceCost ? (isZh ? '已启用' : 'On') : (isZh ? '已关闭' : 'Off')}
+            />
+          }
+        />
+      </SettingsGroup>
 
       {/* Group 1: Light/Dark Theme Scope + Palette Style + Family Hues */}
       <SettingsGroup title={isZh ? '图表配色' : 'Chart palette'}>

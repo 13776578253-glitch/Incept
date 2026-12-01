@@ -6,7 +6,7 @@ export function getDashboardSettingsSection(locale: AppLocale): SettingsSection 
     return {
       id: 'dashboard',
       label: '仪表盘',
-      description: '图表色彩与固化展示模型',
+      description: '工作台模块、图表色彩与固化模型',
       visibility: 'public',
       rows: [],
     };
@@ -15,7 +15,7 @@ export function getDashboardSettingsSection(locale: AppLocale): SettingsSection 
   return {
     id: 'dashboard',
     label: 'Dashboard',
-    description: 'Chart palette and pinned models',
+    description: 'Workbench modules, chart palette, and pinned models',
     visibility: 'public',
     rows: [],
   };

@@ -3,6 +3,7 @@
 import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { DailyUsagePoint, TokenDashboardData, UsageRange } from '../../../domain';
+import type { PerformanceView } from '../../../performance/types';
 import {
   aggregateBillingDaysByGrain,
   buildGlobalCacheSeries,
@@ -26,10 +27,22 @@ import { CompactCalendarPicker } from '../../charts/compact-calendar-picker';
 import { DonutChart } from '../../charts/donut-chart';
 import { HourlyHeatmapStrip } from '../../charts/hourly-heatmap-strip';
 import { MultiLineChart } from '../../charts/multi-line-chart';
+import {
+  formatPerformanceMetric,
+  getPerformanceBucketMetricSummary,
+  getPerformanceHistoryModels,
+  getPerformanceMetricValue,
+  PerformanceHistory,
+  PerformanceRanking,
+  performanceMetricLabel,
+  resolveDefaultPerformanceMetric,
+  type PerformanceHistoryMetric,
+} from './performance-charts';
 import { StackedAreaChart } from '../../charts/stacked-area-chart';
 import { StackedBarChart, type StackedBarDatum } from '../../charts/stacked-bar-chart';
 import type { DashboardPreferences } from '../../dashboard-preferences';
 import {
+  cacheHitLogBarPercent,
   formatCompactTokens,
   formatPercent,
   formatReferenceUsd,
@@ -54,6 +67,7 @@ import {
 export type WorkbenchTrendTab =
   | 'volume'
   | 'cache'
+  | 'performance'
   | 'migration'
   | 'cost'
   | 'calendar';
@@ -66,6 +80,7 @@ type MigrationGroup = 'family' | 'model';
 
 type TrendWorkbenchProps = {
   data: TokenDashboardData;
+  performance?: PerformanceView;
   billingPreview?: BillingPreview;
   preferences?: DashboardPreferences;
   themeMode?: 'light' | 'dark';
@@ -86,8 +101,77 @@ function defaultGrainForRange(range: UsageRange): TimeGrain {
   return range === 'all' ? 'month' : 'day';
 }
 
+type AnimatedBarRow = {
+  id: string;
+  label: string;
+  color: string;
+  pct: number;
+  rightText: string;
+  mutedLabel?: boolean;
+  rightTitle?: string;
+};
+
+function AnimatedUsageBarList({
+  rows,
+  className = 'min-h-0 flex-1 space-y-2.5 overflow-hidden',
+}: {
+  rows: ReadonlyArray<AnimatedBarRow>;
+  className?: string;
+}) {
+  const [barsReady, setBarsReady] = useState(false);
+
+  useEffect(() => {
+    const rafId = window.requestAnimationFrame(() => setBarsReady(true));
+    return () => window.cancelAnimationFrame(rafId);
+  }, []);
+
+  return (
+    <div className={className}>
+      {rows.map((row) => {
+        const clampedPct = Math.max(2, Math.min(100, row.pct));
+        return (
+          <div key={row.id} className="space-y-1">
+            <div className="flex items-center justify-between gap-2 text-[0.74rem] leading-[18px]">
+              <span className="flex min-w-0 items-center gap-2">
+                <span
+                  aria-hidden="true"
+                  className="size-2 shrink-0 rounded-full"
+                  style={{ backgroundColor: row.color }}
+                />
+                <span
+                  className={`truncate ${
+                    row.mutedLabel ? 'text-[var(--color-text-muted)]' : 'text-[var(--color-text)]'
+                  }`}
+                >
+                  {row.label}
+                </span>
+              </span>
+              <span
+                title={row.rightTitle}
+                className="shrink-0 font-mono text-[0.71rem] tabular-nums text-[var(--color-text-muted)]"
+              >
+                {row.rightText}
+              </span>
+            </div>
+            <div className="h-1.5 overflow-hidden rounded-full bg-[var(--surface-recessed-bg,var(--color-row-bg))]">
+              <div
+                className="h-full rounded-full transition-[width] duration-500 ease-out"
+                style={{
+                  width: `${barsReady ? clampedPct : 0}%`,
+                  backgroundColor: row.color,
+                }}
+              />
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export function TrendWorkbench({
   data,
+  performance,
   billingPreview,
   preferences,
   themeMode = 'light',
@@ -96,7 +180,7 @@ export function TrendWorkbench({
   selectedDay,
   onSelectDate,
   onExitSingleDay,
-  activeTab,
+  activeTab: requestedTab,
   onTabChange,
   cacheSubView,
   onCacheSubViewChange,
@@ -105,13 +189,26 @@ export function TrendWorkbench({
 }: TrendWorkbenchProps) {
   const t = useTranslations('dashboard');
   const locale = useLocale() === 'zh' ? 'zh' : 'en';
+  const showCacheTab = preferences?.modules ? preferences.modules.cacheHitRate : true;
+  const showCostTab = preferences?.modules ? preferences.modules.referenceCost : true;
+  const showPerformanceTab = Boolean(performance) && (preferences?.modules ? preferences.modules.performance : true);
+  const activeTab: WorkbenchTrendTab =
+    (requestedTab === 'cache' && !showCacheTab) ||
+    (requestedTab === 'performance' && !showPerformanceTab) ||
+    (requestedTab === 'cost' && !showCostTab)
+      ? 'volume'
+      : requestedTab;
 
   const [grainState, setGrainState] = useState<{ range: UsageRange; grain: TimeGrain }>({
     range: rangePreset,
     grain: defaultGrainForRange(rangePreset),
   });
-  const effectiveGrain: TimeGrain =
+  const requestedGrain: TimeGrain =
     grainState.range === rangePreset ? grainState.grain : defaultGrainForRange(rangePreset);
+  const isRegularGrain = requestedGrain === 'week' || (rangePreset === 'all' ? requestedGrain === 'month' : requestedGrain === 'day');
+  const effectiveGrain: TimeGrain = activeTab !== 'performance' && !isRegularGrain
+    ? defaultGrainForRange(rangePreset)
+    : requestedGrain;
 
   const [volumeMode, setVolumeMode] = useState<VolumeMode>('models');
   const [showMovingAvg, setShowMovingAvg] = useState(false);
@@ -120,22 +217,35 @@ export function TrendWorkbench({
   const [migrationGroup, setMigrationGroup] = useState<MigrationGroup>('family');
   const [showCostTrend, setShowCostTrend] = useState(true);
   const [dayDonutMode, setDayDonutMode] = useState<'models' | 'tokens'>('models');
+  const [dayPerformanceSelected, setShowDayPerformance] = useState(false);
+  const [weeklyPerformanceSelected, setShowWeeklyPerformance] = useState(false);
+  const [selectedPerformanceMetric, setSelectedPerformanceMetric] = useState<PerformanceHistoryMetric | null>(null);
+  const showDayPerformance = showPerformanceTab && dayPerformanceSelected;
+  const showWeeklyPerformance = showPerformanceTab && weeklyPerformanceSelected;
+  const [performanceWeek, setPerformanceWeek] = useState<string | null>(null);
   const [calendarPopoverOpen, setCalendarPopoverOpen] = useState(false);
   const [cacheModelPickerOpen, setCacheModelPickerOpen] = useState(false);
+  const [performanceModelPickerOpen, setPerformanceModelPickerOpen] = useState(false);
+  const [selectedPerformanceModels, setSelectedPerformanceModels] = useState<ReadonlySet<string> | null>(null);
   const [showCacheGlobalAvg, setShowCacheGlobalAvg] = useState(false);
   const cachePickerRef = useRef<HTMLDivElement>(null);
+  const performancePickerRef = useRef<HTMLDivElement>(null);
   const handleScrollReveal = useScrollReveal();
 
   useEffect(() => {
-    if (!cacheModelPickerOpen) return;
+    if (!cacheModelPickerOpen && !performanceModelPickerOpen) return;
     const handlePointerDown = (event: MouseEvent) => {
-      if (cachePickerRef.current && !cachePickerRef.current.contains(event.target as Node)) {
+      if (cacheModelPickerOpen && cachePickerRef.current && !cachePickerRef.current.contains(event.target as Node)) {
         setCacheModelPickerOpen(false);
+      }
+      if (performanceModelPickerOpen && performancePickerRef.current && !performancePickerRef.current.contains(event.target as Node)) {
+        setPerformanceModelPickerOpen(false);
       }
     };
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setCacheModelPickerOpen(false);
+        setPerformanceModelPickerOpen(false);
       }
     };
     document.addEventListener('mousedown', handlePointerDown);
@@ -144,10 +254,11 @@ export function TrendWorkbench({
       document.removeEventListener('mousedown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [cacheModelPickerOpen]);
+  }, [cacheModelPickerOpen, performanceModelPickerOpen]);
 
   const [hoveredVolumeIdx, setHoveredVolumeIdx] = useState<number | null>(null);
   const [hoveredCacheIdx, setHoveredCacheIdx] = useState<number | null>(null);
+  const [hoveredPerformanceIdx, setHoveredPerformanceIdx] = useState<number | null>(null);
   const [hoveredMigrationIdx, setHoveredMigrationIdx] = useState<number | null>(null);
   const [hoveredCostIdx, setHoveredCostIdx] = useState<number | null>(null);
 
@@ -212,6 +323,17 @@ export function TrendWorkbench({
       themeMode,
     );
   };
+  const performanceData = performance?.status === 'ready' ? performance.data : null;
+  const dayPerformanceModels = selectedDay
+    ? performanceData?.buckets.day.find((bucket) => bucket.from === selectedDay.date)?.models
+      ?? (performanceData?.from === selectedDay.date && performanceData.to === selectedDay.date ? performanceData.models : [])
+    : [];
+  const performanceWeeks = performanceData?.buckets.week ?? [];
+  const selectedPerformanceWeek = performanceWeeks.find((bucket) => bucket.from === performanceWeek)
+    ?? performanceWeeks[performanceWeeks.length - 1];
+  const weeklyPerformanceModels = rangePreset === '7d'
+    ? performanceData?.models ?? []
+    : selectedPerformanceWeek?.models ?? [];
 
   // ==================== SINGLE-DAY (1D) VIEW ====================
   if (viewMode === 'day') {
@@ -385,104 +507,98 @@ export function TrendWorkbench({
         ) : (
           <div className="mt-4 grid flex-1 min-h-0 grid-cols-1 gap-5 overflow-y-auto lg:grid-cols-12 lg:overflow-hidden">
             <div className="flex flex-col gap-4 lg:col-span-7">
-              <div className="h-[220px] shrink-0 overflow-hidden">
-                <div className="flex h-5 items-center justify-between text-[0.78rem]">
-                  <span className="font-medium text-[var(--color-text)]">
-                    {t('workbench.dayModelsBarTitle')}
-                  </span>
+              <div className="flex h-[220px] shrink-0 flex-col overflow-hidden">
+                <div className="flex h-6 shrink-0 items-center justify-between gap-2 text-[0.78rem]">
+                  {showPerformanceTab ? (
+                    <div
+                      className="dashboard-nav-tabs is-compact"
+                      role="group"
+                      aria-label={t('workbench.dayModelsBarTitle')}
+                    >
+                      <button
+                        type="button"
+                        aria-pressed={!showDayPerformance}
+                        data-active={!showDayPerformance}
+                        onClick={() => setShowDayPerformance(false)}
+                        className="dashboard-nav-tab"
+                      >
+                        {t('workbench.dayModelsBarTitle')}
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={showDayPerformance}
+                        data-active={showDayPerformance}
+                        onClick={() => setShowDayPerformance(true)}
+                        className="dashboard-nav-tab"
+                      >
+                        {locale === 'zh' ? '性能视图' : 'Performance'}
+                      </button>
+                    </div>
+                  ) : (
+                    <span className="font-medium text-[var(--color-text)]">
+                      {t('workbench.dayModelsBarTitle')}
+                    </span>
+                  )}
                   <span className="font-mono text-[0.72rem] tabular-nums text-[var(--color-text-muted)]">
-                    {t('workbench.dayKnownSummary', {
+                    {showDayPerformance ? null : t('workbench.dayKnownSummary', {
                       tokens: formatCompactTokens(dayTotal),
                       models: dayModels.length,
                     })}
                   </span>
                 </div>
 
-                {dayModels.length === 0 ? (
+                {showDayPerformance ? (
+                  <div className="mt-2 flex min-h-0 flex-1 flex-col overflow-hidden">
+                    <PerformanceRanking view={performance} models={dayPerformanceModels ?? []} locale={locale} getColor={getStableColor} pageSize={4} />
+                  </div>
+                ) : dayModels.length === 0 ? (
                   <p className="mt-2.5 rounded-[8px] border border-dashed border-[var(--color-border-subtle)] py-6 text-center text-[0.76rem] text-[var(--color-text-soft)]">
                     {t('workbench.noData')}
                   </p>
                 ) : (
-                  <div className="mt-2 space-y-1.5">
-                    {dayModels.slice(0, 5).map((row) => {
-                      const pct = dayTotal > 0 ? (row.tokens / dayTotal) * 100 : 0;
-                      const hitRate = row.prompt > 0 ? row.cacheRead / row.prompt : null;
-                      const rowColor = getStableColor(row.modelName);
-                      return (
-                        <div key={row.modelName} className="space-y-1">
-                          <div className="flex items-center justify-between gap-2 text-[0.74rem] leading-[16px]">
-                            <span className="flex min-w-0 items-center gap-2">
-                              <span
-                                aria-hidden="true"
-                                className="size-2 shrink-0 rounded-full"
-                                style={{ backgroundColor: rowColor }}
-                              />
-                              <span className="truncate font-mono text-[var(--color-text)]">
-                                {row.modelName}
-                              </span>
-                            </span>
-                            <span
-                              title={
-                                row.unstructuredTokens > 0
-                                  ? t('workbench.unstructuredTooltip', {
-                                      tokens: formatCompactTokens(row.unstructuredTokens),
-                                      runs: row.unstructuredRuns,
-                                    })
-                                  : undefined
-                              }
-                              className="shrink-0 font-mono text-[0.71rem] tabular-nums text-[var(--color-text-muted)]"
-                            >
-                              {formatCompactTokens(row.tokens)} ({pct.toFixed(1)}%)
-                              {hitRate !== null
-                                ? ` · Hit ${row.unstructuredTokens > 0 ? '~' : ''}${formatPercent(hitRate)}`
-                                : row.unstructuredTokens > 0
-                                  ? ' · Hit ?'
-                                  : ''}
-                            </span>
-                          </div>
-                          <div className="h-1.5 overflow-hidden rounded-full bg-[var(--surface-recessed-bg,var(--color-row-bg))]">
-                            <div
-                              className="h-full rounded-full transition-[width] duration-300 ease-out"
-                              style={{
-                                width: `${Math.max(2, pct)}%`,
-                                backgroundColor: rowColor,
-                              }}
-                            />
-                          </div>
-                      </div>
-                    );
-                  })}
-                  {otherDayTokens > 0 ? (
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between gap-2 text-[0.74rem] leading-[16px]">
-                        <span className="flex min-w-0 items-center gap-2">
-                          <span
-                            aria-hidden="true"
-                            className="size-2 shrink-0 rounded-full"
-                            style={{ backgroundColor: CHART_MUTED_COLOR }}
-                          />
-                          <span className="truncate text-[var(--color-text-muted)]">
-                            {t('workbench.others')}
-                          </span>
-                        </span>
-                        <span className="shrink-0 font-mono text-[0.71rem] tabular-nums text-[var(--color-text-muted)]">
-                          {formatCompactTokens(otherDayTokens)} (
-                          {(dayTotal > 0 ? (otherDayTokens / dayTotal) * 100 : 0).toFixed(1)}%)
-                        </span>
-                      </div>
-                      <div className="h-1.5 overflow-hidden rounded-full bg-[var(--surface-recessed-bg,var(--color-row-bg))]">
-                        <div
-                          className="h-full rounded-full transition-[width] duration-300 ease-out"
-                          style={{
-                            width: `${Math.max(2, dayTotal > 0 ? (otherDayTokens / dayTotal) * 100 : 0)}%`,
-                            backgroundColor: CHART_MUTED_COLOR,
-                          }}
-                        />
-                      </div>
-                    </div>
-                  ) : null}
-                </div>
-              )}
+                  <AnimatedUsageBarList
+                    key={`day-bars-${selectedDay.date}`}
+                    className="mt-2 space-y-1.5 overflow-hidden"
+                    rows={[
+                      ...dayModels.slice(0, 5).map((row) => {
+                        const pct = dayTotal > 0 ? (row.tokens / dayTotal) * 100 : 0;
+                        const hitRate = row.prompt > 0 ? row.cacheRead / row.prompt : null;
+                        const hitSuffix =
+                          hitRate !== null
+                            ? ` · Hit ${row.unstructuredTokens > 0 ? '~' : ''}${formatPercent(hitRate)}`
+                            : row.unstructuredTokens > 0
+                              ? ' · Hit ?'
+                              : '';
+                        return {
+                          id: row.modelName,
+                          label: row.modelName,
+                          color: getStableColor(row.modelName),
+                          pct,
+                          rightText: `${formatCompactTokens(row.tokens)} (${pct.toFixed(1)}%)${hitSuffix}`,
+                          rightTitle:
+                            row.unstructuredTokens > 0
+                              ? t('workbench.unstructuredTooltip', {
+                                  tokens: formatCompactTokens(row.unstructuredTokens),
+                                  runs: row.unstructuredRuns,
+                                })
+                              : undefined,
+                        };
+                      }),
+                      ...(otherDayTokens > 0
+                        ? [
+                            {
+                              id: OTHERS_SERIES_ID,
+                              label: t('workbench.others'),
+                              color: CHART_MUTED_COLOR,
+                              pct: dayTotal > 0 ? (otherDayTokens / dayTotal) * 100 : 0,
+                              rightText: `${formatCompactTokens(otherDayTokens)} (${(dayTotal > 0 ? (otherDayTokens / dayTotal) * 100 : 0).toFixed(1)}%)`,
+                              mutedLabel: true,
+                            },
+                          ]
+                        : []),
+                    ]}
+                  />
+                )}
             </div>
 
               <HourlyHeatmapStrip
@@ -553,8 +669,10 @@ export function TrendWorkbench({
   }
 
   // ==================== MULTI-DAY / RANGE WORKBENCH VIEW ====================
-  const grainOptions: ReadonlyArray<TimeGrain> =
-    rangePreset === 'all' ? ['month', 'week'] : ['day', 'week'];
+  const grainOptions: ReadonlyArray<TimeGrain> = activeTab === 'performance'
+    ? rangePreset === 'all' ? ['day', 'week', 'month'] : ['day', 'week']
+    : rangePreset === 'all' ? ['month', 'week'] : ['day', 'week'];
+  const activePerformanceMetric = selectedPerformanceMetric ?? resolveDefaultPerformanceMetric(performance, effectiveGrain);
   const isGrainDisabled = activeTab === 'calendar';
   const isSevenDayWeekly = rangePreset === '7d' && effectiveGrain === 'week';
   const weeklySpanLabel =
@@ -718,6 +836,79 @@ export function TrendWorkbench({
     onSelectedCacheModelsChange(next);
   };
 
+  const performanceHistoryBuckets = performanceData?.buckets[effectiveGrain] ?? [];
+  const performanceHistoryModels = getPerformanceHistoryModels(
+    performance,
+    effectiveGrain,
+    activePerformanceMetric,
+  );
+  const defaultTopPerformanceModels = performanceHistoryModels
+    .slice(0, 5)
+    .map((model) => model.modelId);
+  const effectiveSelectedPerformanceModels: Set<string> = (() => {
+    if (selectedPerformanceModels === null) {
+      return new Set(defaultTopPerformanceModels);
+    }
+    if (selectedPerformanceModels.size === 0) {
+      return new Set<string>();
+    }
+    const valid = new Set(
+      performanceHistoryModels
+        .filter((model) => selectedPerformanceModels.has(model.modelId))
+        .map((model) => model.modelId),
+    );
+    return valid.size > 0 ? valid : new Set(defaultTopPerformanceModels);
+  })();
+
+  const selectedPerformanceModelList = performanceHistoryModels.filter((model) =>
+    effectiveSelectedPerformanceModels.has(model.modelId),
+  );
+
+  const performanceModelGroups = (() => {
+    const order = ['DeepSeek', 'Gemini', 'GPT', 'Claude', 'Other'] as const;
+    const grouped = new Map<
+      string,
+      Array<{ modelId: string; modelName: string; metricText: string; color: string }>
+    >();
+    for (const familyKey of order) {
+      grouped.set(familyKey, []);
+    }
+    for (const model of performanceHistoryModels) {
+      const summary = data.models.find(
+        (m) => m.canonicalModelId === model.modelId || m.modelName === model.modelId || m.modelName === model.modelName,
+      );
+      const rawFamily = resolveModelFamily(model.modelName, summary?.provider);
+      const key = rawFamily === '__others__' ? 'Other' : rawFamily;
+      const list = grouped.get(key) ?? grouped.get('Other')!;
+      list.push({
+        modelId: model.modelId,
+        modelName: model.modelName,
+        metricText: formatPerformanceMetric(
+          getPerformanceMetricValue(model, activePerformanceMetric),
+          activePerformanceMetric,
+        ),
+        color: getStableColor(model.modelId),
+      });
+    }
+    return order
+      .map((key) => ({
+        key,
+        label: key === 'Other' ? t('workbench.familyOther') : key,
+        items: grouped.get(key) ?? [],
+      }))
+      .filter((group) => group.items.length > 0);
+  })();
+
+  const togglePerformanceModelItem = (modelId: string) => {
+    const next = new Set(effectiveSelectedPerformanceModels);
+    if (next.has(modelId)) {
+      next.delete(modelId);
+    } else {
+      next.add(modelId);
+    }
+    setSelectedPerformanceModels(next);
+  };
+
   const visibleCacheValues =
     cacheSubView === 'global'
       ? globalCachePoints.map((p) => p.hitRate)
@@ -836,7 +1027,30 @@ export function TrendWorkbench({
       : undefined;
 
   const renderInlineReadout = () => {
-    if (isSevenDayWeekly) {
+    if (activeTab === 'performance' && hoveredPerformanceIdx !== null && performanceHistoryBuckets[hoveredPerformanceIdx]) {
+      const bucket = performanceHistoryBuckets[hoveredPerformanceIdx];
+      const bucketLabel = bucket.from === bucket.to ? bucket.from : `${bucket.from} — ${bucket.to}`;
+      const summary = selectedPerformanceModelList
+        .slice(0, 3)
+        .map((model) => {
+          const measured = getPerformanceBucketMetricSummary(bucket, model, activePerformanceMetric);
+          const val = measured?.p50 ?? null;
+          const formatted = formatPerformanceMetric(
+            typeof val === 'number' && Number.isFinite(val) && val > 0 ? val : null,
+            activePerformanceMetric,
+          );
+          return `${model.modelName} ${formatted}${measured && measured.n > 0 ? ` (n=${measured.n})` : ''}`;
+        })
+        .join(' · ');
+      return (
+        <span className="block truncate font-mono text-[0.7rem] tabular-nums text-[var(--color-text)]">
+          {bucketLabel}
+          {summary ? <span className="ml-2 text-[var(--color-text-muted)]">{summary}</span> : null}
+        </span>
+      );
+    }
+
+    if (isSevenDayWeekly && activeTab !== 'performance') {
       return (
         <span className="block truncate font-mono text-[0.68rem] tabular-nums text-[var(--color-text-soft)]">
           {weeklySpanLabel}
@@ -930,11 +1144,17 @@ export function TrendWorkbench({
             [
               ['volume', t('workbench.tabVolume')],
               ['cache', t('workbench.tabCache')],
+              ['performance', locale === 'zh' ? '性能' : 'Performance'],
               ['migration', t('workbench.tabMigration')],
               ['cost', t('workbench.tabCost')],
               ['calendar', t('workbench.tabCalendar')],
             ] as const
-          ).map(([id, label]) => (
+          ).filter(([id]) => {
+            if (id === 'cache') return showCacheTab;
+            if (id === 'performance') return showPerformanceTab;
+            if (id === 'cost') return showCostTab;
+            return true;
+          }).map(([id, label]) => (
             <button
               key={id}
               type="button"
@@ -957,16 +1177,53 @@ export function TrendWorkbench({
                   ['models', t('workbench.modeByModel')],
                   ['tokens', t('workbench.modeByToken')],
                 ] as const
-              ).map(([modeId, modeLabel]) => (
+              ).map(([modeId, modeLabel]) => {
+                const isActive = volumeMode === modeId && !(effectiveGrain === 'week' && !isSevenDayWeekly && showWeeklyPerformance);
+                return (
+                  <button
+                    key={modeId}
+                    type="button"
+                    aria-pressed={isActive}
+                    data-active={isActive}
+                    onClick={() => {
+                      setVolumeMode(modeId);
+                      if (modeId === 'tokens' || !isSevenDayWeekly) setShowWeeklyPerformance(false);
+                    }}
+                    className="dashboard-wb-tab"
+                  >
+                    {modeLabel}
+                  </button>
+                );
+              })}
+              {showPerformanceTab && effectiveGrain === 'week' && !isSevenDayWeekly ? (
                 <button
-                  key={modeId}
                   type="button"
-                  aria-pressed={volumeMode === modeId}
-                  data-active={volumeMode === modeId}
-                  onClick={() => setVolumeMode(modeId)}
+                  aria-pressed={showWeeklyPerformance}
+                  data-active={showWeeklyPerformance}
+                  onClick={() => {
+                    setVolumeMode('models');
+                    setShowWeeklyPerformance(true);
+                  }}
                   className="dashboard-wb-tab"
                 >
-                  {modeLabel}
+                  {locale === 'zh' ? '性能视图' : 'Performance'}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+
+          {activeTab === 'performance' && performance ? (
+            <div className="dashboard-wb-tabs" role="group" aria-label={locale === 'zh' ? '性能指标' : 'Performance metric'}>
+              {(['tps', 'ttft'] as const).map((metricId) => (
+                <button
+                  key={metricId}
+                  type="button"
+                  aria-pressed={activePerformanceMetric === metricId}
+                  data-active={activePerformanceMetric === metricId}
+                  onClick={() => setSelectedPerformanceMetric(metricId)}
+                  className="dashboard-wb-tab"
+                >
+                  {performanceMetricLabel(metricId, locale)}
                 </button>
               ))}
             </div>
@@ -1092,9 +1349,10 @@ export function TrendWorkbench({
       </div>
 
       {/* Layer 2: Left-anchored transparent overlays / single-model selector + right inline hover readout */}
+      {!(isSevenDayWeekly && activeTab !== 'performance') ? (
       <div className="mt-1.5 flex h-[26px] shrink-0 flex-nowrap items-center justify-between gap-2">
         <div className="flex shrink-0 items-center gap-2">
-          {activeTab === 'volume' && volumeMode === 'models' && !isSevenDayWeekly ? (
+          {activeTab === 'volume' && volumeMode === 'models' && !isSevenDayWeekly && !(effectiveGrain === 'week' && showWeeklyPerformance) ? (
             <button
               type="button"
               aria-pressed={showMovingAvg}
@@ -1109,6 +1367,156 @@ export function TrendWorkbench({
               />
               <span>{movingAvgConfig.label}</span>
             </button>
+          ) : null}
+
+          {activeTab === 'volume' && effectiveGrain === 'week' && !isSevenDayWeekly && showWeeklyPerformance && performanceWeeks.length > 0 ? (
+            <label className="inline-flex items-center gap-1.5 text-[0.7rem] text-[var(--color-text-muted)]">
+              <span>{locale === 'zh' ? '周区间' : 'Week'}</span>
+              <select
+                className="h-6 cursor-pointer rounded-[7px] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] px-2 font-mono text-[0.68rem] text-[var(--color-text)]"
+                value={selectedPerformanceWeek?.from ?? ''}
+                onChange={(event) => setPerformanceWeek(event.target.value)}
+              >
+                {performanceWeeks.map((bucket) => (
+                  <option key={bucket.from} value={bucket.from}>
+                    {bucket.from} — {bucket.to}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+
+          {activeTab === 'performance' ? (
+            <div className="flex shrink-0 items-center gap-2.5">
+              {performanceHistoryModels.length > 0 ? (
+                <div ref={performancePickerRef} className="relative">
+                  <button
+                    type="button"
+                    aria-haspopup="dialog"
+                    aria-expanded={performanceModelPickerOpen}
+                    aria-label={t('workbench.cachePickerTitle')}
+                    onClick={() => setPerformanceModelPickerOpen((prev) => !prev)}
+                    className="inline-flex h-[26px] cursor-pointer items-center gap-1.5 rounded-[7px] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] px-2.5 text-[0.72rem] font-medium text-[var(--color-text)] transition-colors hover:border-[var(--color-border-strong)]"
+                  >
+                    {selectedPerformanceModelList.slice(0, 3).map((model) => (
+                      <span
+                        key={model.modelId}
+                        aria-hidden="true"
+                        className="size-2 shrink-0 rounded-full"
+                        style={{ backgroundColor: getStableColor(model.modelId) }}
+                      />
+                    ))}
+                    <span>{t('workbench.cachePickerTitle')}</span>
+                    <span className="font-mono text-[0.67rem] tabular-nums text-[var(--color-text-muted)]">
+                      {t('workbench.cachePickerSelectedCount', {
+                        selected: selectedPerformanceModelList.length,
+                        total: performanceHistoryModels.length,
+                      })}
+                    </span>
+                    <IconChevronDown className="size-3 shrink-0 text-[var(--color-text-soft)]" />
+                  </button>
+
+                  {performanceModelPickerOpen ? (
+                    <div
+                      role="dialog"
+                      aria-label={t('workbench.cachePickerTitle')}
+                      className="absolute top-[calc(100%+6px)] left-0 z-30 w-[min(360px,calc(100vw-48px))] rounded-[12px] border border-[var(--color-border)] bg-[var(--color-surface-card,var(--color-bg))] shadow-xl"
+                    >
+                      <div className="flex items-center justify-between gap-2 border-b border-[var(--color-border-faint)] px-3.5 py-2.5 text-[0.72rem]">
+                        <span className="font-semibold text-[var(--color-text)]">
+                          {t('workbench.cachePickerTitle')}
+                        </span>
+                        <div className="flex items-center gap-2.5 text-[0.69rem]">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedPerformanceModels(null)}
+                            className="cursor-pointer text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-text)]"
+                          >
+                            {t('workbench.cachePickerReset')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSelectedPerformanceModels(
+                                new Set(performanceHistoryModels.map((model) => model.modelId)),
+                              )
+                            }
+                            className="cursor-pointer text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-text)]"
+                          >
+                            {t('workbench.cachePickerSelectAll')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedPerformanceModels(new Set())}
+                            className="cursor-pointer text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-text)]"
+                          >
+                            {t('workbench.cachePickerClear')}
+                          </button>
+                          <span className="font-mono tabular-nums text-[var(--color-text-soft)]">
+                            {selectedPerformanceModelList.length} / {performanceHistoryModels.length}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div
+                        onScroll={handleScrollReveal}
+                        className="dashboard-subtle-scrollbar max-h-[260px] space-y-2.5 overflow-y-auto px-2.5 py-2"
+                      >
+                        {performanceModelGroups.map((group) => (
+                          <div key={group.key} className="space-y-0.5">
+                            <div className="px-1.5 py-0.5 text-[0.65rem] font-medium text-[var(--color-text-soft)]">
+                              {group.label}
+                            </div>
+                            {group.items.map((item) => {
+                              const isChecked = effectiveSelectedPerformanceModels.has(item.modelId);
+                              return (
+                                <button
+                                  key={item.modelId}
+                                  type="button"
+                                  role="checkbox"
+                                  aria-checked={isChecked}
+                                  onClick={() => togglePerformanceModelItem(item.modelId)}
+                                  className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-[7px] px-2 py-1.5 text-left text-[0.72rem] transition-colors ${
+                                    isChecked
+                                      ? 'bg-[var(--color-row-bg)] text-[var(--color-text)]'
+                                      : 'text-[var(--color-text-muted)] hover:bg-[var(--color-row-bg)] hover:text-[var(--color-text)]'
+                                  }`}
+                                >
+                                  <span className="flex min-w-0 items-center gap-2">
+                                    <span
+                                      aria-hidden="true"
+                                      className="size-2 shrink-0 rounded-full"
+                                      style={{ backgroundColor: item.color }}
+                                    />
+                                    <span className="truncate">{item.modelName}</span>
+                                  </span>
+                                  <span className="flex shrink-0 items-center gap-2 font-mono text-[0.68rem] tabular-nums">
+                                    <span className="text-[var(--color-text-muted)]">
+                                      {item.metricText}
+                                    </span>
+                                    <span
+                                      aria-hidden="true"
+                                      className={`inline-block w-3 text-center ${
+                                        isChecked ? 'text-[var(--color-accent)]' : 'opacity-0'
+                                      }`}
+                                    >
+                                      ✓
+                                    </span>
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+              <span className="font-mono text-[0.68rem] text-[var(--color-text-soft)]">
+                P50 · {activePerformanceMetric === 'tps' ? 'tok/s' : 'ms / s'}
+              </span>
+            </div>
           ) : null}
 
           {activeTab === 'cost' && !isSevenDayWeekly ? (
@@ -1271,11 +1679,16 @@ export function TrendWorkbench({
 
         <div className="min-w-0 flex-1 overflow-hidden text-right">{renderInlineReadout()}</div>
       </div>
+      ) : null}
 
       {/* Layer 3: Fixed flex chart stage */}
-      <div className="mt-2.5 flex flex-1 min-h-0 flex-col">
+      <div className={`${isSevenDayWeekly && activeTab !== 'performance' ? 'mt-3.5' : 'mt-2.5'} flex flex-1 min-h-0 flex-col`}>
         {activeTab === 'volume' ? (
-          isSevenDayWeekly ? (
+          effectiveGrain === 'week' && !isSevenDayWeekly && volumeMode === 'models' && showWeeklyPerformance ? (
+            <div className="flex min-h-0 flex-1 flex-col">
+              <PerformanceRanking view={performance} models={weeklyPerformanceModels} locale={locale} getColor={getStableColor} />
+            </div>
+          ) : isSevenDayWeekly ? (
             (() => {
               const activeWeeklyModels = data.models
                 .filter((m) => m.slotStatus !== 'configured' && m.totalTokens > 0)
@@ -1317,61 +1730,101 @@ export function TrendWorkbench({
               }));
               const activeSlices =
                 volumeMode === 'models' ? weeklyModelSlices : weeklyTokenSlices;
+              const top6WeeklyModels = activeWeeklyModels.slice(0, 6);
+              const otherWeeklyBarTokens = activeWeeklyModels
+                .slice(6)
+                .reduce((sum, item) => sum + item.totalTokens, 0);
+              const weeklyBarRows =
+                volumeMode === 'models'
+                  ? [
+                      ...top6WeeklyModels.map((item) => ({
+                        id: item.modelName,
+                        label: item.modelName,
+                        value: item.totalTokens,
+                        share: weeklyTotal > 0 ? item.totalTokens / weeklyTotal : 0,
+                        color: getStableColor(item.modelName),
+                      })),
+                      ...(otherWeeklyBarTokens > 0
+                        ? [
+                            {
+                              id: OTHERS_SERIES_ID,
+                              label: t('workbench.others'),
+                              value: otherWeeklyBarTokens,
+                              share: weeklyTotal > 0 ? otherWeeklyBarTokens / weeklyTotal : 0,
+                              color: CHART_MUTED_COLOR,
+                            },
+                          ]
+                        : []),
+                    ]
+                  : weeklyTokenSlices;
 
               return (
-                <div className="grid flex-1 min-h-0 grid-cols-1 gap-5 overflow-y-auto lg:grid-cols-12">
-                  <div className="flex flex-col justify-center gap-3 lg:col-span-7">
-                    <div className="flex items-center justify-between text-[0.78rem]">
-                      <span className="font-medium text-[var(--color-text)]">
-                        {volumeMode === 'models'
-                          ? t('workbench.weeklyModelsTitle')
-                          : t('workbench.weeklyTokensTitle')}
-                      </span>
-                      <span className="font-mono text-[0.72rem] tabular-nums text-[var(--color-text-muted)]">
-                        {t('workbench.dayKnownSummary', {
-                          tokens: formatCompactTokens(weeklyTotal),
-                          models: activeWeeklyModels.length,
-                        })}
+                <div className="grid flex-1 min-h-0 grid-cols-1 gap-5 overflow-y-auto lg:grid-cols-12 lg:overflow-hidden">
+                  <div className="flex min-h-0 flex-col gap-3 lg:col-span-7">
+                    <div className="flex h-6 shrink-0 items-center justify-between gap-2 text-[0.78rem]">
+                      {showPerformanceTab && volumeMode === 'models' ? (
+                        <div
+                          className="dashboard-nav-tabs is-compact"
+                          role="group"
+                          aria-label={t('workbench.weeklyModelsTitle')}
+                        >
+                          <button
+                            type="button"
+                            aria-pressed={!showWeeklyPerformance}
+                            data-active={!showWeeklyPerformance}
+                            onClick={() => setShowWeeklyPerformance(false)}
+                            className="dashboard-nav-tab"
+                          >
+                            {t('workbench.weeklyModelsTitle')}
+                          </button>
+                          <button
+                            type="button"
+                            aria-pressed={showWeeklyPerformance}
+                            data-active={showWeeklyPerformance}
+                            onClick={() => setShowWeeklyPerformance(true)}
+                            className="dashboard-nav-tab"
+                          >
+                            {locale === 'zh' ? '性能视图' : 'Performance'}
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="font-medium text-[var(--color-text)]">
+                          {volumeMode === 'models'
+                            ? t('workbench.weeklyModelsTitle')
+                            : t('workbench.weeklyTokensTitle')}
+                        </span>
+                      )}
+                      <span className="font-mono text-[0.71rem] tabular-nums text-[var(--color-text-muted)]">
+                        {volumeMode === 'models' && showWeeklyPerformance
+                          ? weeklySpanLabel
+                          : `${t('workbench.dayKnownSummary', {
+                              tokens: formatCompactTokens(weeklyTotal),
+                              models: activeWeeklyModels.length,
+                            })} · ${weeklySpanLabel}`}
                       </span>
                     </div>
-                    {activeSlices.length === 0 ? (
+                    {volumeMode === 'models' && showWeeklyPerformance ? (
+                      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                        <PerformanceRanking view={performance} models={weeklyPerformanceModels} locale={locale} getColor={getStableColor} />
+                      </div>
+                    ) : weeklyBarRows.length === 0 ? (
                       <p className="rounded-[8px] border border-dashed border-[var(--color-border-subtle)] py-6 text-center text-[0.76rem] text-[var(--color-text-soft)]">
                         {t('workbench.noData')}
                       </p>
                     ) : (
-                      <div className="space-y-2.5">
-                        {activeSlices.map((row) => {
+                      <AnimatedUsageBarList
+                        key={`weekly-bars-${volumeMode}`}
+                        rows={weeklyBarRows.map((row) => {
                           const pct = Math.max(0, Math.min(100, row.share * 100));
-                          return (
-                            <div key={row.id} className="space-y-1">
-                              <div className="flex items-center justify-between gap-2 text-[0.74rem]">
-                                <span className="flex min-w-0 items-center gap-2">
-                                  <span
-                                    aria-hidden="true"
-                                    className="size-2 shrink-0 rounded-full"
-                                    style={{ backgroundColor: row.color }}
-                                  />
-                                  <span className="truncate font-mono text-[var(--color-text)]">
-                                    {row.label}
-                                  </span>
-                                </span>
-                                <span className="shrink-0 font-mono text-[0.71rem] tabular-nums text-[var(--color-text-muted)]">
-                                  {formatCompactTokens(row.value)} ({pct.toFixed(1)}%)
-                                </span>
-                              </div>
-                              <div className="h-1.5 overflow-hidden rounded-full bg-[var(--surface-recessed-bg,var(--color-row-bg))]">
-                                <div
-                                  className="h-full rounded-full transition-[width] duration-300 ease-out"
-                                  style={{
-                                    width: `${Math.max(2, pct)}%`,
-                                    backgroundColor: row.color,
-                                  }}
-                                />
-                              </div>
-                            </div>
-                          );
+                          return {
+                            id: row.id,
+                            label: row.label,
+                            color: row.color,
+                            pct,
+                            rightText: `${formatCompactTokens(row.value)} (${pct.toFixed(1)}%)`,
+                          };
                         })}
-                      </div>
+                      />
                     )}
                   </div>
 
@@ -1473,6 +1926,22 @@ export function TrendWorkbench({
           )
         ) : null}
 
+        {activeTab === 'performance' ? (
+          <PerformanceHistory
+            view={performance}
+            grain={effectiveGrain}
+            locale={locale}
+            getColor={getStableColor}
+            metric={activePerformanceMetric}
+            onMetricChange={setSelectedPerformanceMetric}
+            selectedModelIds={effectiveSelectedPerformanceModels}
+            onSelectedModelIdsChange={setSelectedPerformanceModels}
+            onHoverIndexChange={setHoveredPerformanceIdx}
+            hideMetricControls
+            hideChrome
+          />
+        ) : null}
+
         {activeTab === 'cache' ? (
           isSevenDayWeekly ? (
             (() => {
@@ -1484,32 +1953,64 @@ export function TrendWorkbench({
                 (data.totals.inputTokens || 0) +
                 (data.totals.cacheReadTokens || 0) +
                 (data.totals.cacheCreationTokens || 0);
+              const promptDonutSlices = [
+                {
+                  id: 'cacheRead',
+                  label: tokenLabels.cacheRead,
+                  value: data.totals.cacheReadTokens || 0,
+                  share: totalPrompt > 0 ? (data.totals.cacheReadTokens || 0) / totalPrompt : 0,
+                  color: TOKEN_TYPE_COLORS.cacheRead,
+                },
+                {
+                  id: 'input',
+                  label: tokenLabels.input,
+                  value: data.totals.inputTokens || 0,
+                  share: totalPrompt > 0 ? (data.totals.inputTokens || 0) / totalPrompt : 0,
+                  color: TOKEN_TYPE_COLORS.input,
+                },
+                {
+                  id: 'cacheWrite',
+                  label: tokenLabels.cacheWrite,
+                  value: data.totals.cacheCreationTokens || 0,
+                  share: totalPrompt > 0 ? (data.totals.cacheCreationTokens || 0) / totalPrompt : 0,
+                  color: TOKEN_TYPE_COLORS.cacheWrite,
+                },
+              ].filter((slice) => slice.value > 0);
+              const cacheHitCenterText =
+                totalPrompt > 0
+                  ? `${(data.totals.unstructuredTokens ?? 0) > 0 ? '~' : ''}${formatPercent(data.totals.cacheHitRate)}`
+                  : '—';
 
               return (
-                <div className="grid flex-1 min-h-0 grid-cols-1 gap-5 overflow-y-auto lg:grid-cols-12">
-                  <div className="flex flex-col justify-center gap-2.5 lg:col-span-7">
-                    <div className="text-[0.78rem] font-medium text-[var(--color-text)]">
-                      {t('workbench.weeklyCacheTitle')}
+                <div className="grid flex-1 min-h-0 grid-cols-1 gap-5 overflow-y-auto lg:grid-cols-12 lg:overflow-hidden">
+                  <div className="flex min-h-0 flex-col gap-2.5 lg:col-span-7">
+                    <div className="flex h-6 shrink-0 items-center justify-between gap-2 text-[0.78rem]">
+                      <span className="font-medium text-[var(--color-text)]">
+                        {t('workbench.weeklyCacheTitle')}
+                      </span>
+                      <span className="font-mono text-[0.71rem] tabular-nums text-[var(--color-text-muted)]">
+                        {tokenLabels.cacheRead} {formatCompactTokens(data.totals.cacheReadTokens)} · {weeklySpanLabel}
+                      </span>
                     </div>
                     {weeklyCacheModels.length === 0 ? (
                       <p className="rounded-[8px] border border-dashed border-[var(--color-border-subtle)] py-6 text-center text-[0.76rem] text-[var(--color-text-soft)]">
                         {t('workbench.noData')}
                       </p>
                     ) : (
-                      <div className="space-y-2.5">
+                      <div className="min-h-0 flex-1 space-y-2.5 overflow-hidden">
                         {weeklyCacheModels.map((m) => {
-                          const ratePct = Math.max(0, Math.min(100, (m.cacheHitRate || 0) * 100));
+                          const ratePct = cacheHitLogBarPercent(m.cacheHitRate || 0);
                           const color = getStableColor(m.modelName);
                           return (
                             <div key={m.modelName} className="space-y-1">
-                              <div className="flex items-center justify-between gap-2 text-[0.74rem]">
+                              <div className="flex items-center justify-between gap-2 text-[0.74rem] leading-[18px]">
                                 <span className="flex min-w-0 items-center gap-2">
                                   <span
                                     aria-hidden="true"
                                     className="size-2 shrink-0 rounded-full"
                                     style={{ backgroundColor: color }}
                                   />
-                                  <span className="truncate font-mono text-[var(--color-text)]">
+                                  <span className="truncate text-[var(--color-text)]">
                                     {m.modelName}
                                   </span>
                                 </span>
@@ -1517,7 +2018,10 @@ export function TrendWorkbench({
                                   {formatPercent(m.cacheHitRate)} · {formatCompactTokens(m.cacheReadTokens)}
                                 </span>
                               </div>
-                              <div className="h-1.5 overflow-hidden rounded-full bg-[var(--surface-recessed-bg,var(--color-row-bg))]">
+                              <div
+                                title={locale === 'zh' ? '对数刻度 · 90%≈半格 · 99%满格' : 'Log scale · 90% = 50% · 99% = 100%'}
+                                className="h-1.5 overflow-hidden rounded-full bg-[var(--surface-recessed-bg,var(--color-row-bg))]"
+                              >
                                 <div
                                   className="h-full rounded-full transition-[width] duration-300 ease-out"
                                   style={{
@@ -1533,27 +2037,16 @@ export function TrendWorkbench({
                     )}
                   </div>
 
-                  <div className="flex flex-col justify-center gap-3 rounded-[12px] border border-[var(--color-border-faint)] bg-[var(--color-surface)] p-5 lg:col-span-5">
-                    <span className="text-[0.75rem] font-medium text-[var(--color-text-muted)]">
-                      {t('workbench.weightedCacheHit')}
-                    </span>
-                    <div className="font-mono text-[2rem] font-semibold tracking-tight tabular-nums text-[var(--color-text)]">
-                      {formatPercent(data.totals.cacheHitRate)}
-                    </div>
-                    <div className="space-y-1 border-t border-[var(--color-border-faint)] pt-2.5 text-[0.72rem] text-[var(--color-text-muted)]">
-                      <div className="flex justify-between font-mono tabular-nums">
-                        <span>{tokenLabels.cacheRead}</span>
-                        <span className="text-[var(--color-text)]">
-                          {formatCompactTokens(data.totals.cacheReadTokens)}
-                        </span>
-                      </div>
-                      <div className="flex justify-between font-mono tabular-nums">
-                        <span>Prompt</span>
-                        <span className="text-[var(--color-text)]">
-                          {formatCompactTokens(totalPrompt)}
-                        </span>
-                      </div>
-                    </div>
+                  <div className="flex items-center justify-center rounded-[12px] border border-[var(--color-border-faint)] bg-[var(--color-surface)] p-4 lg:col-span-5">
+                    <DonutChart
+                      ariaLabel={t('workbench.weightedCacheHit')}
+                      slices={promptDonutSlices}
+                      centerLabel={t('workbench.weightedCacheHit')}
+                      centerValue={cacheHitCenterText}
+                      emptyLabel={t('workbench.noData')}
+                      centerTransitionKey="weekly-cache-prompt"
+                      modeTransitionKey="weekly-cache-prompt"
+                    />
                   </div>
                 </div>
               );
@@ -1589,6 +2082,7 @@ export function TrendWorkbench({
           ) : (
             <MultiLineChart
               ariaLabel={t('workbench.cacheByModel')}
+              showArea
               hideSeriesChips
               hideReadoutBar
               minColumnWidth={scrollMinColWidth}
@@ -1636,16 +2130,16 @@ export function TrendWorkbench({
                 color: series.color,
               }));
               return (
-                <div className="grid flex-1 min-h-0 grid-cols-1 gap-5 overflow-y-auto lg:grid-cols-12">
-                  <div className="flex flex-col justify-center gap-3 lg:col-span-7">
-                    <div className="flex items-center justify-between text-[0.78rem]">
+                <div className="grid flex-1 min-h-0 grid-cols-1 gap-5 overflow-y-auto lg:grid-cols-12 lg:overflow-hidden">
+                  <div className="flex min-h-0 flex-col gap-3 lg:col-span-7">
+                    <div className="flex h-6 shrink-0 items-center justify-between text-[0.78rem]">
                       <span className="font-medium text-[var(--color-text)]">
                         {migrationGroup === 'family'
                           ? t('workbench.weeklyFamilyTitle')
                           : t('workbench.weeklyHeroTitle')}
                       </span>
-                      <span className="font-mono text-[0.72rem] tabular-nums text-[var(--color-text-muted)]">
-                        {formatCompactTokens(migrationTotals)}
+                      <span className="font-mono text-[0.71rem] tabular-nums text-[var(--color-text-muted)]">
+                        {formatCompactTokens(migrationTotals)} · {weeklySpanLabel}
                       </span>
                     </div>
                     {weeklyMigrationSlices.length === 0 ? (
@@ -1653,19 +2147,19 @@ export function TrendWorkbench({
                         {t('workbench.noData')}
                       </p>
                     ) : (
-                      <div className="space-y-2.5">
+                      <div className="min-h-0 flex-1 space-y-3 overflow-hidden">
                         {weeklyMigrationSlices.slice(0, 7).map((row) => {
                           const pct = Math.max(0, Math.min(100, row.share * 100));
                           return (
                             <div key={row.id} className="space-y-1">
-                              <div className="flex items-center justify-between gap-2 text-[0.74rem]">
+                              <div className="flex items-center justify-between gap-2 text-[0.74rem] leading-[18px]">
                                 <span className="flex min-w-0 items-center gap-2">
                                   <span
                                     aria-hidden="true"
                                     className="size-2 shrink-0 rounded-full"
                                     style={{ backgroundColor: row.color }}
                                   />
-                                  <span className="truncate font-mono text-[var(--color-text)]">
+                                  <span className="truncate text-[var(--color-text)]">
                                     {row.label}
                                   </span>
                                 </span>

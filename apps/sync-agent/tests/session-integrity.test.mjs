@@ -4,6 +4,7 @@ import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync,appendFileSync} 
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
+import {zstdCompressSync} from 'node:zlib';
 import {AgentState,SyncEngine,captureHome,buildCandidate,reconcileHeads} from '../dist/library.mjs';
 import {fixtures as f} from './helpers.mjs';
 
@@ -66,6 +67,72 @@ test('recovered intervals retain their identities on repeat and admit only newly
 test('a recovery range cannot reinterpret an existing committed session parent',()=>sandbox(async dir=>{
   const home=join(dir,'home');f.writePhase0Pricing(home);session(home,'existing',[point(at,10)]);const capture=(await scan(home,dir)).captures[0],parent=buildCandidate(capture,scope(capture),undefined,'baseline');session(home,'existing',[point(at,1000,null),point(at+1000,1010,10)]);
   const result=await scan(home,dir,[parent],{recoveryRanges:[{source:'codex',sessionId:'existing',afterTimestampMs:at}]});assert.equal(result.captures.length,0);assert(result.isolations.some(i=>i.sessionId==='existing'));assert.equal(parent.records[0].event.inputTokens,10);
+}));
+
+test('a byte-identical Codex archive continues the confirmed recovery range without adding usage',()=>sandbox(async dir=>{
+  const home=join(dir,'home'),sessionId='recovered-archive';
+  const file=session(home,sessionId,[point(at,1000,10),point(at+1000,1020,20)]);
+  const state=new AgentState(join(dir,'state')),service=new f.CompatibleSyncService(join(dir,'cloud.db'));
+  const config={version:1,endpoint:'https://synthetic.invalid',deviceId,home,allowedSources:['codex']};
+  state.set('recoveryRanges',[{source:'codex',sessionId,afterTimestampMs:at}]);
+  const engine=new SyncEngine(state,config,localHttp(service),(h,_a,parents,_signal,options)=>scan(h,dir,parents,options));
+  try{
+    const baseline=await engine.run();
+    assert.equal(baseline.sent,1);
+    assert.equal(baseline.newTokens,20);
+    const original=state.parents()[0].header.manifest;
+    const originalEvents=f.readSyncView(service).events;
+    const revision=service.revision();
+    state.observeSessionIsolations('codex',[{source:'codex',sessionId,reason:'ROTATION_UNVERIFIED',affectedRecords:1,unattributedTokens:30,coverage:'session'}],[]);
+    writeFileSync(file+'.zst',zstdCompressSync(readFileSync(file)));
+    rmSync(file);
+
+    const archived=await engine.run();
+    const updated=state.parents()[0].header.manifest;
+    assert.equal(archived.sent,1);
+    assert.equal(archived.newTokens,0);
+    assert.equal(archived.integrity.actionableSessions,0);
+    assert.equal(archived.integrity.totalBlockedTokens,0);
+    assert.equal(service.revision(),revision);
+    assert.deepEqual(f.readSyncView(service).events,originalEvents);
+    assert.equal(updated.sequenceHash,original.sequenceHash);
+    assert.notEqual(updated.ranges[0].locatorHash,original.ranges[0].locatorHash);
+    assert.equal(updated.ranges[0].previous.change,'rotation');
+    assert.equal(updated.ranges[0].previous.locatorHash,original.ranges[0].locatorHash);
+    assert(state.sessionIsolations().some(item=>item.reason==='ROTATION_UNVERIFIED'&&!item.active));
+    assert(state.sessionIsolations().some(item=>item.reason==='OPENING_PREFIX_MISSING'&&item.coverage==='prefix'&&item.active));
+    assert.equal((await engine.run()).sent,0);
+  }finally{state.close();service.close();}
+}));
+
+test('a changed Codex archive stays isolated and only its recoverable suffix counts toward blocked usage',()=>sandbox(async dir=>{
+  const home=join(dir,'home'),sessionId='changed-archive';
+  const file=session(home,sessionId,[point(at,1000,10),point(at+1000,1020,20)]);
+  const state=new AgentState(join(dir,'state')),service=new f.CompatibleSyncService(join(dir,'cloud.db'));
+  const config={version:1,endpoint:'https://synthetic.invalid',deviceId,home,allowedSources:['codex']};
+  state.set('recoveryRanges',[{source:'codex',sessionId,afterTimestampMs:at}]);
+  const engine=new SyncEngine(state,config,localHttp(service),(h,_a,parents,_signal,options)=>scan(h,dir,parents,options));
+  try{
+    assert.equal((await engine.run()).sent,1);
+    const original=state.parents()[0];
+    const changed=readFileSync(file,'utf8').replace('synthetic-project','different-project');
+    rmSync(file);
+    writeFileSync(file+'.zst',zstdCompressSync(changed));
+    const isolated=await engine.run();
+    assert.equal(isolated.sent,0);
+    assert.equal(isolated.integrity.totalBlockedTokens,0);
+    const issue=state.sessionIsolations().find(item=>item.reason==='ROTATION_UNVERIFIED'&&item.active);
+    assert.equal(issue.unattributedTokens,20);
+    assert.equal(issue.firstAffectedAtMs,at+1000);
+
+    writeFileSync(file+'.zst',zstdCompressSync(changed.replace(JSON.stringify(point(at+1000,1020,20)),JSON.stringify(point(at+1000,1025,25)))));
+    const blocked=await engine.run();
+    assert.equal(blocked.sent,0);
+    assert.equal(blocked.integrity.actionableSessions,1);
+    assert.equal(blocked.integrity.totalBlockedTokens,5);
+    assert.deepEqual(state.parents()[0],original);
+    assert.equal(f.readSyncView(service).events.reduce((sum,event)=>sum+event.inputTokens,0),20);
+  }finally{state.close();service.close();}
 }));
 
 test('invalid counters remain quarantined even with an explicit opening recovery range',()=>sandbox(async dir=>{

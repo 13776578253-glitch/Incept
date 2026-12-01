@@ -57,3 +57,9 @@ export function timestamp(data: Field[]): number | undefined {
   const seconds = integer(data, 1);
   return seconds && seconds > 0 ? seconds * 1000 + Math.floor(Math.min(integer(data, 2) ?? 0, 999_999_999) / 1_000_000) : undefined;
 }
+export function durationMs(data: Field[]): number | undefined {
+  const seconds = integer(data, 1) ?? 0, nanos = integer(data, 2) ?? 0;
+  if (!Number.isSafeInteger(seconds) || !Number.isSafeInteger(nanos) || nanos >= 1_000_000_000) return undefined;
+  const value = seconds * 1000 + nanos / 1_000_000;
+  return Number.isFinite(value) && value > 0 ? value : undefined;
+}

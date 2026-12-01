@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useScrollReveal } from './use-scroll-reveal';
 
 export type LineSeriesItem = {
@@ -31,6 +31,7 @@ type MultiLineChartProps = {
   yMin?: number;
   yMax?: number;
   showArea?: boolean;
+  preferLatestMeasured?: boolean;
   referenceLine?: { value: number; label: string; color?: string };
   formatValue: (value: number) => string;
   formatDenominator?: (value: number) => string;
@@ -81,12 +82,14 @@ export function MultiLineChart({
   yMin = 0,
   yMax = 1,
   showArea = false,
+  preferLatestMeasured = false,
   referenceLine,
   formatValue,
   formatDenominator,
   emptyLabel,
   ariaLabel,
 }: MultiLineChartProps) {
+  const gradientPrefix = useId().replace(/:/g, '');
   const [hoveredCol, setHoveredCol] = useState<number | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const handleScrollReveal = useScrollReveal();
@@ -136,10 +139,14 @@ export function MultiLineChart({
     return PAD_TOP + (1 - ratio) * plotH;
   };
 
+  let defaultCol = xAxis.length - 1;
+  if (preferLatestMeasured) {
+    while (defaultCol > 0 && !visibleSeries.some(series => series.values[defaultCol] != null)) defaultCol--;
+  }
   const activeCol =
     hoveredCol !== null && hoveredCol >= 0 && hoveredCol < xAxis.length
       ? hoveredCol
-      : xAxis.length - 1;
+      : defaultCol;
   const activeAxis = xAxis[activeCol];
 
   const tickStep = shouldScroll
@@ -157,6 +164,16 @@ export function MultiLineChart({
       className="flex flex-1 min-h-0 flex-col justify-between gap-2"
       aria-label={ariaLabel}
       role="region"
+      tabIndex={0}
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget) return;
+        const next = event.key === 'ArrowLeft' ? Math.max(0, activeCol - 1)
+          : event.key === 'ArrowRight' ? Math.min(xAxis.length - 1, activeCol + 1)
+            : event.key === 'Home' ? 0 : event.key === 'End' ? xAxis.length - 1 : null;
+        if (next === null) return;
+        event.preventDefault();
+        setHovered(next);
+      }}
     >
       {/* Interactive model chips (when more than 1 series or toggleable) */}
       {!hideSeriesChips && (series.length > 1 || onToggleSeries) ? (
@@ -244,10 +261,10 @@ export function MultiLineChart({
       ) : null}
 
       {/* SVG line canvas with pinned Y-axis + optional horizontal scroll */}
-      <div className="flex flex-1 min-h-0 gap-2">
+      <div className="flex flex-1 min-h-0 gap-2.5">
         <div
           aria-hidden="true"
-          className={`flex h-full min-h-[165px] w-11 shrink-0 flex-col justify-between pt-0 text-right font-mono text-[0.65rem] leading-none tabular-nums text-[var(--color-text-soft)] ${
+          className={`flex h-full min-h-[165px] min-w-12 shrink-0 flex-col justify-between pt-0.5 text-right font-mono text-[0.65rem] leading-none tabular-nums whitespace-nowrap text-[var(--color-text-soft)] ${
             shouldScroll ? 'pb-[30px]' : 'pb-[22px]'
           }`}
         >
@@ -273,6 +290,28 @@ export function MultiLineChart({
                 preserveAspectRatio="none"
                 className="h-full w-full overflow-visible"
               >
+                {showArea ? (
+                  <defs>
+                    {visibleSeries.map((item, seriesIdx) => (
+                      <linearGradient
+                        key={item.id}
+                        id={`${gradientPrefix}-${seriesIdx}`}
+                        gradientUnits="userSpaceOnUse"
+                        x1="0"
+                        y1={PAD_TOP}
+                        x2="0"
+                        y2={SVG_HEIGHT - PAD_BOTTOM}
+                      >
+                        <stop
+                          offset="0%"
+                          stopColor={item.color}
+                          stopOpacity={visibleSeries.length === 1 ? '0.22' : '0.16'}
+                        />
+                        <stop offset="100%" stopColor={item.color} stopOpacity="0.01" />
+                      </linearGradient>
+                    ))}
+                  </defs>
+                ) : null}
                 {[yMin, yMin + span * 0.5, yMax].map((tickVal, idx) => {
                   const y = yForValue(tickVal);
                   return (
@@ -315,36 +354,40 @@ export function MultiLineChart({
                   />
                 ) : null}
 
-                {visibleSeries.map((item) => {
+                {visibleSeries.map((item, seriesIdx) => {
                   const coords = item.values.map((val, idx) => {
                     if (val === null || !Number.isFinite(val)) return null;
                     return { x: xForIndex(idx), y: yForValue(val), value: val };
                   });
                   const segments = buildContinuousSegments(coords);
-                  const singleDots = coords.filter((pt, idx) => {
-                    if (!pt) return false;
-                    const prevNull = idx === 0 || coords[idx - 1] === null;
-                    const nextNull = idx === coords.length - 1 || coords[idx + 1] === null;
-                    return prevNull && nextNull;
-                  });
 
                   return (
                     <g key={item.id}>
-                      {showArea && visibleSeries.length === 1 && segments.length === 1 && coords.length > 1 ? (
+                      {showArea ? (
                         (() => {
-                          const valid = coords.filter((pt): pt is NonNullable<typeof pt> => pt !== null);
-                          if (valid.length < 2) return null;
-                          const first = valid[0];
-                          const last = valid[valid.length - 1];
+                          const groups: Array<Array<NonNullable<(typeof coords)[number]>>> = [];
+                          for (const point of coords) {
+                            if (!point) {
+                              if (groups.at(-1)?.length) groups.push([]);
+                            } else {
+                              if (!groups.length) groups.push([]);
+                              groups[groups.length - 1].push(point);
+                            }
+                          }
                           const baselineY = yForValue(yMin);
-                          const areaPath = `${segments[0]} L ${last.x.toFixed(1)} ${baselineY.toFixed(1)} L ${first.x.toFixed(1)} ${baselineY.toFixed(1)} Z`;
-                          return (
-                            <path
-                              d={areaPath}
-                              fill={item.color}
-                              fillOpacity={0.1}
-                            />
-                          );
+                          const gradientId = `${gradientPrefix}-${seriesIdx}`;
+                          return groups.filter((group) => group.length > 1).map((group, groupIndex) => {
+                            const line = group.map((point, index) => `${index ? 'L' : 'M'} ${point.x.toFixed(1)} ${point.y.toFixed(1)}`).join(' ');
+                            const first = group[0];
+                            const last = group[group.length - 1];
+                            return (
+                              <path
+                                key={groupIndex}
+                                d={`${line} L ${last.x.toFixed(1)} ${baselineY.toFixed(1)} L ${first.x.toFixed(1)} ${baselineY.toFixed(1)} Z`}
+                                fill={`url(#${gradientId})`}
+                              />
+                            );
+                          });
                         })()
                       ) : null}
                       {segments.map((d, segIdx) => (
@@ -366,17 +409,15 @@ export function MultiLineChart({
                 })}
 
                 {xAxis.map((axisItem, idx) => {
-                  const colWidth = plotW / Math.max(1, xAxis.length);
-                  const xStart =
-                    xAxis.length === 1
-                      ? PAD_LEFT
-                      : xForIndex(idx) - colWidth / 2;
+                  const midpoint = plotW / Math.max(1, xAxis.length - 1) / 2;
+                  const xStart = idx === 0 ? PAD_LEFT : xForIndex(idx) - midpoint;
+                  const xEnd = idx === xAxis.length - 1 ? PAD_LEFT + plotW : xForIndex(idx) + midpoint;
                   return (
                     <rect
                       key={axisItem.key}
-                      x={Math.max(0, xStart)}
+                      x={xStart}
                       y={0}
-                      width={colWidth}
+                      width={xEnd - xStart}
                       height={SVG_HEIGHT}
                       fill="transparent"
                       className="cursor-pointer"

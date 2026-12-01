@@ -23,7 +23,7 @@ export {classifyIssues} from './issues';
 export {verifyLineage,V4_BASELINE} from './verify-lineage';
 export {verifyR5ImageIdentity,classifyR5Digest,R5_IMAGE} from './image-identity';
 export {captureHome,buildCandidate} from '../../../packages/dashboard/src/agent/capture';
-export type Config={version:1;endpoint:string;deviceId:string;home:string;allowedSources:TransferSource[];allowLoopbackHttp?:boolean;remote?:boolean;allowIncomplete?:boolean;autoReviewSessions?:string[];independentRequests?:boolean;independentRequestsFrom?:string};
+export type Config={version:1;endpoint:string;deviceId:string;home:string;allowedSources:TransferSource[];allowLoopbackHttp?:boolean;remote?:boolean;allowIncomplete?:boolean;autoReviewSessions?:string[];independentRequests?:boolean;independentRequestsFrom?:string;performance?:boolean};
 function captureScope(capture:Capture,deviceId:string):SyncScope {
   const {source,sessionId,stream}=capture;
   return {deviceId,source,sessionId,...(stream?{stream}:{}),originId:syncOriginId(capture)};

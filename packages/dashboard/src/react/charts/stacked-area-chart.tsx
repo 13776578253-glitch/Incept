@@ -285,14 +285,14 @@ export function StackedAreaChart({
                     <path
                       d={band.areaPath}
                       fill={band.color}
-                      fillOpacity={0.84}
+                      fillOpacity={0.68}
                       className="transition-opacity duration-150"
                     />
                     <path
                       d={band.topStrokePath}
                       fill="none"
                       stroke="var(--color-surface-card, #ffffff)"
-                      strokeOpacity={0.55}
+                      strokeOpacity={0.6}
                       strokeWidth={1.2}
                       vectorEffect="non-scaling-stroke"
                     />

@@ -1,10 +1,10 @@
 import 'server-only';
-import { fields, integer, integers, message, messages, string, timestamp, type Field } from './protobuf';
+import { durationMs, fields, integer, integers, message, messages, string, timestamp, type Field } from './protobuf';
 
 export type NativeUsage = { modelId?: number; inputTokens: number; outputTokens: number; reasoningTokens: number;
   cacheReadTokens: number; cacheCreationTokens: number; identities: string[] };
 export type NativeEvent = { usage: NativeUsage; timestampMs?: number; key: string; modelName?: string };
-export type NativeRow = { modelId?: number; modelName?: string; placeholder?: string; timestampMs?: number; steps: number[]; events: NativeEvent[] };
+export type NativeRow = { modelId?: number; modelName?: string; placeholder?: string; timestampMs?: number; ttftMs?: number; steps: number[]; events: NativeEvent[] };
 
 function identity(slug?: string, label?: string): string | undefined {
   return [slug, label].find(value => value && !/^model_placeholder_m\d+$/i.test(value));
@@ -31,7 +31,7 @@ export function generation(index: number, data: Uint8Array): NativeRow {
   const placeholder = messages(chat, 20).find(item => string(item, 1) === 'model_enum');
   const modelId = integer(chat, 3) || undefined;
   const timestampMs = timestamp(message(message(chat, 9), 4));
-  return { modelId, timestampMs, placeholder: placeholder ? string(placeholder, 2)?.toLowerCase() : undefined,
+  return { modelId, timestampMs, ttftMs: durationMs(message(chat, 11)), placeholder: placeholder ? string(placeholder, 2)?.toLowerCase() : undefined,
     modelName: identity(string(chat, 19), string(chat, 21, 22)), steps: integers(metadata, 2),
     events: events(chat, 4, 17, 'generation:' + index, modelId, timestampMs) };
 }
