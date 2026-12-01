@@ -239,6 +239,7 @@ export function AppearanceSettingsPanel() {
     colorScheme,
     resolvedPolarity,
     accent,
+    accentCustom,
     accentContrast,
     contrast,
     font,
@@ -253,6 +254,7 @@ export function AppearanceSettingsPanel() {
     setPreset,
     setThemeMode,
     setAccent,
+    setAccentCustom,
     setAccentContrast,
     setContrast,
     setFont,
@@ -340,7 +342,7 @@ export function AppearanceSettingsPanel() {
         />
       ),
     },
-    ...ACCENT_PRESETS.filter((item) => item.id !== 'theme').map((item) => ({
+    ...ACCENT_PRESETS.filter((item) => item.id !== 'theme' && item.id !== 'custom').map((item) => ({
       value: item.id as DocsCodeAccentId,
       label: isZh ? item.label.zh : item.label.en,
       leading: (
@@ -501,32 +503,58 @@ export function AppearanceSettingsPanel() {
               : 'Subtly tint primary buttons, active highlights, and focus rings'
           }
           control={
-            <Select<AccentPresetId>
-              ariaLabel={isZh ? '强调色' : 'Accent Color'}
-              value={accent}
-              disabled={!isReady}
-              onValueChange={setAccent}
-              options={ACCENT_PRESETS.map((item) => {
-                const dotColor =
-                  item.id === 'theme'
-                    ? activePresetSwatch.accent
-                    : resolvedPolarity === 'dark'
-                      ? item.swatch.dark
-                      : item.swatch.light;
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <Select<AccentPresetId>
+                ariaLabel={isZh ? '强调色' : 'Accent Color'}
+                value={accent}
+                disabled={!isReady}
+                onValueChange={setAccent}
+                options={ACCENT_PRESETS.map((item) => {
+                  const dotColor =
+                    item.id === 'theme'
+                      ? activePresetSwatch.accent
+                      : item.id === 'custom'
+                        ? accentCustom
+                        : resolvedPolarity === 'dark'
+                          ? item.swatch.dark
+                          : item.swatch.light;
 
-                return {
-                  value: item.id,
-                  label: isZh ? item.label.zh : item.label.en,
-                  leading: (
-                    <span
-                      aria-hidden="true"
-                      className="size-2.5 shrink-0 rounded-full border border-black/10 dark:border-white/15"
-                      style={{ forcedColorAdjust: 'none', backgroundColor: dotColor }}
-                    />
-                  ),
-                };
-              })}
-            />
+                  return {
+                    value: item.id,
+                    label: isZh ? item.label.zh : item.label.en,
+                    leading: (
+                      <span
+                        aria-hidden="true"
+                        className="size-2.5 shrink-0 rounded-full border border-black/10 dark:border-white/15"
+                        style={{ forcedColorAdjust: 'none', backgroundColor: dotColor }}
+                      />
+                    ),
+                  };
+                })}
+              />
+              <label
+                title={isZh ? '自定义强调色 HEX' : 'Custom accent HEX'}
+                className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[10px] border px-2 text-[length:var(--text-xs)] transition-colors ${
+                  accent === 'custom'
+                    ? 'border-[var(--color-accent-border)] bg-[var(--color-accent-soft)] text-[var(--color-text)]'
+                    : 'border-[var(--color-border-input)] bg-[var(--color-surface-card,var(--color-bg))] text-[var(--color-text-muted)] hover:border-[var(--color-border-strong)] hover:text-[var(--color-text)]'
+                }`}
+              >
+                <input
+                  type="color"
+                  aria-label={isZh ? '自定义强调色' : 'Custom accent color'}
+                  disabled={!isReady}
+                  value={accentCustom}
+                  onChange={(event) => setAccentCustom(event.target.value)}
+                  className="size-5 cursor-pointer rounded border-0 bg-transparent p-0"
+                />
+                {accent === 'custom' ? (
+                  <span className="font-mono text-[11px] uppercase tabular-nums">
+                    {accentCustom}
+                  </span>
+                ) : null}
+              </label>
+            </div>
           }
         />
 

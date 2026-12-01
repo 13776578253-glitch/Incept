@@ -1,8 +1,9 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import type { Viewport } from 'next';
 import { cookies } from 'next/headers';
 import {
   APPEARANCE_COOKIES,
+  DEFAULT_CUSTOM_ACCENT,
   isAccentContrastMode,
   isAccentPreset,
   isColorScheme,
@@ -17,6 +18,7 @@ import {
   isUiFont,
   isUiFontSize,
   resolveThemePolarity,
+  sanitizeCustomAccentHex,
   type AccentContrastMode,
   type AccentPresetId,
   type ColorScheme,
@@ -48,6 +50,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   let preset: ThemePresetId = 'default';
   let colorScheme: ColorScheme = 'system';
   let accent: AccentPresetId = 'theme';
+  let accentCustom: string = DEFAULT_CUSTOM_ACCENT;
   let accentContrast: AccentContrastMode = 'default';
   let contrast: ContrastMode = 'default';
   let font: UiFontId = 'system';
@@ -65,6 +68,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     const rawPreset = store.get(APPEARANCE_COOKIES.preset)?.value;
     const rawScheme = store.get(APPEARANCE_COOKIES.colorScheme)?.value;
     const rawAccent = store.get(APPEARANCE_COOKIES.accent)?.value;
+    const rawAccentCustom = store.get(APPEARANCE_COOKIES.accentCustom)?.value;
     const rawAccentContrast = store.get(APPEARANCE_COOKIES.accentContrast)?.value;
     const rawContrast = store.get(APPEARANCE_COOKIES.contrast)?.value;
     const rawFont = store.get(APPEARANCE_COOKIES.font)?.value;
@@ -80,6 +84,8 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     if (isThemePreset(rawPreset)) preset = rawPreset;
     if (isColorScheme(rawScheme)) colorScheme = rawScheme;
     if (isAccentPreset(rawAccent)) accent = rawAccent;
+    const cleanCustomAccent = sanitizeCustomAccentHex(rawAccentCustom);
+    if (cleanCustomAccent) accentCustom = cleanCustomAccent;
     if (isAccentContrastMode(rawAccentContrast)) accentContrast = rawAccentContrast;
     if (isContrastMode(rawContrast)) contrast = rawContrast;
     if (isUiFont(rawFont)) font = rawFont;
@@ -101,6 +107,11 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     <html
       suppressHydrationWarning
       className={resolvedPolarity === 'dark' ? 'dark' : undefined}
+      style={
+        accent === 'custom'
+          ? ({ '--color-accent-custom': accentCustom } as CSSProperties)
+          : undefined
+      }
       data-theme-preset={preset}
       data-accent={accent}
       data-accent-contrast={accentContrast}

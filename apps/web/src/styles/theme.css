@@ -199,27 +199,27 @@
   --chart-token-output: #10b981;
   --chart-token-reasoning: #f43f5e;
 
-  /* Family-coordinated chart shades (deterministic per-model identity) */
-  --chart-deepseek-1: #2563eb;
-  --chart-deepseek-2: #60a5fa;
-  --chart-deepseek-3: #1e40af;
-  --chart-deepseek-4: #38bdf8;
-  --chart-gemini-1: #10b981;
-  --chart-gemini-2: #0d9488;
-  --chart-gemini-3: #65a30d;
-  --chart-gemini-4: #34d399;
-  --chart-gpt-1: #6461e0;
-  --chart-gpt-2: #8684ee;
-  --chart-gpt-3: #4b4dc4;
-  --chart-gpt-4: #a6a4f7;
-  --chart-claude-1: #ea580c;
-  --chart-claude-2: #fb923c;
-  --chart-claude-3: #d97706;
-  --chart-claude-4: #fdba74;
-  --chart-other-1: #e05275;
-  --chart-other-2: #9b5de5;
-  --chart-other-3: #d99b26;
-  --chart-other-4: #1ca6b8;
+  /* Family-coordinated chart shades (calm editorial baseline, deterministic per-model identity) */
+  --chart-deepseek-1: #4577c9;
+  --chart-deepseek-2: #6d9be0;
+  --chart-deepseek-3: #335da6;
+  --chart-deepseek-4: #8ab4ec;
+  --chart-gemini-1: #2f9c7a;
+  --chart-gemini-2: #2b8a84;
+  --chart-gemini-3: #6a9c40;
+  --chart-gemini-4: #56b596;
+  --chart-gpt-1: #6e6cc9;
+  --chart-gpt-2: #8c8ad9;
+  --chart-gpt-3: #5756ad;
+  --chart-gpt-4: #aba9e6;
+  --chart-claude-1: #d47448;
+  --chart-claude-2: #e39268;
+  --chart-claude-3: #c78b36;
+  --chart-claude-4: #ebb18d;
+  --chart-other-1: #cc6680;
+  --chart-other-2: #946cc9;
+  --chart-other-3: #c79642;
+  --chart-other-4: #3d98a8;
 
   /* Feature tokens: Docs callouts & blocks */
   --docs-inline-code-accent: var(--color-accent);
@@ -902,106 +902,142 @@ html[data-theme-preset='rose-pine'] {
 }
 
 [data-dashboard-palette='pastel'] {
-  --chart-deepseek-1: #6ea4e3;
-  --chart-deepseek-2: #8fb9ec;
-  --chart-deepseek-3: #548cd1;
-  --chart-deepseek-4: #aecdf2;
-  --chart-gemini-1: #6bc7a4;
-  --chart-gemini-2: #56b3a9;
-  --chart-gemini-3: #95cc66;
-  --chart-gemini-4: #89d6b9;
-  --chart-gpt-1: #9a96e8;
-  --chart-gpt-2: #b4b0ef;
-  --chart-gpt-3: #8480d9;
-  --chart-gpt-4: #cccaf6;
-  --chart-claude-1: #eca074;
-  --chart-claude-2: #f3b793;
-  --chart-claude-3: #e3b35c;
-  --chart-claude-4: #f7cdb3;
-  --chart-other-1: #e68ca0;
-  --chart-other-2: #b898db;
-  --chart-other-3: #e3bb6d;
-  --chart-other-4: #70c2d0;
+  --chart-deepseek-1: #89a9cb;
+  --chart-deepseek-2: #a3bdd9;
+  --chart-deepseek-3: #7194ba;
+  --chart-deepseek-4: #bdd1e6;
+  --chart-gemini-1: #82b8a4;
+  --chart-gemini-2: #75aaa4;
+  --chart-gemini-3: #a2be82;
+  --chart-gemini-4: #9ec9b8;
+  --chart-gpt-1: #a5a3d4;
+  --chart-gpt-2: #bab8e0;
+  --chart-gpt-3: #908ec4;
+  --chart-gpt-4: #cfceec;
+  --chart-claude-1: #d9ab8e;
+  --chart-claude-2: #e3bfa7;
+  --chart-claude-3: #d4b885;
+  --chart-claude-4: #edd3c0;
+  --chart-other-1: #d49ca9;
+  --chart-other-2: #b8a3cf;
+  --chart-other-3: #d6bd8e;
+  --chart-other-4: #8abbc4;
 }
 
 .dark [data-dashboard-palette='pastel'] {
-  --chart-deepseek-1: #8bbcf2;
-  --chart-deepseek-2: #a7cdf5;
-  --chart-deepseek-3: #75a7e2;
-  --chart-deepseek-4: #c3def9;
-  --chart-gemini-1: #81d9b7;
-  --chart-gemini-2: #6fc4ba;
-  --chart-gemini-3: #aad97c;
-  --chart-gemini-4: #9de4c8;
-  --chart-gpt-1: #b0acf2;
-  --chart-gpt-2: #c6c3f6;
-  --chart-gpt-3: #9995e3;
-  --chart-gpt-4: #dcdafa;
-  --chart-claude-1: #f5b68e;
-  --chart-claude-2: #f8c9ab;
-  --chart-claude-3: #edd08c;
-  --chart-claude-4: #fbdcc7;
-  --chart-other-1: #f0a4b7;
-  --chart-other-2: #caaee8;
-  --chart-other-3: #edd08c;
-  --chart-other-4: #8dd4e0;
+  --chart-deepseek-1: #9bb8d6;
+  --chart-deepseek-2: #b2cae2;
+  --chart-deepseek-3: #83a3c7;
+  --chart-deepseek-4: #c8daec;
+  --chart-gemini-1: #93c7b4;
+  --chart-gemini-2: #85bab4;
+  --chart-gemini-3: #b0cc92;
+  --chart-gemini-4: #aed6c7;
+  --chart-gpt-1: #b4b2de;
+  --chart-gpt-2: #c6c5e8;
+  --chart-gpt-3: #9e9cce;
+  --chart-gpt-4: #dad9f2;
+  --chart-claude-1: #e2baa0;
+  --chart-claude-2: #eacbb6;
+  --chart-claude-3: #dec699;
+  --chart-claude-4: #f2dccd;
+  --chart-other-1: #dfadb9;
+  --chart-other-2: #c6b3db;
+  --chart-other-3: #e0caa1;
+  --chart-other-4: #9cc9d1;
 }
 
 /* =========================================================================
-   Independent Accent Overrides (softened, mature contrast pairs)
+   Independent Accent Overrides (clean modern luminous palette + custom HEX)
    ========================================================================= */
 html[data-accent='neutral'] {
-  --color-accent-base: #3f3f46;
+  --color-accent-base: #27272a;
   --color-accent-fg: #ffffff;
 }
 html.dark[data-accent='neutral'] {
-  --color-accent-base: #d4d4d8;
+  --color-accent-base: #e4e4e7;
   --color-accent-fg: #18181b;
 }
 
 html[data-accent='mist-blue'] {
-  --color-accent-base: #5279a8;
+  --color-accent-base: #2f6fe4;
   --color-accent-fg: #ffffff;
 }
 html.dark[data-accent='mist-blue'] {
-  --color-accent-base: #8baed6;
+  --color-accent-base: #60a5fa;
   --color-accent-fg: #0b1220;
 }
 
 html[data-accent='cobalt'] {
-  --color-accent-base: #5d63a8;
+  --color-accent-base: #635bff;
   --color-accent-fg: #ffffff;
 }
 html.dark[data-accent='cobalt'] {
-  --color-accent-base: #969bd6;
+  --color-accent-base: #8b85ff;
   --color-accent-fg: #0f1024;
 }
 
-html[data-accent='dusty-rose'] {
-  --color-accent-base: #a86575;
+html[data-accent='lavender'] {
+  --color-accent-base: #8b5cf6;
   --color-accent-fg: #ffffff;
 }
-html.dark[data-accent='dusty-rose'] {
-  --color-accent-base: #d499a8;
-  --color-accent-fg: #221018;
+html.dark[data-accent='lavender'] {
+  --color-accent-base: #b794f4;
+  --color-accent-fg: #180f29;
+}
+
+html[data-accent='mint'] {
+  --color-accent-base: #0d9488;
+  --color-accent-fg: #ffffff;
+}
+html.dark[data-accent='mint'] {
+  --color-accent-base: #4fd1c5;
+  --color-accent-fg: #072220;
 }
 
 html[data-accent='sage'] {
-  --color-accent-base: #4c806d;
+  --color-accent-base: #10916d;
   --color-accent-fg: #ffffff;
 }
 html.dark[data-accent='sage'] {
-  --color-accent-base: #7db09c;
-  --color-accent-fg: #0c1f17;
+  --color-accent-base: #4ade9c;
+  --color-accent-fg: #082419;
+}
+
+html[data-accent='sakura'] {
+  --color-accent-base: #e25b88;
+  --color-accent-fg: #ffffff;
+}
+html.dark[data-accent='sakura'] {
+  --color-accent-base: #f48fb1;
+  --color-accent-fg: #260d18;
+}
+
+html[data-accent='dusty-rose'] {
+  --color-accent-base: #d44d6c;
+  --color-accent-fg: #ffffff;
+}
+html.dark[data-accent='dusty-rose'] {
+  --color-accent-base: #f07b96;
+  --color-accent-fg: #260d15;
 }
 
 html[data-accent='amber'] {
-  --color-accent-base: #a67a44;
+  --color-accent-base: #d97706;
   --color-accent-fg: #ffffff;
 }
 html.dark[data-accent='amber'] {
-  --color-accent-base: #d1a672;
-  --color-accent-fg: #231708;
+  --color-accent-base: #f6ad55;
+  --color-accent-fg: #231505;
+}
+
+html[data-accent='custom'] {
+  --color-accent-base: var(--color-accent-custom, #3b82f6);
+  --color-accent-fg: #ffffff;
+}
+html.dark[data-accent='custom'] {
+  --color-accent-base: var(--color-accent-custom, #60a5fa);
+  --color-accent-fg: #0b1220;
 }
 
 [data-roadmap-surface] {
@@ -1021,16 +1057,16 @@ html.dark[data-accent='amber'] {
 :root,
 html[data-theme-preset],
 html[data-accent] {
-  --color-accent: color-mix(in oklab, var(--color-accent-base) 64%, var(--color-accent-desat));
-  --color-accent-soft: color-mix(in oklab, var(--color-accent) 6%, transparent);
-  --color-accent-border: color-mix(in oklab, var(--color-accent) 18%, transparent);
-  --color-accent-fill: color-mix(in oklab, var(--color-accent) 16%, var(--color-bg));
-  --color-accent-fill-border: color-mix(in oklab, var(--color-accent) 22%, transparent);
-  --color-border-focus: color-mix(in oklab, var(--color-accent) 34%, var(--color-border));
-  --color-ring-focus: color-mix(in oklab, var(--color-accent) 16%, transparent);
-  --docs-mark-bg: color-mix(in oklab, var(--color-accent) 10%, transparent);
-  --docs-quote-border: color-mix(in oklab, var(--color-accent) 32%, var(--color-border-strong));
-  --callout-default-accent: color-mix(in oklab, var(--color-accent) 38%, var(--color-border-strong));
+  --color-accent: color-mix(in oklab, var(--color-accent-base) 92%, var(--color-accent-desat));
+  --color-accent-soft: color-mix(in oklab, var(--color-accent) 8%, transparent);
+  --color-accent-border: color-mix(in oklab, var(--color-accent) 22%, transparent);
+  --color-accent-fill: color-mix(in oklab, var(--color-accent) 18%, var(--color-bg));
+  --color-accent-fill-border: color-mix(in oklab, var(--color-accent) 28%, transparent);
+  --color-border-focus: color-mix(in oklab, var(--color-accent) 40%, var(--color-border));
+  --color-ring-focus: color-mix(in oklab, var(--color-accent) 18%, transparent);
+  --docs-mark-bg: color-mix(in oklab, var(--color-accent) 11%, transparent);
+  --docs-quote-border: color-mix(in oklab, var(--color-accent) 38%, var(--color-border-strong));
+  --callout-default-accent: color-mix(in oklab, var(--color-accent) 44%, var(--color-border-strong));
   --settings-nav-active-border: transparent;
   --settings-nav-active-bg: var(--color-nav-item-active);
 }
@@ -1038,16 +1074,16 @@ html[data-accent] {
 .dark,
 html.dark[data-theme-preset],
 html.dark[data-accent] {
-  --color-accent: color-mix(in oklab, var(--color-accent-base) 62%, var(--color-accent-desat));
-  --color-accent-soft: color-mix(in oklab, var(--color-accent) 9%, transparent);
-  --color-accent-border: color-mix(in oklab, var(--color-accent) 22%, transparent);
-  --color-accent-fill: color-mix(in oklab, var(--color-accent) 19%, var(--color-bg));
-  --color-accent-fill-border: color-mix(in oklab, var(--color-accent) 25%, transparent);
-  --color-border-focus: color-mix(in oklab, var(--color-accent) 40%, var(--color-border));
-  --color-ring-focus: color-mix(in oklab, var(--color-accent) 20%, transparent);
-  --docs-mark-bg: color-mix(in oklab, var(--color-accent) 11%, transparent);
-  --docs-quote-border: color-mix(in oklab, var(--color-accent) 36%, var(--color-border-strong));
-  --callout-default-accent: color-mix(in oklab, var(--color-accent) 42%, var(--color-border-strong));
+  --color-accent: color-mix(in oklab, var(--color-accent-base) 92%, var(--color-accent-desat));
+  --color-accent-soft: color-mix(in oklab, var(--color-accent) 11%, transparent);
+  --color-accent-border: color-mix(in oklab, var(--color-accent) 26%, transparent);
+  --color-accent-fill: color-mix(in oklab, var(--color-accent) 22%, var(--color-bg));
+  --color-accent-fill-border: color-mix(in oklab, var(--color-accent) 30%, transparent);
+  --color-border-focus: color-mix(in oklab, var(--color-accent) 46%, var(--color-border));
+  --color-ring-focus: color-mix(in oklab, var(--color-accent) 22%, transparent);
+  --docs-mark-bg: color-mix(in oklab, var(--color-accent) 13%, transparent);
+  --docs-quote-border: color-mix(in oklab, var(--color-accent) 42%, var(--color-border-strong));
+  --callout-default-accent: color-mix(in oklab, var(--color-accent) 48%, var(--color-border-strong));
   --settings-nav-active-border: transparent;
   --settings-nav-active-bg: var(--color-nav-item-active);
 }
@@ -1163,32 +1199,44 @@ html[data-docs-image-scale='60'] { --docs-image-max-width: 60%; }
 html[data-docs-code-accent='inherit'] { --docs-code-accent: var(--color-accent); }
 html[data-docs-code-accent='none'] { --docs-code-accent: var(--docs-code-toolbar-hover-text, var(--color-text)); }
 html[data-docs-code-accent='none'] .docs-code-accent-decor { display: none; }
-html[data-docs-code-accent='neutral'] { --docs-code-accent: #3f3f46; }
-html.dark[data-docs-code-accent='neutral'] { --docs-code-accent: #d4d4d8; }
-html[data-docs-code-accent='mist-blue'] { --docs-code-accent: #5279a8; }
-html.dark[data-docs-code-accent='mist-blue'] { --docs-code-accent: #8baed6; }
-html[data-docs-code-accent='cobalt'] { --docs-code-accent: #5d63a8; }
-html.dark[data-docs-code-accent='cobalt'] { --docs-code-accent: #969bd6; }
-html[data-docs-code-accent='dusty-rose'] { --docs-code-accent: #a86575; }
-html.dark[data-docs-code-accent='dusty-rose'] { --docs-code-accent: #d499a8; }
-html[data-docs-code-accent='sage'] { --docs-code-accent: #4c806d; }
-html.dark[data-docs-code-accent='sage'] { --docs-code-accent: #7db09c; }
-html[data-docs-code-accent='amber'] { --docs-code-accent: #a67a44; }
-html.dark[data-docs-code-accent='amber'] { --docs-code-accent: #d1a672; }
+html[data-docs-code-accent='neutral'] { --docs-code-accent: #27272a; }
+html.dark[data-docs-code-accent='neutral'] { --docs-code-accent: #e4e4e7; }
+html[data-docs-code-accent='mist-blue'] { --docs-code-accent: #2f6fe4; }
+html.dark[data-docs-code-accent='mist-blue'] { --docs-code-accent: #60a5fa; }
+html[data-docs-code-accent='cobalt'] { --docs-code-accent: #635bff; }
+html.dark[data-docs-code-accent='cobalt'] { --docs-code-accent: #8b85ff; }
+html[data-docs-code-accent='lavender'] { --docs-code-accent: #8b5cf6; }
+html.dark[data-docs-code-accent='lavender'] { --docs-code-accent: #b794f4; }
+html[data-docs-code-accent='mint'] { --docs-code-accent: #0d9488; }
+html.dark[data-docs-code-accent='mint'] { --docs-code-accent: #4fd1c5; }
+html[data-docs-code-accent='sage'] { --docs-code-accent: #10916d; }
+html.dark[data-docs-code-accent='sage'] { --docs-code-accent: #4ade9c; }
+html[data-docs-code-accent='sakura'] { --docs-code-accent: #e25b88; }
+html.dark[data-docs-code-accent='sakura'] { --docs-code-accent: #f48fb1; }
+html[data-docs-code-accent='dusty-rose'] { --docs-code-accent: #d44d6c; }
+html.dark[data-docs-code-accent='dusty-rose'] { --docs-code-accent: #f07b96; }
+html[data-docs-code-accent='amber'] { --docs-code-accent: #d97706; }
+html.dark[data-docs-code-accent='amber'] { --docs-code-accent: #f6ad55; }
 
 html[data-docs-inline-code-accent='inherit'] { --docs-inline-code-accent: var(--color-accent); }
-html[data-docs-inline-code-accent='neutral'] { --docs-inline-code-accent: #3f3f46; }
-html.dark[data-docs-inline-code-accent='neutral'] { --docs-inline-code-accent: #d4d4d8; }
-html[data-docs-inline-code-accent='mist-blue'] { --docs-inline-code-accent: #5279a8; }
-html.dark[data-docs-inline-code-accent='mist-blue'] { --docs-inline-code-accent: #8baed6; }
-html[data-docs-inline-code-accent='cobalt'] { --docs-inline-code-accent: #5d63a8; }
-html.dark[data-docs-inline-code-accent='cobalt'] { --docs-inline-code-accent: #969bd6; }
-html[data-docs-inline-code-accent='dusty-rose'] { --docs-inline-code-accent: #a86575; }
-html.dark[data-docs-inline-code-accent='dusty-rose'] { --docs-inline-code-accent: #d499a8; }
-html[data-docs-inline-code-accent='sage'] { --docs-inline-code-accent: #4c806d; }
-html.dark[data-docs-inline-code-accent='sage'] { --docs-inline-code-accent: #7db09c; }
-html[data-docs-inline-code-accent='amber'] { --docs-inline-code-accent: #a67a44; }
-html.dark[data-docs-inline-code-accent='amber'] { --docs-inline-code-accent: #d1a672; }
+html[data-docs-inline-code-accent='neutral'] { --docs-inline-code-accent: #27272a; }
+html.dark[data-docs-inline-code-accent='neutral'] { --docs-inline-code-accent: #e4e4e7; }
+html[data-docs-inline-code-accent='mist-blue'] { --docs-inline-code-accent: #2f6fe4; }
+html.dark[data-docs-inline-code-accent='mist-blue'] { --docs-inline-code-accent: #60a5fa; }
+html[data-docs-inline-code-accent='cobalt'] { --docs-inline-code-accent: #635bff; }
+html.dark[data-docs-inline-code-accent='cobalt'] { --docs-inline-code-accent: #8b85ff; }
+html[data-docs-inline-code-accent='lavender'] { --docs-inline-code-accent: #8b5cf6; }
+html.dark[data-docs-inline-code-accent='lavender'] { --docs-inline-code-accent: #b794f4; }
+html[data-docs-inline-code-accent='mint'] { --docs-inline-code-accent: #0d9488; }
+html.dark[data-docs-inline-code-accent='mint'] { --docs-inline-code-accent: #4fd1c5; }
+html[data-docs-inline-code-accent='sage'] { --docs-inline-code-accent: #10916d; }
+html.dark[data-docs-inline-code-accent='sage'] { --docs-inline-code-accent: #4ade9c; }
+html[data-docs-inline-code-accent='sakura'] { --docs-inline-code-accent: #e25b88; }
+html.dark[data-docs-inline-code-accent='sakura'] { --docs-inline-code-accent: #f48fb1; }
+html[data-docs-inline-code-accent='dusty-rose'] { --docs-inline-code-accent: #d44d6c; }
+html.dark[data-docs-inline-code-accent='dusty-rose'] { --docs-inline-code-accent: #f07b96; }
+html[data-docs-inline-code-accent='amber'] { --docs-inline-code-accent: #d97706; }
+html.dark[data-docs-inline-code-accent='amber'] { --docs-inline-code-accent: #f6ad55; }
 
 html[data-docs-inline-code-accent]:not([data-docs-inline-code-accent='none']) {
   --docs-inline-code-bg: color-mix(in oklab, var(--docs-inline-code-accent) 7%, var(--color-surface));

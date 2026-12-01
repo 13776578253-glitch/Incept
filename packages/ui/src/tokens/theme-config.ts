@@ -17,12 +17,25 @@ export const ACCENT_PRESET_IDS = [
   'neutral',
   'mist-blue',
   'cobalt',
-  'dusty-rose',
+  'lavender',
+  'mint',
   'sage',
+  'sakura',
+  'dusty-rose',
   'amber',
+  'custom',
 ] as const;
 
 export type AccentPresetId = (typeof ACCENT_PRESET_IDS)[number];
+
+export const DEFAULT_CUSTOM_ACCENT = '#3b82f6';
+const CUSTOM_ACCENT_HEX_PATTERN = /^#[0-9a-fA-F]{6}$/;
+
+export function sanitizeCustomAccentHex(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  return CUSTOM_ACCENT_HEX_PATTERN.test(trimmed) ? trimmed.toLowerCase() : null;
+}
 
 export const CONTRAST_MODE_IDS = ['default', 'strong'] as const;
 export type ContrastMode = (typeof CONTRAST_MODE_IDS)[number];
@@ -54,8 +67,11 @@ export const DOCS_CODE_ACCENT_IDS = [
   'neutral',
   'mist-blue',
   'cobalt',
-  'dusty-rose',
+  'lavender',
+  'mint',
   'sage',
+  'sakura',
+  'dusty-rose',
   'amber',
 ] as const;
 export type DocsCodeAccentId = (typeof DOCS_CODE_ACCENT_IDS)[number];
@@ -200,12 +216,16 @@ export type AccentPresetSpec = {
 
 export const ACCENT_PRESETS: readonly AccentPresetSpec[] = [
   { id: 'theme', label: { zh: '跟随主题', en: 'Theme' }, swatch: { light: '#171717', dark: '#f3f4f6' } },
-  { id: 'neutral', label: { zh: '墨石', en: 'Neutral' }, swatch: { light: '#3f3f46', dark: '#d4d4d8' } },
-  { id: 'mist-blue', label: { zh: '柔雾蓝', en: 'Mist Blue' }, swatch: { light: '#5279a8', dark: '#8baed6' } },
-  { id: 'cobalt', label: { zh: '静谧靛', en: 'Cobalt' }, swatch: { light: '#5d63a8', dark: '#969bd6' } },
-  { id: 'dusty-rose', label: { zh: '干枯玫瑰', en: 'Dusty Rose' }, swatch: { light: '#a86575', dark: '#d499a8' } },
-  { id: 'sage', label: { zh: '鼠尾草', en: 'Sage' }, swatch: { light: '#4c806d', dark: '#7db09c' } },
-  { id: 'amber', label: { zh: '暖麦琥珀', en: 'Amber' }, swatch: { light: '#a67a44', dark: '#d1a672' } },
+  { id: 'neutral', label: { zh: '曜石黑', en: 'Obsidian' }, swatch: { light: '#27272a', dark: '#e4e4e7' } },
+  { id: 'mist-blue', label: { zh: '晴空蓝', en: 'Sky Blue' }, swatch: { light: '#2f6fe4', dark: '#60a5fa' } },
+  { id: 'cobalt', label: { zh: '鸢尾紫', en: 'Iris' }, swatch: { light: '#635bff', dark: '#8b85ff' } },
+  { id: 'lavender', label: { zh: '薰衣草紫', en: 'Lavender' }, swatch: { light: '#8b5cf6', dark: '#b794f4' } },
+  { id: 'mint', label: { zh: '薄荷青', en: 'Mint Teal' }, swatch: { light: '#0d9488', dark: '#4fd1c5' } },
+  { id: 'sage', label: { zh: '青瓷绿', en: 'Emerald' }, swatch: { light: '#10916d', dark: '#4ade9c' } },
+  { id: 'sakura', label: { zh: '樱花粉', en: 'Sakura' }, swatch: { light: '#e25b88', dark: '#f48fb1' } },
+  { id: 'dusty-rose', label: { zh: '山茶红', en: 'Camellia' }, swatch: { light: '#d44d6c', dark: '#f07b96' } },
+  { id: 'amber', label: { zh: '落日琥珀', en: 'Sunset Amber' }, swatch: { light: '#d97706', dark: '#f6ad55' } },
+  { id: 'custom', label: { zh: '自定义', en: 'Custom' }, swatch: { light: DEFAULT_CUSTOM_ACCENT, dark: '#60a5fa' } },
 ];
 
 export const UI_FONTS: ReadonlyArray<{
@@ -300,6 +320,7 @@ export const APPEARANCE_STORAGE_KEYS = {
   preset: 'incept-theme-preset',
   colorScheme: 'incept-color-scheme',
   accent: 'incept-accent',
+  accentCustom: 'incept-accent-custom',
   accentContrast: 'incept-accent-contrast',
   contrast: 'incept-contrast',
   font: 'incept-font',
@@ -332,6 +353,7 @@ export const APPEARANCE_COOKIES = {
   preset: 'incept-theme-preset',
   colorScheme: 'incept-color-scheme',
   accent: 'incept-accent',
+  accentCustom: 'incept-accent-custom',
   accentContrast: 'incept-accent-contrast',
   contrast: 'incept-contrast',
   font: 'incept-font',
@@ -478,5 +500,5 @@ export function migrateLegacyEyeComfort(
 }
 
 export function buildAppearanceInitScript(): string {
-  return `(function(){try{var d=document.documentElement,ls=window.localStorage,p=ls.getItem(${JSON.stringify(APPEARANCE_STORAGE_KEYS.preset)}),leg=ls.getItem(${JSON.stringify(APPEARANCE_STORAGE_KEYS.legacyEyeComfort)}),sc=ls.getItem(${JSON.stringify(APPEARANCE_STORAGE_KEYS.colorScheme)}),ac=ls.getItem(${JSON.stringify(APPEARANCE_STORAGE_KEYS.accent)}),acc=ls.getItem(${JSON.stringify(APPEARANCE_STORAGE_KEYS.accentContrast)}),ct=ls.getItem(${JSON.stringify(APPEARANCE_STORAGE_KEYS.contrast)}),fn=ls.getItem(${JSON.stringify(APPEARANCE_STORAGE_KEYS.font)}),fs=ls.getItem(${JSON.stringify(APPEARANCE_STORAGE_KEYS.fontSize)}),df=ls.getItem(${JSON.stringify(APPEARANCE_STORAGE_KEYS.docsFont)}),dfs=ls.getItem(${JSON.stringify(APPEARANCE_STORAGE_KEYS.docsFontSize)}),dlh=ls.getItem(${JSON.stringify(APPEARANCE_STORAGE_KEYS.docsLineHeight)}),dis=ls.getItem(${JSON.stringify(APPEARANCE_STORAGE_KEYS.docsImageScale)}),dca=ls.getItem(${JSON.stringify(APPEARANCE_STORAGE_KEYS.docsCodeAccent)}),dica=ls.getItem(${JSON.stringify(APPEARANCE_STORAGE_KEYS.docsInlineCodeAccent)}),cp=ls.getItem('incept-code-palette');var vp=${JSON.stringify(THEME_PRESET_IDS)},va=${JSON.stringify(ACCENT_PRESET_IDS)},vac=${JSON.stringify(ACCENT_CONTRAST_MODE_IDS)},vc=${JSON.stringify(CONTRAST_MODE_IDS)},vf=${JSON.stringify(UI_FONT_IDS)},vs=${JSON.stringify(UI_FONT_SIZE_IDS)},vdf=${JSON.stringify(DOCS_FONT_IDS)},vdfs=${JSON.stringify(DOCS_FONT_SIZE_IDS)},vdlh=${JSON.stringify(DOCS_LINE_HEIGHT_IDS)},vdis=${JSON.stringify(DOCS_IMAGE_SCALE_IDS)},vdca=${JSON.stringify(DOCS_CODE_ACCENT_IDS)},vcp=['auto','vscode','github','vitesse'];if(vp.indexOf(p)===-1){p=leg==='true'?'warm-paper':'default';if(leg==='true'){ls.setItem(${JSON.stringify(APPEARANCE_STORAGE_KEYS.preset)},'warm-paper');ls.removeItem(${JSON.stringify(APPEARANCE_STORAGE_KEYS.legacyEyeComfort)});}}if(sc!=='light'&&sc!=='dark'&&sc!=='system'){sc='system';}if(va.indexOf(ac)===-1)ac='theme';if(vac.indexOf(acc)===-1)acc='default';if(vc.indexOf(ct)===-1)ct='default';if(vf.indexOf(fn)===-1)fn='system';if(vs.indexOf(fs)===-1)fs='14';if(vdf.indexOf(df)===-1)df='inherit';if(vdfs.indexOf(dfs)===-1)dfs='inherit';if(vdlh.indexOf(dlh)===-1)dlh='comfortable';if(vdis.indexOf(dis)===-1)dis='90';if(vdca.indexOf(dca)===-1)dca='inherit';if(vdca.indexOf(dica)===-1)dica='inherit';if(vcp.indexOf(cp)===-1)cp='auto';var sys=window.matchMedia('(prefers-color-scheme: dark)').matches;var dark=(p==='catppuccin-mocha'||p==='rose-pine')?true:(p==='warm-paper'||p==='catppuccin-latte'||p==='rose-pine-dawn')?false:(sc==='dark'||(sc==='system'&&sys));var mc=(p==='default'&&sc==='system')?'light dark':(dark?'dark':'light');var m=document.querySelector('meta[name="color-scheme"]');if(m)m.setAttribute('content',mc);d.classList.toggle('dark',dark);d.setAttribute(${JSON.stringify(APPEARANCE_ATTRIBUTES.preset)},p);d.setAttribute(${JSON.stringify(APPEARANCE_ATTRIBUTES.accent)},ac);d.setAttribute(${JSON.stringify(APPEARANCE_ATTRIBUTES.accentContrast)},acc);d.setAttribute(${JSON.stringify(APPEARANCE_ATTRIBUTES.contrast)},ct);d.setAttribute(${JSON.stringify(APPEARANCE_ATTRIBUTES.font)},fn);d.setAttribute(${JSON.stringify(APPEARANCE_ATTRIBUTES.fontSize)},fs);d.setAttribute(${JSON.stringify(APPEARANCE_ATTRIBUTES.docsFont)},df);d.setAttribute(${JSON.stringify(APPEARANCE_ATTRIBUTES.docsFontSize)},dfs);d.setAttribute(${JSON.stringify(APPEARANCE_ATTRIBUTES.docsLineHeight)},dlh);d.setAttribute(${JSON.stringify(APPEARANCE_ATTRIBUTES.docsImageScale)},dis);d.setAttribute(${JSON.stringify(APPEARANCE_ATTRIBUTES.docsCodeAccent)},dca);d.setAttribute(${JSON.stringify(APPEARANCE_ATTRIBUTES.docsInlineCodeAccent)},dica);d.setAttribute('data-code-palette',cp);}catch(e){}})();`;
+  return `(function(){try{var d=document.documentElement,ls=window.localStorage,p=ls.getItem(${JSON.stringify(APPEARANCE_STORAGE_KEYS.preset)}),leg=ls.getItem(${JSON.stringify(APPEARANCE_STORAGE_KEYS.legacyEyeComfort)}),sc=ls.getItem(${JSON.stringify(APPEARANCE_STORAGE_KEYS.colorScheme)}),ac=ls.getItem(${JSON.stringify(APPEARANCE_STORAGE_KEYS.accent)}),acx=ls.getItem(${JSON.stringify(APPEARANCE_STORAGE_KEYS.accentCustom)}),acc=ls.getItem(${JSON.stringify(APPEARANCE_STORAGE_KEYS.accentContrast)}),ct=ls.getItem(${JSON.stringify(APPEARANCE_STORAGE_KEYS.contrast)}),fn=ls.getItem(${JSON.stringify(APPEARANCE_STORAGE_KEYS.font)}),fs=ls.getItem(${JSON.stringify(APPEARANCE_STORAGE_KEYS.fontSize)}),df=ls.getItem(${JSON.stringify(APPEARANCE_STORAGE_KEYS.docsFont)}),dfs=ls.getItem(${JSON.stringify(APPEARANCE_STORAGE_KEYS.docsFontSize)}),dlh=ls.getItem(${JSON.stringify(APPEARANCE_STORAGE_KEYS.docsLineHeight)}),dis=ls.getItem(${JSON.stringify(APPEARANCE_STORAGE_KEYS.docsImageScale)}),dca=ls.getItem(${JSON.stringify(APPEARANCE_STORAGE_KEYS.docsCodeAccent)}),dica=ls.getItem(${JSON.stringify(APPEARANCE_STORAGE_KEYS.docsInlineCodeAccent)}),cp=ls.getItem('incept-code-palette');var vp=${JSON.stringify(THEME_PRESET_IDS)},va=${JSON.stringify(ACCENT_PRESET_IDS)},vac=${JSON.stringify(ACCENT_CONTRAST_MODE_IDS)},vc=${JSON.stringify(CONTRAST_MODE_IDS)},vf=${JSON.stringify(UI_FONT_IDS)},vs=${JSON.stringify(UI_FONT_SIZE_IDS)},vdf=${JSON.stringify(DOCS_FONT_IDS)},vdfs=${JSON.stringify(DOCS_FONT_SIZE_IDS)},vdlh=${JSON.stringify(DOCS_LINE_HEIGHT_IDS)},vdis=${JSON.stringify(DOCS_IMAGE_SCALE_IDS)},vdca=${JSON.stringify(DOCS_CODE_ACCENT_IDS)},vcp=['auto','vscode','github','vitesse'];if(vp.indexOf(p)===-1){p=leg==='true'?'warm-paper':'default';if(leg==='true'){ls.setItem(${JSON.stringify(APPEARANCE_STORAGE_KEYS.preset)},'warm-paper');ls.removeItem(${JSON.stringify(APPEARANCE_STORAGE_KEYS.legacyEyeComfort)});}}if(sc!=='light'&&sc!=='dark'&&sc!=='system'){sc='system';}if(va.indexOf(ac)===-1)ac='theme';if(vac.indexOf(acc)===-1)acc='default';if(vc.indexOf(ct)===-1)ct='default';if(vf.indexOf(fn)===-1)fn='system';if(vs.indexOf(fs)===-1)fs='14';if(vdf.indexOf(df)===-1)df='inherit';if(vdfs.indexOf(dfs)===-1)dfs='inherit';if(vdlh.indexOf(dlh)===-1)dlh='comfortable';if(vdis.indexOf(dis)===-1)dis='90';if(vdca.indexOf(dca)===-1)dca='inherit';if(vdca.indexOf(dica)===-1)dica='inherit';if(vcp.indexOf(cp)===-1)cp='auto';var sys=window.matchMedia('(prefers-color-scheme: dark)').matches;var dark=(p==='catppuccin-mocha'||p==='rose-pine')?true:(p==='warm-paper'||p==='catppuccin-latte'||p==='rose-pine-dawn')?false:(sc==='dark'||(sc==='system'&&sys));var mc=(p==='default'&&sc==='system')?'light dark':(dark?'dark':'light');var m=document.querySelector('meta[name="color-scheme"]');if(m)m.setAttribute('content',mc);d.classList.toggle('dark',dark);d.setAttribute(${JSON.stringify(APPEARANCE_ATTRIBUTES.preset)},p);d.setAttribute(${JSON.stringify(APPEARANCE_ATTRIBUTES.accent)},ac);if(ac==='custom'&&acx&&/^#[0-9a-fA-F]{6}$/.test(acx)){d.style.setProperty('--color-accent-custom',acx.toLowerCase());}else{d.style.removeProperty('--color-accent-custom');}d.setAttribute(${JSON.stringify(APPEARANCE_ATTRIBUTES.accentContrast)},acc);d.setAttribute(${JSON.stringify(APPEARANCE_ATTRIBUTES.contrast)},ct);d.setAttribute(${JSON.stringify(APPEARANCE_ATTRIBUTES.font)},fn);d.setAttribute(${JSON.stringify(APPEARANCE_ATTRIBUTES.fontSize)},fs);d.setAttribute(${JSON.stringify(APPEARANCE_ATTRIBUTES.docsFont)},df);d.setAttribute(${JSON.stringify(APPEARANCE_ATTRIBUTES.docsFontSize)},dfs);d.setAttribute(${JSON.stringify(APPEARANCE_ATTRIBUTES.docsLineHeight)},dlh);d.setAttribute(${JSON.stringify(APPEARANCE_ATTRIBUTES.docsImageScale)},dis);d.setAttribute(${JSON.stringify(APPEARANCE_ATTRIBUTES.docsCodeAccent)},dca);d.setAttribute(${JSON.stringify(APPEARANCE_ATTRIBUTES.docsInlineCodeAccent)},dica);d.setAttribute('data-code-palette',cp);}catch(e){}})();`;
 }

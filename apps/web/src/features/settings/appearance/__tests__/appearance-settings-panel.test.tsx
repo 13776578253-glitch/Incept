@@ -98,9 +98,14 @@ describe('AppearanceSettingsPanel', () => {
 
     await user.click(screen.getByRole('radio', { name: '暖纸' }));
     await user.click(screen.getByRole('combobox', { name: '强调色' }));
-    await user.click(await screen.findByRole('option', { name: '柔雾蓝' }));
+    await user.click(await screen.findByRole('option', { name: '晴空蓝' }));
     expect(document.documentElement).toHaveAttribute('data-accent', 'mist-blue');
     expect(document.documentElement).toHaveAttribute('data-accent-contrast', 'default');
+
+    // Verify new expanded accent presets & custom HEX picker
+    await user.click(screen.getByRole('combobox', { name: '强调色' }));
+    await user.click(await screen.findByRole('option', { name: '薄荷青' }));
+    expect(document.documentElement).toHaveAttribute('data-accent', 'mint');
 
     const accentContrastGroup = screen.getByRole('group', { name: '强调色对比度' });
     await user.click(within(accentContrastGroup).getByRole('button', { name: '增强' }));
@@ -213,7 +218,7 @@ describe('AppearanceSettingsPanel', () => {
     expect(document.cookie).toContain('incept-docs-image-scale=80');
 
     await user.click(screen.getByRole('combobox', { name: '行内代码强调色' }));
-    await user.click(await screen.findByRole('option', { name: '鼠尾草' }));
+    await user.click(await screen.findByRole('option', { name: '青瓷绿' }));
     expect(document.documentElement).toHaveAttribute('data-docs-inline-code-accent', 'sage');
     expect(window.localStorage.getItem('incept-docs-inline-code-accent')).toBe('sage');
     expect(document.cookie).toContain('incept-docs-inline-code-accent=sage');
@@ -223,7 +228,7 @@ describe('AppearanceSettingsPanel', () => {
     expect(document.documentElement).toHaveAttribute('data-docs-inline-code-accent', 'none');
 
     await user.click(screen.getByRole('combobox', { name: '代码块强调色' }));
-    await user.click(await screen.findByRole('option', { name: '柔雾蓝' }));
+    await user.click(await screen.findByRole('option', { name: '晴空蓝' }));
     expect(document.documentElement).toHaveAttribute('data-docs-code-accent', 'mist-blue');
     expect(window.localStorage.getItem('incept-docs-code-accent')).toBe('mist-blue');
     expect(document.cookie).toContain('incept-docs-code-accent=mist-blue');

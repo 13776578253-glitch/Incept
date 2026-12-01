@@ -14,6 +14,7 @@ import {
   APPEARANCE_ATTRIBUTES,
   APPEARANCE_COOKIES,
   APPEARANCE_STORAGE_KEYS,
+  DEFAULT_CUSTOM_ACCENT,
   getColorSchemeMetaContent,
   getSmartToggleTarget,
   isAccentContrastMode,
@@ -30,6 +31,7 @@ import {
   isUiFontSize,
   migrateLegacyEyeComfort,
   resolveThemePolarity,
+  sanitizeCustomAccentHex,
   type AccentContrastMode,
   type AccentPresetId,
   type ColorScheme,
@@ -52,6 +54,7 @@ export type AppearanceState = {
   colorScheme: ColorScheme;
   resolvedPolarity: ResolvedPolarity;
   accent: AccentPresetId;
+  accentCustom: string;
   accentContrast: AccentContrastMode;
   contrast: ContrastMode;
   font: UiFontId;
@@ -70,6 +73,7 @@ export type AppearanceContextValue = AppearanceState & {
   setColorScheme: (colorScheme: ColorScheme) => void;
   setThemeMode: (colorScheme: ColorScheme) => void;
   setAccent: (accent: AccentPresetId) => void;
+  setAccentCustom: (hex: string) => void;
   setAccentContrast: (accentContrast: AccentContrastMode) => void;
   setContrast: (contrast: ContrastMode) => void;
   setFont: (font: UiFontId) => void;
@@ -89,6 +93,7 @@ type StoredAppearance = {
   preset: ThemePresetId;
   colorScheme: ColorScheme;
   accent: AccentPresetId;
+  accentCustom: string;
   accentContrast: AccentContrastMode;
   contrast: ContrastMode;
   font: UiFontId;
@@ -105,6 +110,7 @@ const DEFAULT_APPEARANCE: StoredAppearance = {
   preset: 'default',
   colorScheme: 'system',
   accent: 'theme',
+  accentCustom: DEFAULT_CUSTOM_ACCENT,
   accentContrast: 'default',
   contrast: 'default',
   font: 'system',
@@ -126,6 +132,7 @@ function readStoredAppearance(): StoredAppearance {
     );
     const storedScheme = ls.getItem(APPEARANCE_STORAGE_KEYS.colorScheme);
     const storedAccent = ls.getItem(APPEARANCE_STORAGE_KEYS.accent);
+    const storedAccentCustom = ls.getItem(APPEARANCE_STORAGE_KEYS.accentCustom);
     const storedAccentContrast = ls.getItem(APPEARANCE_STORAGE_KEYS.accentContrast);
     const storedContrast = ls.getItem(APPEARANCE_STORAGE_KEYS.contrast);
     const storedFont = ls.getItem(APPEARANCE_STORAGE_KEYS.font);
@@ -141,6 +148,7 @@ function readStoredAppearance(): StoredAppearance {
       preset,
       colorScheme: isColorScheme(storedScheme) ? storedScheme : 'system',
       accent: isAccentPreset(storedAccent) ? storedAccent : 'theme',
+      accentCustom: sanitizeCustomAccentHex(storedAccentCustom) ?? DEFAULT_CUSTOM_ACCENT,
       accentContrast: isAccentContrastMode(storedAccentContrast) ? storedAccentContrast : 'default',
       contrast: isContrastMode(storedContrast) ? storedContrast : 'default',
       font: isUiFont(storedFont) ? storedFont : 'system',
@@ -179,6 +187,11 @@ function applyAppearanceToDom(state: StoredAppearance, systemPrefersDark: boolea
   root.classList.toggle('dark', resolved === 'dark');
   root.setAttribute(APPEARANCE_ATTRIBUTES.preset, state.preset);
   root.setAttribute(APPEARANCE_ATTRIBUTES.accent, state.accent);
+  if (state.accent === 'custom') {
+    root.style.setProperty('--color-accent-custom', state.accentCustom);
+  } else {
+    root.style.removeProperty('--color-accent-custom');
+  }
   root.setAttribute(APPEARANCE_ATTRIBUTES.accentContrast, state.accentContrast);
   root.setAttribute(APPEARANCE_ATTRIBUTES.contrast, state.contrast);
   root.setAttribute(APPEARANCE_ATTRIBUTES.font, state.font);
@@ -219,6 +232,7 @@ function syncAppearanceCookies(state: StoredAppearance) {
     [APPEARANCE_COOKIES.preset, state.preset],
     [APPEARANCE_COOKIES.colorScheme, state.colorScheme],
     [APPEARANCE_COOKIES.accent, state.accent],
+    [APPEARANCE_COOKIES.accentCustom, state.accentCustom],
     [APPEARANCE_COOKIES.accentContrast, state.accentContrast],
     [APPEARANCE_COOKIES.contrast, state.contrast],
     [APPEARANCE_COOKIES.font, state.font],
@@ -254,6 +268,7 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
       preset: overrides.preset ?? stored.preset,
       colorScheme: overrides.colorScheme ?? stored.colorScheme,
       accent: overrides.accent ?? stored.accent,
+      accentCustom: overrides.accentCustom ?? stored.accentCustom,
       accentContrast: overrides.accentContrast ?? stored.accentContrast,
       contrast: overrides.contrast ?? stored.contrast,
       font: overrides.font ?? stored.font,
@@ -319,6 +334,14 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
   const setAccent = useCallback((accent: AccentPresetId) => {
     persistValue(APPEARANCE_STORAGE_KEYS.accent, accent, APPEARANCE_COOKIES.accent);
     setOverrides((prev) => ({ ...prev, accent }));
+  }, []);
+
+  const setAccentCustom = useCallback((hex: string) => {
+    const clean = sanitizeCustomAccentHex(hex);
+    if (!clean) return;
+    persistValue(APPEARANCE_STORAGE_KEYS.accentCustom, clean, APPEARANCE_COOKIES.accentCustom);
+    persistValue(APPEARANCE_STORAGE_KEYS.accent, 'custom', APPEARANCE_COOKIES.accent);
+    setOverrides((prev) => ({ ...prev, accent: 'custom', accentCustom: clean }));
   }, []);
 
   const setAccentContrast = useCallback((accentContrast: AccentContrastMode) => {
@@ -397,6 +420,7 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
       setColorScheme,
       setThemeMode,
       setAccent,
+      setAccentCustom,
       setAccentContrast,
       setContrast,
       setFont,
@@ -414,6 +438,7 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
       isReady,
       resolvedPolarity,
       setAccent,
+      setAccentCustom,
       setAccentContrast,
       setColorScheme,
       setContrast,
