@@ -34,6 +34,4 @@ Use Vitest; React tests use Testing Library and jsdom. Name tests `*.test.ts` or
 
 Follow history: `fix(ops): ...`, `fix(web): ...`, or `docs: ...`. Preserve unrelated work. Before committing, inspect `git diff --cached --name-status` and `git diff --cached --check`. PRs should explain behavior, link relevant issues, record validation, and include screenshots for UI changes. Keep secrets and local exports out of commits.
 
-## Multi-Agent Delegation
 
-The main agent is the orchestrator and may spawn subagents when useful. Delegate bounded exploration, implementation, test creation, and verification. Keep architecture decisions, critical-path work, security-sensitive changes, and final review with the main agent. Use the configured default subagent model unless explicitly instructed otherwise. Avoid subagents for trivial tasks and concurrent edits to the same files.
