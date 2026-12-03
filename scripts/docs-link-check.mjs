@@ -4,32 +4,76 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const projectRoot = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
-const docsRoot = path.join(projectRoot, 'docs');
 const linkPattern = /(!?)\[((?:[^\[\]]|\[[^\]]*\])*)\]\(([^)]+)\)/g;
 const trackedMode = process.argv.includes('--tracked');
+const SKIP_DIRS = new Set([
+  '.git',
+  '.next',
+  '.pnpm-store',
+  '.scratch',
+  '.worktrees',
+  'build',
+  'dist',
+  'generated',
+  'node_modules',
+  'output',
+]);
+
 const errors = [];
 let fileCount = 0;
 let linkCount = 0;
 
-function markdownFiles(directory) {
-  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+function isScopedDoc(relativePath) {
+  if (relativePath === 'README.md' || relativePath === 'AGENTS.md') return true;
+  if (relativePath.startsWith('docs/') && relativePath.endsWith('.md')) return true;
+  if (/^(?:apps|packages)\/.+\/CONTRACT\.md$/.test(relativePath)) return true;
+  if (/^(?:apps|packages)\/[^/]+\/README\.md$/.test(relativePath)) return true;
+  return false;
+}
+
+function walkWorkspaceDocs(directory) {
+  if (!existsSync(directory)) return [];
+  const results = [];
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    if (entry.isSymbolicLink()) continue;
     const fullPath = path.join(directory, entry.name);
-    if (entry.isDirectory()) return markdownFiles(fullPath);
-    return entry.isFile() && entry.name.endsWith('.md') ? [fullPath] : [];
-  });
+    if (entry.isDirectory()) {
+      if (SKIP_DIRS.has(entry.name)) continue;
+      results.push(...walkWorkspaceDocs(fullPath));
+    } else if (entry.isFile() && entry.name.endsWith('.md')) {
+      const relativePath = path.relative(projectRoot, fullPath).replaceAll('\\', '/');
+      if (isScopedDoc(relativePath)) results.push(fullPath);
+    }
+  }
+  return results;
+}
+
+function workspaceMarkdownFiles() {
+  const results = [];
+  for (const rootDoc of ['README.md', 'AGENTS.md']) {
+    const fullPath = path.join(projectRoot, rootDoc);
+    if (existsSync(fullPath)) results.push(fullPath);
+  }
+  for (const dir of ['docs', 'apps', 'packages']) {
+    results.push(...walkWorkspaceDocs(path.join(projectRoot, dir)));
+  }
+  return results.sort();
 }
 
 function trackedMarkdownFiles() {
-  const output = execFileSync('git', ['ls-files', '-z', '--', 'docs'], {
+  const output = execFileSync('git', ['ls-files', '-z'], {
     cwd: projectRoot,
     encoding: 'utf8',
   });
 
   return output
     .split('\0')
-    .filter((relativePath) => relativePath.endsWith('.md'))
+    .filter(Boolean)
+    .map((relativePath) => relativePath.replaceAll('\\', '/'))
+    .filter(isScopedDoc)
     .map((relativePath) => path.resolve(projectRoot, relativePath))
-    .filter((absolutePath) => existsSync(absolutePath));
+    .filter((absolutePath) => existsSync(absolutePath))
+    .sort();
 }
 
 function trackedPaths() {
@@ -68,7 +112,7 @@ function targetPath(raw) {
   return withoutFragment.split('?')[0] ?? '';
 }
 
-const files = trackedMode ? trackedMarkdownFiles() : markdownFiles(docsRoot);
+const files = trackedMode ? trackedMarkdownFiles() : workspaceMarkdownFiles();
 const tracked = trackedMode ? trackedPaths() : null;
 
 for (const file of files) {

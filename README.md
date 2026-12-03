@@ -289,31 +289,32 @@ pnpm wt:remove <name>        # 清理已合并的工作树与资源
 - **最小暴露面**：仅开放 `80` / `443` 与受限 SSH；Next.js（3000）、PostgreSQL（5432）、Caddy Admin（2019）及 Gateway RPC 均仅限容器内网通信。
 - **自动化运维闭环**：`deployment/` 提供完整的 `systemd` 服务与定时器，覆盖每日一致备份（`incept-backup`）、Restic 异地加密离机（`incept-offsite`）、主机/HTTPS/同步探针告警（`incept-monitor`）、参考计价刷新（`incept-pricing`），以及 Windows 本机定期拉取校验脚本（`scripts/production-backup-pull.mjs`）。
 
-完整发布、回滚与空环境灾备演练流程请参阅 [单机生产发布、备份与恢复](docs/runbooks/zh/production-deployment.md)。
+完整发布、回滚与空环境灾备演练流程请参阅 [单机生产发布、备份与恢复](docs/runbooks/production-deployment.md)。
 
 ---
 
 ## 文档索引
 
-项目将**人类长效文档**（`docs/runbooks/` 与 `docs/decisions/`，均保持 `zh/` 与 `en/` 双语并行）与**AI 任务上下文**（`docs/current-task/`、`docs/plans/`、`docs/finish-task/`）严格分离：
+仓库文档采用**最小作用域就近放置**原则（单语中文）：全局决策与灾备手册留在 `docs/`，单域设计不变量就近放在对应模块的 `CONTRACT.md` 中。
 
-### 协作与索引
-- [文档库全景索引 (`docs/INDEX.md`)](docs/INDEX.md) — 目录约定、归档策略与双语规范
-- [仓库开发指南 (`AGENTS.md`)](AGENTS.md) — 代码风格、测试要求与提交规范
-- [下一阶段入口 (`docs/NEXT.md`)](docs/NEXT.md) · [源码待办清单 (`docs/BACKLOG.md`)](docs/BACKLOG.md)
+### 全局入口与规范
+- [仓库开发规范 (`AGENTS.md`)](AGENTS.md) — 编码风格、跨包边界、`CONTRACT.md` 检索规则与 AI 协作红线
+- [源码待办清单 (`docs/BACKLOG.md`)](docs/BACKLOG.md) — 仅记录未完成的源码级 TODO，完成即删除
 
-### 运行手册（Runbooks）
-- [本地 PostgreSQL Docker 搭建](docs/runbooks/zh/local-postgres-docker-setup.md)
-- [单机生产发布、备份与恢复](docs/runbooks/zh/production-deployment.md)
-- [Docs 内容导入操作手册](docs/runbooks/zh/docs-content-import.md)
-- [音乐内容导入手册](docs/runbooks/zh/music-content-import.md) · [曲库管理手册](docs/runbooks/zh/music-library-management.md)
-- [路线图导入规范指南](docs/runbooks/zh/roadmap-content-import.md)
-- [Owner 账号与 Aegis TOTP 运维](docs/runbooks/zh/owner-account-aegis.md)
-- [Dashboard 参考计价运维](docs/runbooks/zh/dashboard-reference-pricing.md)
-- [Sync Agent 生产灰度手册](docs/runbooks/zh/sync-agent-production-rollout.md) · [Sync Schema 回退手册](docs/runbooks/zh/sync-schema-rollback.md)
-- [Multi-AI Worktree 协作指南](docs/runbooks/zh/multi-ai-worktrees.md)
+### 全局架构决策（`docs/decisions/`）
+- [账号与三层访问模型](docs/decisions/access-model.md) — Guest / Pro / Owner 权限与 Principal / Grant / Session 边界
+- [数据库分层边界](docs/decisions/db-layer-boundaries.md) — Prisma Schema 所有权、查询/映射/路由/UI 分层禁令
 
-### 架构决策与组件说明
-- [数据层架构规则](docs/decisions/zh/db-layer-architecture-rules.md) · [账号与访问设计](docs/decisions/zh/account-and-access-design.md)
-- [Docs Markdown-like 写作语法](docs/decisions/zh/docs-markdown-like-authoring-syntax.md) · [内部界面导航边界](docs/decisions/zh/internal-surfaces-not-in-public-nav.md)
-- [Sync Agent 说明](apps/sync-agent/README.md) · [Sync Gateway 说明](apps/sync-gateway/README.md) · [Sync Tray 说明](apps/sync-tray/README.md)
+### 灾备与运行手册（`docs/runbooks/`）
+- [本地环境搭建](docs/runbooks/local-setup.md) — Docker PostgreSQL 与环境变量初始化
+- [单机生产发布、备份与恢复](docs/runbooks/production-deployment.md) — Caddy 拓扑、日常发布、离机备份与空环境恢复
+- [Owner 账号与锁死救援](docs/runbooks/owner-account-recovery.md) — 初始化、Aegis TOTP、恢复码与重置流程
+- [Sync 与参考计价运维](docs/runbooks/sync-operations.md) — Sync 启停降级、SQLite Schema 回退与参考计价重建
+
+### 模块就近契约（`CONTRACT.md` 与组件说明）
+- [Web 路由与导航边界 (`apps/web/CONTRACT.md`)](apps/web/CONTRACT.md)
+- [Docs 写作与阅读契约 (`apps/web/src/features/docs/CONTRACT.md`)](apps/web/src/features/docs/CONTRACT.md)
+- [Dashboard 计价与完整性契约 (`packages/dashboard/CONTRACT.md`)](packages/dashboard/CONTRACT.md)
+- [Music 包边界与曲库契约 (`packages/music/CONTRACT.md`)](packages/music/CONTRACT.md)
+- [Roadmap 看板与导入契约 (`packages/roadmap/CONTRACT.md`)](packages/roadmap/CONTRACT.md)
+- [Sync Agent](apps/sync-agent/README.md) · [Sync Gateway](apps/sync-gateway/README.md) · [Sync Tray](apps/sync-tray/README.md)

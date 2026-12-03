@@ -14,14 +14,13 @@ import { initializeUsageRateCatalog, publishUsageRates, readUsageRates } from '.
 import { estimateLedgerUsage } from '../sync/billing-usage-estimate';
 import { readBillingChannelMappings } from '../sync/usage-billing-channel-mappings';
 
-const CATALOG_PATH = resolve(import.meta.dirname, '../../../../docs/research/dashboard-billing/dashboard-billing-reference-catalog-2026-11-26.json');
 const PACKAGE_CATALOG_PATH = resolve(import.meta.dirname, '../sync/usage-billing-reference-catalog.json');
 
 function loadApprovedRates() {
   const db = new DatabaseSync(':memory:');
   db.exec('BEGIN');
   initializeUsageRateCatalog(db);
-  const catalog = JSON.parse(readFileSync(CATALOG_PATH, 'utf8')) as { rates: BillingRate[] };
+  const catalog = JSON.parse(readFileSync(PACKAGE_CATALOG_PATH, 'utf8')) as { rates: BillingRate[] };
   const published = publishUsageRates(db, catalog.rates);
   db.exec('COMMIT');
   const rates = readUsageRates(db);
@@ -193,8 +192,9 @@ describe('2026-11-26 Owner billing catalog, channel mappings, and reasoning-effo
       .toEqual({ status: 'excluded', reason: 'CHANNEL_ROUTE_EXCLUDED' });
   });
 
-  it('keeps package JSON catalog in sync and powers local Usage pricing without merging internal models', () => {
-    expect(JSON.parse(readFileSync(PACKAGE_CATALOG_PATH, 'utf8'))).toEqual(JSON.parse(readFileSync(CATALOG_PATH, 'utf8')));
+  it('uses package JSON catalog to power local Usage pricing without merging internal models', () => {
+    const packageCatalog = JSON.parse(readFileSync(PACKAGE_CATALOG_PATH, 'utf8')) as { rates: BillingRate[] };
+    expect(packageCatalog.rates.length).toBeGreaterThan(0);
 
     const home = mkdtempSync(join(tmpdir(), 'dashboard-unified-json-pricing-'));
     try {
