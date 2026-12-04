@@ -12,11 +12,11 @@ import {PHASE0_NOW,phase0Export,phase0Import,writePhase0Home} from './fixtures/s
 
 let directory:string,home:string,legacy:string,sync:string;
 beforeEach(()=>{
-  directory=mkdtempSync(join(tmpdir(),'phase5-maintenance-'));home=join(directory,'home');mkdirSync(home);legacy=join(directory,'v1.db');sync=join(directory,'v2.db');
-  writeFileSync(join(directory,'overrides.json'),'{}');vi.useFakeTimers();vi.setSystemTime(PHASE0_NOW);
+  directory=mkdtempSync(join(tmpdir(),'phase5-maintenance-'));home=join(directory,'home');mkdirSync(join(home,'.incept'),{recursive:true});legacy=join(home,'.incept','dashboard-imports.db');sync=join(directory,'v2.db');
+  writeFileSync(join(home,'overrides.json'),'{}');vi.useFakeTimers();vi.setSystemTime(PHASE0_NOW);
 });
 afterEach(()=>{vi.useRealTimers();vi.unstubAllEnvs();rmSync(directory,{recursive:true,force:true});});
-const env=()=>{const values={INCEPT_SYNC_DATABASE_FILE:sync,INCEPT_DASHBOARD_IMPORTS_FILE:legacy,INCEPT_DASHBOARD_HOME:home,INCEPT_DASHBOARD_OVERRIDES_FILE:join(directory,'overrides.json')};for(const [key,value]of Object.entries(values))vi.stubEnv(key,value);return values;};
+const env=()=>{const values={INCEPT_SYNC_DATABASE_FILE:sync,INCEPT_DASHBOARD_HOME:home};for(const [key,value]of Object.entries(values))vi.stubEnv(key,value);return values;};
 
 it('creates a consistent SQLite copy with a live WAL writer without mutating the source',async()=>{
   const source=join(directory,'source.db'),output=join(directory,'backup.db'),db=new DatabaseSync(source);
@@ -28,11 +28,11 @@ it('creates a consistent SQLite copy with a live WAL writer without mutating the
 
 it('migrates v1 to shadow, compares all three windows and checkpoints without changing revision',async()=>{
   writePhase0Home(home);phase0Import(phase0Export(home),legacy);
-  const shadow=await runMaintenance(['shadow-check','--owner-confirm=I_AM_THE_OWNER','--reason=isolated Phase5 acceptance'],env()) as {ok:boolean;revision:number;ranges:Array<{equal:boolean}>};
+  const shadow=await runMaintenance(['shadow-check','--legacy='+legacy,'--owner-confirm=I_AM_THE_OWNER','--reason=isolated Phase5 acceptance'],env()) as {ok:boolean;revision:number;ranges:Array<{equal:boolean}>};
   expect(shadow.ok).toBe(true);expect(shadow.ranges).toHaveLength(3);expect(shadow.ranges.every(row=>row.equal)).toBe(true);
   const before=shadow.revision,maintained=await runMaintenance(['maintain','--owner-confirm=I_AM_THE_OWNER','--reason=isolated Phase5 acceptance'],env()) as {ok:boolean;revision:number};
   expect(maintained.ok).toBe(true);expect(maintained.revision).toBe(before);
-  const replay=await runMaintenance(['shadow-check','--owner-confirm=I_AM_THE_OWNER','--reason=isolated Phase5 replay'],env()) as {revision:number};
+  const replay=await runMaintenance(['shadow-check','--legacy='+legacy,'--owner-confirm=I_AM_THE_OWNER','--reason=isolated Phase5 replay'],env()) as {revision:number};
   expect(replay.revision).toBe(before);
 });
 
@@ -42,12 +42,12 @@ it('shadow comparison ignores the intentional v2 receipt-clock updatedAt differe
   const events=bundle.events.filter(e=>e.source==='claudeCode'),scope={deviceId:bundle.device.id,source:'claudeCode' as const,sessionId:events[0].sessionId,originId:'clock-origin'};
   service.register(scope,bundle.device.label,ownerActor);const candidate=fromEvents(events,scope,undefined,'clock-candidate');service.begin(candidate.header,ownerActor);service.stage(scope.deviceId,candidate.header.batchId,0,candidate.records,ownerActor);service.adopt(candidate.header,receipt.id,ownerActor);
   vi.setSystemTime(PHASE0_NOW+60_000);service.commit(scope.deviceId,candidate.header.batchId,ownerActor);service.close();
-  const result=await runMaintenance(['shadow-check','--owner-confirm=I_AM_THE_OWNER','--reason=clock comparison'],env()) as {ok:boolean};
+  const result=await runMaintenance(['shadow-check','--legacy='+legacy,'--owner-confirm=I_AM_THE_OWNER','--reason=clock comparison'],env()) as {ok:boolean};
   expect(result.ok).toBe(true);
 });
 it('requires explicit Owner confirmation for writes',async()=>{
   writePhase0Home(home);phase0Import(phase0Export(home),legacy);
-  await expect(runMaintenance(['migrate-v1'],env())).rejects.toMatchObject({code:'OWNER_CONFIRMATION_REQUIRED'});
+  await expect(runMaintenance(['migrate-v1','--legacy='+legacy],env())).rejects.toMatchObject({code:'OWNER_CONFIRMATION_REQUIRED'});
 });
 
 it('keeps equals signs in option values instead of truncating the reason',async()=>{

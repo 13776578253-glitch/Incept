@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { hash } from '../adapters/local/imports/identity';
 import type { TransferEvent } from '../domain/imports';
 // @ts-expect-error The operational script is intentionally plain JS without a declaration file.
-import { backupSqlite } from '../../../../scripts/production-sync-backup.mjs';
+import { backupSqlite } from '../../../../scripts/ops/production-sync-backup.mjs';
 // The operational script above is intentionally plain JS and has no declaration.
 
 describe('Empirical Remediation Verification (Challenger M2.3)', () => {

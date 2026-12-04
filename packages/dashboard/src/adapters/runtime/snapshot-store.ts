@@ -1,7 +1,7 @@
 import 'server-only';
 import { readFile, stat, mkdir, writeFile, rename, unlink, open } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { dashboardDate, usageRanges, type TokenDashboardData, type UsageRange } from '../../domain';
 import { overridesPath } from '../local/overrides';
@@ -73,14 +73,15 @@ function scheduleTrustedDashboardRefresh(context: Context) {
 }
 
 export function trustedDashboardEnabled() {
-  return process.env.INCEPT_SYNC_TRUSTED_MODE === '1' && process.env.INCEPT_SYNC_READ_MODE === 'v2';
+  const file = process.env.INCEPT_SYNC_DATABASE_FILE;
+  return Boolean(file && isAbsolute(file));
 }
 export function snapshotContext() {
   const home = resolve(process.env.INCEPT_DASHBOARD_HOME ?? homedir());
   const path = resolve(process.env.INCEPT_DASHBOARD_CACHE_FILE ?? join(home, '.incept', 'dashboard-snapshots.json'));
-  const database = trustedDashboardEnabled() && process.env.INCEPT_SYNC_DATABASE_FILE ? resolve(process.env.INCEPT_SYNC_DATABASE_FILE) : undefined;
-  const scope = createHash('sha256').update(JSON.stringify(['commandcode-peak-v1', 'hourly-v1', 'view-stamp-v2', PRICING_POLICY_SCOPE, home, process.env.INCEPT_DASHBOARD_IMPORTS_FILE,
-    overridesPath(), process.env.INCEPT_COMMANDCODE_CATALOG_FILE, ...(database ? ['trusted-v2', database] : [])])).digest('hex');
+  const database = trustedDashboardEnabled() ? resolve(process.env.INCEPT_SYNC_DATABASE_FILE!) : undefined;
+  const scope = createHash('sha256').update(JSON.stringify(['commandcode-peak-v1', 'hourly-v1', 'view-stamp-v2', PRICING_POLICY_SCOPE, home,
+    overridesPath(), ...(database ? ['trusted-v2', database] : [])])).digest('hex');
   return { home, path, scope, key: path + ':' + scope, database };
 }
 function isSnapshot(value: unknown, range: string): value is TokenDashboardData {

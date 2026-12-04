@@ -3,6 +3,7 @@ import { Worker } from 'node:worker_threads';
 import { existsSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import type { TokenDashboardData, UsageRange } from '../../domain';
+import { overridesPath } from '../local/overrides';
 
 function workerFile() {
   if (process.env.INCEPT_DASHBOARD_WORKER_FILE) return resolve(process.env.INCEPT_DASHBOARD_WORKER_FILE);
@@ -26,8 +27,7 @@ function stop(error: Error) {
 }
 export function collectInWorker(home: string, range: UsageRange, force: boolean, background = false): Promise<TokenDashboardData> {
   const file = workerFile();
-  const source = JSON.stringify([home, process.cwd(), process.env.INCEPT_DASHBOARD_IMPORTS_FILE,
-    process.env.INCEPT_DASHBOARD_OVERRIDES_FILE, process.env.INCEPT_COMMANDCODE_CATALOG_FILE, process.env.INCEPT_DASHBOARD_CCUSAGE_BIN,
+  const source = JSON.stringify([home, process.cwd(), overridesPath(), process.env.INCEPT_DASHBOARD_CCUSAGE_BIN,
     file, statSync(file).mtimeMs]);
   if (worker && currentHome !== source) stop(new Error('Dashboard source changed'));
   if (!worker) {

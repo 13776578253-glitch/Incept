@@ -1,6 +1,5 @@
 import { homedir } from 'node:os';
 import { requireSyncOwner } from '@incept/db/agent';
-import { dashboardUsageGet } from '@incept/dashboard/next';
 import { overlayDeviceReportedUsage, readDashboardSnapshot, trustedDashboardEnabled } from '@incept/dashboard/adapters';
 import { usageRanges, type TokenDashboardData, type UsageRange } from '@incept/dashboard/domain';
 import { attachPublishedBilling } from '@incept/dashboard/usage';
@@ -20,14 +19,13 @@ export async function syncUsageGet(
   request: Request,
   sessionId: string,
   executor: SyncExecutor,
-  mode = process.env.INCEPT_SYNC_READ_MODE ?? 'v1',
 ) {
   await requireSyncOwner(sessionId);
   const params = new URL(request.url).searchParams;
   const range = params.get('range') ?? '30d';
   const minimum = Number(params.get('minRevision') ?? 0);
 
-  if (!usageRanges.includes(range as UsageRange) || !Number.isSafeInteger(minimum) || minimum < 0 || !['v1', 'v2'].includes(mode)) {
+  if (!usageRanges.includes(range as UsageRange) || !Number.isSafeInteger(minimum) || minimum < 0) {
     return Response.json({ error: 'INVALID_SYNC_READ' }, { status: 400 });
   }
 
@@ -37,10 +35,6 @@ export async function syncUsageGet(
     intervalMs: Math.max(300_000, Math.min(600_000, Number(process.env.INCEPT_SYNC_POLL_MS ?? 300_000))),
   };
 
-  // Trusted v2 reads are served from the published snapshot generation. The
-  // snapshot store refreshes itself when the ledger revision moves; running a
-  // full projection per request would queue every Owner refresh behind the
-  // same worker that accepts device commits.
   const loadV2 = async (): Promise<TokenDashboardData> => {
     if (trustedDashboardEnabled()) {
       const snapshot = await readDashboardSnapshot(range as UsageRange, { waitForFresh });
@@ -62,20 +56,10 @@ export async function syncUsageGet(
   };
 
   try {
-    if (mode === 'v2') {
-      const raw = await loadV2();
-      const attached = await attachPublishedBilling(raw);
-      return Response.json(
-        { ...attached.data, sync: { ...metadata, ...attached.data.sync } },
-        { headers: { 'Cache-Control': 'no-store', Vary: 'Cookie' } },
-      );
-    }
-
-    const legacy = await dashboardUsageGet(request, sessionId, true);
-    if (!legacy.ok) return legacy;
-    const data = (await legacy.json()) as TokenDashboardData;
+    const raw = await loadV2();
+    const attached = await attachPublishedBilling(raw);
     return Response.json(
-      { ...data, sync: { ...metadata, readMode: 'v1' as const } },
+      { ...attached.data, sync: { ...metadata, ...attached.data.sync } },
       { headers: { 'Cache-Control': 'no-store', Vary: 'Cookie' } },
     );
   } catch (error) {

@@ -18,8 +18,7 @@ node apps/sync-gateway/tools/build.mjs
 | :--- | :--- |
 | `INCEPT_SYNC_ENABLED` | 启用 Agent HTTPS 上传入口（`1`） |
 | `INCEPT_SYNC_REMOTE_ENABLED` | 启用 Owner 远程 Job、设备在线态与内部 HMAC RPC（`1`） |
-| `INCEPT_SYNC_DATABASE_FILE` | Sync v2 SQLite 绝对路径（默认 `/data/sync/v2.db`） |
-| `INCEPT_SYNC_READ_MODE` | `v1 \| v2`（`v2` 配合 `INCEPT_SYNC_TRUSTED_MODE=1` 在停写时仍可读已发布快照） |
+| `INCEPT_SYNC_DATABASE_FILE` | Sync v2 SQLite 绝对路径（默认 `/data/sync/v2.db`；停写时继续服务最新 V2 只读快照） |
 | `INCEPT_SYNC_RPC_KEY` | Web 与 Gateway 共享的只读随机密钥（≥ 32 字节 hex，与 Device Token 独立） |
 | `INCEPT_SYNC_GATEWAY_INTERNAL_URL` | Web 访问 Gateway 的容器内网地址 |
 | `INCEPT_SYNC_WEB_INTERNAL_URL` | Gateway 反向回调 Web 鉴权的内网地址 |
@@ -32,9 +31,7 @@ node apps/sync-gateway/tools/build.mjs
 - **内部 RPC**：Web ↔ Gateway 双向请求均绑定方法、路径、body digest、时间戳与随机 nonce 的 HMAC，30 秒时间窗 + 有界重放缓存。
 - **远程刷新语义**：在线 Job TTL 180 秒，同设备在途任务合并、12 次/分钟限额；离线 Job 立即终止。服务端仅在核验 committed receipt、lineage 摘要与新 revision 后才标记成功。
 
-## 本地隔离联调与测试
-
-`compose.isolated.yml` 为本地独立联调样例，禁止混入生产 `.env` 或修改生产编排：
+## 测试
 
 ```powershell
 pnpm --filter @incept/sync-gateway test

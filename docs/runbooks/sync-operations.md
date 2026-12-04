@@ -6,11 +6,12 @@
 
 - **单一 v2 写者**：在线仅允许一个 `app` 实例写入 `$DATA/sync/v2.db`（禁止 `--scale app=2`）；运行离线维护命令前必须先停止 `app` 与 `sync-gateway`。
 - **Caddy 边缘规则**：公网仅将 `/api/sync/ws` 反代至内网 `sync-gateway:3101`；`/api/internal/sync*`、`/rpc*`、`/healthz*` 在 Caddy 层直接返回 `404`。
-- **SQLite 一致备份**：禁止在 WAL 活跃时直接 `cp` `.db` 文件，必须使用 `scripts/production-sync-backup.mjs`（走 SQLite backup API + `quick_check`）：
+- **SQLite 一致备份**：禁止在 WAL 活跃时直接 `cp` `.db` 文件，必须使用 `scripts/ops/production-sync-backup.mjs`（走 SQLite backup API + `quick_check`）：
   ```sh
   sh deployment/compose.sh run --rm --no-deps --user 0 -v "$BACKUP:/backup" --entrypoint node app \
-    scripts/production-sync-backup.mjs --source /data/sync/v2.db --out /backup/v2.db
+    scripts/ops/production-sync-backup.mjs --source /data/sync/v2.db --out /backup/v2.db
   ```
+- **权威账本启动水位（`ledger-watermark.json`）**：容器启动前由 `scripts/ops/production-start.mjs` 调用 `validateAuthoritativeLedgerGate()` 只读校验与 `INCEPT_SYNC_DATABASE_FILE` 同目录的 `ledger-watermark.json`（缺失即以 `EXTERNAL_WATERMARK_MISSING` 拒启）。文件仅使用扁平键（`canonicalLedger`、`minRevision`、`anchorBatchId`、`anchorPayloadHash`、`minScopes`、`minTokens`、`minVisibleRecords`），通过 `node scripts/ops/ledger-watermark.mjs check|generate|advance [dbFile] [watermarkFile]` 维护。**严禁直接拷贝 `deployment/ledger-watermark.example.json` 至生产目录**；`minRevision` 严格单调，`minTokens`/`minVisibleRecords` 在合法 manifest 轮换或源端清理后可能回落，必要时核验后可省略或显式 `--force` 重建基线。
 
 ## 2. Sync 日常状态检查、维护与密钥轮换
 
@@ -30,31 +31,32 @@ sh deployment/compose.sh run --rm --no-deps --entrypoint node app \
 
 ```sh
 docker run --rm --user 0 -v "$SECRET_DIR:/secrets" --entrypoint node "$RELEASE_IMAGE" \
-  scripts/sync-secret.mjs --confirm-owner --rotate --output=/secrets/sync-rpc.key --uid=1000 --gid=1000
+  scripts/ops/sync-secret.mjs --confirm-owner --rotate --output=/secrets/sync-rpc.key --uid=1000 --gid=1000
 sh deployment/compose.sh --profile sync up -d --force-recreate --wait app sync-gateway
 sh deployment/compose.sh exec -T proxy caddy validate --config /etc/caddy/Caddyfile
 sh deployment/compose.sh exec -T proxy caddy reload --config /etc/caddy/Caddyfile
 ```
 
-## 3. Sync 紧急停写与降级
+## 3. Sync 紧急停写与恢复
 
-遇到 OOM、反复 `memory.events.max`、长期 `SQLITE_BUSY` 或磁盘告警时，优先**紧急停写（保留只读可信 v2 快照）**，保留 PG 表、SQLite、回执与 Windows 本地 outbox，不覆盖新提交：
+生产环境默认运行在可信 V2 读路径（只要配置了 `INCEPT_SYNC_DATABASE_FILE`），仅由 `INCEPT_SYNC_ENABLED` 控制是否允许写入。遇到 OOM、反复 `memory.events.max`、长期 `SQLITE_BUSY` 或磁盘告警时，优先**紧急停写（保持只读 V2 快照服务）**，保留 PG 表、SQLite、回执与 Windows 本地 outbox：
 
 ```sh
-# 仅停写（INCEPT_SYNC_ENABLED=0, INCEPT_SYNC_REMOTE_ENABLED=0），保持 INCEPT_SYNC_READ_MODE=v2 继续展示已发布快照
-docker run --rm --user 0 -v /srv/incept:/ops --entrypoint node "$RELEASE_IMAGE" \
-  scripts/sync-stage.mjs --env-file=/ops/.env.production --stage=write-stop --apply --owner-confirm
+# 1. 在 /srv/incept/.env.production 中仅修改这两个键：
+#    INCEPT_SYNC_ENABLED=0
+#    INCEPT_SYNC_REMOTE_ENABLED=0
+# 2. 停止 sync-gateway 并重建 app
 sh deployment/compose.sh --profile sync stop sync-gateway
 sh deployment/compose.sh up -d --force-recreate --wait app proxy
 sh deployment/compose.sh exec -T proxy caddy validate --config /etc/caddy/Caddyfile
 sh deployment/compose.sh exec -T proxy caddy reload --config /etc/caddy/Caddyfile
-# 恢复正常 V2 写入（纯 V2 运维恢复，无需旧 v1 库或比对报告；先自动校验 v2 账本完整性与水位）
-docker run --rm --user 0 -v /srv/incept:/ops --entrypoint node "$RELEASE_IMAGE" \
-  scripts/sync-stage.mjs --env-file=/ops/.env.production --stage=v2 --apply --owner-confirm
+
+# 恢复正常 V2 写入：先校验账本水位，再将 INCEPT_SYNC_ENABLED=1（按需 INCEPT_SYNC_REMOTE_ENABLED=1）
+sh deployment/compose.sh exec -T app node scripts/ops/ledger-watermark.mjs check
 sh deployment/compose.sh --profile sync up -d --force-recreate --wait app sync-gateway proxy
 ```
 
-`write-stop` 期间 `app` 仍保持只读 V2 投影通道开启（对账本零写入），容器重启、缓存缺失或跨 UTC+8 午夜均可自动重算四窗口快照。如需彻底关闭 Sync 读路径（退回 `v1`），将上述命令中的 `--stage=write-stop` 替换为 `--stage=disabled`。随后停止 Windows Agent；仅回退批准的镜像与上述开关，禁止整份旧 env 覆盖生产配置。
+停写期间 `app` 仍保持只读 V2 投影通道开启（对账本零写入），容器重启、缓存缺失或跨 UTC+8 午夜均可自动重算四窗口快照，且启动时仍强制校验账本完整性与水位。仅修改上述开关并按需回退批准镜像，禁止整份旧 env 覆盖生产配置。
 
 **多设备授权与副机一次性增量补传**：`INCEPT_SYNC_DEVICE_ALLOWLIST` 支持逗号分隔的多个设备 UUID（如副机注册后追加其 UUID）。副机仅需补传某时间点之后的用量时，可使用 `Bind.ps1 -Since 2026-12-01` 或 `node dist/agent.mjs run-once --since 2026-12-01`，传完即退出而无需常驻后台。
 

@@ -12,7 +12,7 @@ import {fromEvents} from './phase1/fixtures';
 
 let directory:string,home:string,legacy:string,service:CompatibleSyncService;
 const owner={role:'owner' as const,subject:'owner',reason:'isolated time projection'};
-beforeEach(()=>{directory=mkdtempSync(join(tmpdir(),'phase5-clock-'));home=join(directory,'receiver');mkdirSync(home);legacy=join(directory,'legacy.db');writeFileSync(join(directory,'overrides.json'),'{}');vi.stubEnv('INCEPT_DASHBOARD_OVERRIDES_FILE',join(directory,'overrides.json'));vi.stubEnv('INCEPT_DASHBOARD_IMPORTS_FILE',legacy);vi.useFakeTimers();vi.setSystemTime(PHASE0_NOW);service=new CompatibleSyncService(join(directory,'sync.db'));});
+beforeEach(()=>{directory=mkdtempSync(join(tmpdir(),'phase5-clock-'));home=join(directory,'receiver');mkdirSync(join(home,'.incept'),{recursive:true});legacy=join(home,'.incept','dashboard-imports.db');writeFileSync(join(home,'overrides.json'),'{}');vi.stubEnv('INCEPT_DASHBOARD_HOME',home);vi.useFakeTimers();vi.setSystemTime(PHASE0_NOW);service=new CompatibleSyncService(join(directory,'sync.db'));});
 afterEach(()=>{service.close();rmSync(directory,{recursive:true,force:true});vi.useRealTimers();vi.unstubAllEnvs();});
 
 it('v2 data-updated time follows the receipt clock rather than the legacy import time',()=>{

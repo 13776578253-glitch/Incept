@@ -156,7 +156,8 @@ function ranges(option:Options):UsageRange[]{
 }
 
 export async function runMaintenance(argv=process.argv.slice(2),env=process.env) {
-  const {command,options}=parse(argv),syncPath=env.INCEPT_SYNC_DATABASE_FILE,legacyPath=env.INCEPT_DASHBOARD_IMPORTS_FILE,home=env.INCEPT_DASHBOARD_HOME;
+  const {command,options}=parse(argv),syncPath=env.INCEPT_SYNC_DATABASE_FILE,home=env.INCEPT_DASHBOARD_HOME;
+  const legacyPath=options.legacy===undefined?undefined:absolute(options,'legacy');
   if(['pricing-run','pricing-bootstrap','pricing-rebuild','pricing-rollback','pricing-publish','pricing-policy'].includes(command)){
     const root=options.root===undefined?pricingReleaseRoot(env):absolute(options,'root');
     const source=options.source===undefined?syncPath:absolute(options,'source');
@@ -221,9 +222,9 @@ export async function runMaintenance(argv=process.argv.slice(2),env=process.env)
     const source = absolute(options, 'source');
     const publication = await readBillingPublication(absolute(options, 'publication'));
     return updateManagedBilling(managedInput(source, publication, {
-      INCEPT_BILLING_MANAGED_STATE: absolute(options, 'state'),
-      INCEPT_BILLING_APPROVED_CATALOG: absolute(options, 'catalog-sidecar'),
-      INCEPT_BILLING_APPROVED_MAPPINGS: options['channel-mappings'] === undefined
+      state: absolute(options, 'state'),
+      catalogPath: absolute(options, 'catalog-sidecar'),
+      mappingsPath: options['channel-mappings'] === undefined
         ? undefined : absolute(options, 'channel-mappings'),
     }));
   }
@@ -309,8 +310,11 @@ export async function runMaintenance(argv=process.argv.slice(2),env=process.env)
     return result;
   }
   if(!syncPath||!isAbsolute(syncPath))throw new MaintenanceError('SYNC_DATABASE_NOT_CONFIGURED');
-  if(!legacyPath||!isAbsolute(legacyPath))throw new MaintenanceError('V1_DATABASE_NOT_CONFIGURED');
   if(!home||!isAbsolute(home))throw new MaintenanceError('DASHBOARD_HOME_NOT_CONFIGURED');
+  const requireLegacy = () => {
+    if(!legacyPath||!isAbsolute(legacyPath))throw new MaintenanceError('V1_DATABASE_NOT_CONFIGURED');
+    return legacyPath;
+  };
   if(command==='status'){
     const db=new DatabaseSync(syncPath,{readOnly:true});try{return {ok:true,...capacityState(syncPath,db,DEFAULT_CAPACITY),revision:Number(db.prepare('SELECT data_revision FROM sync_meta').get()!.data_revision),receipts:Number(db.prepare('SELECT COUNT(*) n FROM sync_receipts').get()!.n),reviews:listReviewSummaries(db).length};}finally{db.close();}
   }
@@ -318,28 +322,28 @@ export async function runMaintenance(argv=process.argv.slice(2),env=process.env)
     const service=new CompatibleSyncService(syncPath);try{return {ok:true,batches:service.db.prepare('SELECT COUNT(*) n FROM sync_legacy_batches').get()!.n,members:service.db.prepare('SELECT COUNT(*) n FROM sync_legacy_members').get()!.n,quarantine:service.db.prepare('SELECT COUNT(*) n FROM sync_legacy_quarantine').get()!.n,adoptions:service.db.prepare('SELECT COUNT(*) n FROM sync_adoptions').get()!.n,revision:service.revision()};}finally{service.close();}
   }
   if(command==='migrate-v1'){
-    const actor=owner(options),service=new CompatibleSyncService(syncPath),limit=Number(options['max-batches']??10);
+    const actor=owner(options),service=new CompatibleSyncService(syncPath),limit=Number(options['max-batches']??10),v1=requireLegacy();
     try{
       if(!Number.isInteger(limit)||limit<1||limit>100)throw new MaintenanceError('INVALID_MIGRATION_CHUNK');
-      let total=0,processed=0;do{processed=service.migrateV1(legacyPath,actor,limit);total+=processed;}while(processed===limit);
+      let total=0,processed=0;do{processed=service.migrateV1(v1,actor,limit);total+=processed;}while(processed===limit);
       return {ok:true,processed:total,revision:service.revision()};
     }finally{service.close();}
   }
   if(command==='compare'){
-    const service=new CompatibleSyncService(syncPath);try{
-      const before=service.revision(),state=legacyState(legacyPath),comparison=await compare(service,home,legacyPath,ranges(options));
-      if(before!==service.revision()||state!==legacyState(legacyPath))throw new MaintenanceError('COMPARISON_INPUT_CHANGED');
+    const service=new CompatibleSyncService(syncPath),v1=requireLegacy();try{
+      const before=service.revision(),state=legacyState(v1),comparison=await compare(service,home,v1,ranges(options));
+      if(before!==service.revision()||state!==legacyState(v1))throw new MaintenanceError('COMPARISON_INPUT_CHANGED');
       const result={ok:comparison.every(row=>row.equal),ranges:comparison,revision:before,v1StateHash:state,generatedAt:new Date().toISOString()};
       if(options.report){const file=absolute(options,'report');writeFileSync(file,JSON.stringify(result,null,2),{flag:'wx',mode:0o600});}
       return result;
     }finally{service.close();}
   }
   if(command==='shadow-check'){
-    const actor=owner(options),service=new CompatibleSyncService(syncPath);
+    const actor=owner(options),service=new CompatibleSyncService(syncPath),v1=requireLegacy();
     try{
       const limit=Number(options['max-batches']??10);if(!Number.isInteger(limit)||limit<1||limit>100)throw new MaintenanceError('INVALID_MIGRATION_CHUNK');
-      let processed=0;do{processed=service.migrateV1(legacyPath,actor,limit);}while(processed===limit);
-      const comparison=await compare(service,home,legacyPath,['7d','30d','all']);
+      let processed=0;do{processed=service.migrateV1(v1,actor,limit);}while(processed===limit);
+      const comparison=await compare(service,home,v1,['7d','30d','all']);
       return {ok:comparison.every(row=>row.equal),ranges:comparison,revision:service.revision()};
     }finally{service.close();}
   }

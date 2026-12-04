@@ -10,7 +10,6 @@ const data = (age = 0): TokenDashboardData => ({ ...emptyDashboard(), checkedAt:
 beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), 'dashboard-snapshots-')); file = join(home, 'snapshots.json');
   vi.stubEnv('INCEPT_DASHBOARD_HOME', home); vi.stubEnv('INCEPT_DASHBOARD_CACHE_FILE', file);
-  vi.stubEnv('INCEPT_DASHBOARD_OVERRIDES_FILE', join(home, 'overrides.json'));
   mocked.collect.mockReset(); vi.resetModules();
 });
 afterEach(() => {
@@ -67,7 +66,7 @@ describe('non-blocking dashboard history', () => {
     writeFileSync(file, '{broken'); const cache = await import('../adapters/runtime/snapshot-store');
     expect(await cache.readDashboardSnapshot()).toBeNull();
     await cache.saveDashboardSnapshot(data());
-    vi.stubEnv('INCEPT_DASHBOARD_OVERRIDES_FILE', join(home, 'other-overrides.json'));
+    vi.stubEnv('INCEPT_DASHBOARD_HOME', join(home, 'other-home'));
     expect(await cache.readDashboardSnapshot()).toBeNull();
   });
   it('revalidates a recent snapshot when import storage changes', async () => {

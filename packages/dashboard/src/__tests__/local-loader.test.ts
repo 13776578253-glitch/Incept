@@ -54,7 +54,8 @@ describe('package local usage adapter', () => {
     let now = Date.parse('2026-10-12T04:00:00Z'); vi.spyOn(Date, 'now').mockImplementation(() => now);
     const directory = join(localHome.path, '.commandcode', 'projects', 'project'); mkdirSync(directory, { recursive: true });
     writeFileSync(join(directory, 'native.jsonl'), JSON.stringify({ model: 'provider/old-route', timestamp: '2026-10-12T00:00:00Z', usage: { inputTokens: 10, outputTokens: 2 } }));
-    const config = join(localHome.path, 'dashboard.local.json'); vi.stubEnv('INCEPT_DASHBOARD_OVERRIDES_FILE', config);
+    vi.stubEnv('INCEPT_DASHBOARD_HOME', localHome.path);
+    const config = join(localHome.path, 'overrides.json');
     const content = (input: number) => JSON.stringify({ modelAliases: { 'old-route': 'provider/current-model' }, prices: { 'provider/current-model': { inputPerMillion: input, outputPerMillion: 2 } } });
     writeFileSync(config, content(1));
     const { loadTokenDashboardData } = await import('@incept/dashboard/adapters');

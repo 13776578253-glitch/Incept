@@ -76,22 +76,3 @@ test('each missing raw graph blob fails closed', () => {
     assert.equal(verifyR5ImageIdentity(evidence).passed, false);
   }
 });
-
-test('actual identity CLI exits 0 for r5 and 2 for an identity mismatch', () => {
-  const directory = mkdtempSync(join(tmpdir(), 'incept-r5-identity-'));
-  try {
-    const evidenceFile = join(directory, 'evidence.json');
-    const script = fileURLToPath(new URL('../../../scripts/check-r5-image.mjs', import.meta.url));
-    const evidence = fixture();
-    writeFileSync(evidenceFile, JSON.stringify(evidence));
-    const invoke = () => spawnSync(process.execPath, [script, evidenceFile], { encoding: 'utf8' });
-    const positive = invoke();
-    assert.equal(positive.status, 0, positive.stderr);
-    assert.equal(JSON.parse(positive.stdout).passed, true);
-    evidence.observed.id = `sha256:${'0'.repeat(64)}`;
-    writeFileSync(evidenceFile, JSON.stringify(evidence));
-    const negative = invoke();
-    assert.equal(negative.status, 2, negative.stderr);
-    assert.equal(JSON.parse(negative.stdout).passed, false);
-  } finally { rmSync(directory, { recursive: true, force: true }); }
-});

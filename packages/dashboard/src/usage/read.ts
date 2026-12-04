@@ -536,7 +536,7 @@ export function projectionAllRanges(
     }
   }
 
-  const trusted = process.env.INCEPT_SYNC_TRUSTED_MODE === '1';
+  const trusted = !legacyPath;
   const overrides = readLocalOverrides();
   const pricing = loadLocalPricingMap(home, overrides);
 

@@ -1,0 +1,16 @@
+[Unit]
+Description=Incept readiness, disk, backup, sync 504 and snapshot lag probe
+
+[Service]
+Type=oneshot
+User=incept
+Group=incept
+WorkingDirectory=/srv/incept/current
+EnvironmentFile=/srv/incept/.env.monitor
+Environment="NODE_OPTIONS=--max-old-space-size=64 --max-semi-space-size=4"
+ExecStartPre=+/usr/bin/node scripts/ops/production-monitor-proxy-log.mjs
+ExecStartPre=-+/usr/bin/node scripts/ops/production-monitor-docker.mjs
+ExecStartPre=-+/usr/bin/node scripts/ops/production-monitor-ssh.mjs
+ExecStart=/usr/bin/node scripts/ops/production-monitor.mjs
+StandardOutput=journal
+StandardError=journal

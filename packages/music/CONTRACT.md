@@ -5,7 +5,7 @@
 `@incept/music` 是进程内六边形架构 feature 包，宿主（`apps/web`）仅保留 mount 注册、API route re-export stub、路径装配与 `authorizeOwner` 注入：
 
 - **纯净层（`core` / `domain` / `ports`）**：禁止依赖 React、Next 或 Node 内置模块；`core` 仅允许本目录相对导入（由 `core-purity.test.ts` 守卫）。
-- **编排与适配层**：`application` 负责用例编排；`adapters` 实现 `MusicRepository`（Prisma）与媒体读写；`next` 导出 route handler 工厂；`react` 导出播放器与设置面板；`cli` 承接批量迁移与清理命令（根 `scripts/music-*.mjs` 仅做薄转发）。
+- **编排与适配层**：`application` 负责用例编排；`adapters` 实现 `MusicRepository`（Prisma）与媒体读写；`next` 导出 route handler 工厂；`react` 导出播放器与设置面板；`cli` 承接批量迁移与清理命令（根 `scripts/content/music-*.mjs` 仅做薄转发）。
 - **Prisma 归属**：Schema、migration 与 Client 永久归属 `@incept/db`，包内不拆分数据库。
 - **鉴权端口**：只接受单一门禁函数 `authorizeOwner(request): Promise<boolean>`，包内不感知会话、角色或同源细节；非 Owner 对写入路由一律返回 `404`。
 - **路径注入**：`contentRoot`、`mirrorDirectory` 由宿主/CLI 显式注入，严禁在包内探测仓库根路径。

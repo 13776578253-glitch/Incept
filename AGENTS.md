@@ -7,10 +7,10 @@ Incept 基于 pnpm Monorepo、Next.js 16、React 19、TypeScript 5.9、Prisma 6 
 - `apps/web/src/`：App Router 双语路由、业务切片（`features/`）、服务端逻辑（`server/`）、挂载注册表（`mount/`）与静态资源（`apps/web/public/`）。
 - `apps/sync-{agent,gateway,tray}/`：Windows 便携采集 Agent、WSS 远程网关与原生 .NET 4.8 系统托盘。
 - `packages/`：共享包 `db`（Schema / Migrations / Client）、`ui`、`music`、`roadmap`、`dashboard`。
-- `scripts/`：导入校验、运维备份监控、鉴权 CLI 与 `worktree.mjs`（Multi-AI 隔离工作树，详见 `node scripts/worktree.mjs --help` 或 `pnpm wt:*`）。
-- `deployment/`：Caddy + Docker Compose 生产编排与 systemd 服务/定时器。
+- `scripts/`：按职责分为 `content/`（内容导入校验）、`auth/`（鉴权 CLI）、`ops/`（生产运维备份监控）与 `dev/`（`worktree.mjs`、`check-workspace-boundaries.mjs` 等，详见 `node scripts/dev/worktree.mjs --help` 或 `pnpm wt:*`）。
+- `deployment/`：Caddy + Docker Compose 生产编排、根路径线上入口脚本、`validation/` 验收套件与 `systemd/` 宿主机服务/定时器模板。
 - `docs/`：单语中文，仅存放跨包全局架构决策（`decisions/`）、可独立执行的灾备运维手册（`runbooks/`）与未完成源码待办（`BACKLOG.md`）。
-- `authoring/` 与 `notes/`：Git 跟踪的非产品材料（文章写作归档、个人环境笔记），不纳入 `docs/` 体系。
+- `authoring/`：Git 跟踪的非产品材料（文章写作归档），不纳入 `docs/` 体系。
 
 ## 文档与上下文检索规则（最小作用域就近放置）
 

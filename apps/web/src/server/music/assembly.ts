@@ -1,3 +1,4 @@
+import path from 'node:path';
 import {
   createMusicCatalogRoute,
   createMusicLibrariesRoute,
@@ -12,11 +13,12 @@ import { getCurrentViewer, hasSameOrigin } from '@/server/auth';
 import { withSensitiveOwnerAction } from '@/server/auth/sensitive-action';
 import { withUploadSlot } from '@/server/media/upload-slot';
 import { findRepoRoot } from '@/features/docs/importer/paths';
-import { musicMirrorDirectory as musicMirrorDirectoryOf } from '../../../../../scripts/music-paths.mjs';
 
 // Web 装配：路径与门禁的宿主实现（决策 5/6）；包只认 ports，不感知会话模型与仓库布局
 export function webMusicMirrorDirectory(): string {
-  return musicMirrorDirectoryOf(findRepoRoot());
+  return process.env.INCEPT_MUSIC_MEDIA_DIR
+    ? path.resolve(process.env.INCEPT_MUSIC_MEDIA_DIR)
+    : path.join(findRepoRoot(), 'apps', 'web', 'public', '_music-media');
 }
 
 export const authorizeOwner: AuthorizeOwner<Request> = async (request) =>

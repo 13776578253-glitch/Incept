@@ -2,7 +2,6 @@ import 'server-only';
 import {
   SyncExecutor,
   SyncTransportError,
-  importStorePath,
   readRpcSecret,
   readSyncRuntimeConfig,
 } from '@incept/dashboard/sync';
@@ -24,8 +23,7 @@ declare global {
 }
 
 export function syncExecutor(): SyncExecutor {
-  const legacyPath = importStorePath(process.env.INCEPT_DASHBOARD_HOME);
-  const config = readSyncRuntimeConfig(process.env, legacyPath);
+  const config = readSyncRuntimeConfig(process.env);
   const readOnly = !config.enabled;
 
   if (globalThis.__inceptSyncExecutor && globalThis.__inceptSyncExecutor.path !== config.databaseFile) {
@@ -40,8 +38,7 @@ export function syncExecutor(): SyncExecutor {
 
   if (!globalThis.__inceptSyncExecutor) {
     const executor = new SyncExecutor(config.databaseFile, {
-      legacyPath: config.trusted ? undefined : legacyPath,
-      trusted: config.trusted,
+      trusted: true,
       readOnly,
       policy: config.policy,
       maxQueue: config.maxQueue,
@@ -49,9 +46,9 @@ export function syncExecutor(): SyncExecutor {
     });
     globalThis.__inceptSyncExecutor = { path: config.databaseFile, readOnly, executor };
 
-    if (config.trusted && !readOnly) {
+    if (!readOnly) {
       executor.onCommitted(() => {
-        scheduleManagedRefresh(config.databaseFile, config.billingPublicationFile, 1500);
+        scheduleManagedRefresh(config.databaseFile, 1500);
       });
     }
   }
@@ -112,12 +109,12 @@ export async function handleSyncRequest(request: Request): Promise<Response> {
 export function remoteSync(): RemoteSync | undefined {
   if (process.env.INCEPT_SYNC_REMOTE_ENABLED !== '1') return undefined;
   if (!globalThis.__inceptRemoteSync) {
-    const config = readSyncRuntimeConfig(process.env, importStorePath(process.env.INCEPT_DASHBOARD_HOME));
+    const config = readSyncRuntimeConfig(process.env);
     globalThis.__inceptRemoteSync = new RemoteSync({
       executor: syncExecutor(),
       secret: readRpcSecret(),
       gatewayBase: config.gatewayInternalUrl,
-      readMode: () => process.env.INCEPT_SYNC_READ_MODE ?? 'v1',
+      readMode: () => 'v2',
       pollMs: config.pollMs,
       owner: async (req, mutating) => {
         if (mutating && !hasSameOrigin(req)) {

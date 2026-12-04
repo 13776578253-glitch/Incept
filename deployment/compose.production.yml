@@ -80,23 +80,12 @@ services:
       INCEPT_DOCS_DRAFTS_DIR: /data/docs-drafts
       INCEPT_MUSIC_MEDIA_DIR: /data/music-media
       INCEPT_DASHBOARD_HOME: /data/dashboard
-      INCEPT_DASHBOARD_IMPORTS_FILE: /data/dashboard/imports.db
       INCEPT_DASHBOARD_CACHE_FILE: /data/dashboard/snapshots.json
-      INCEPT_DASHBOARD_OVERRIDES_FILE: /data/dashboard/overrides.json
       INCEPT_PERFORMANCE_DATABASE_FILE: /data/dashboard/performance.sqlite
       INCEPT_PERFORMANCE_DEVICES: ${INCEPT_PERFORMANCE_DEVICES:-}
-      INCEPT_BILLING_READ_MODE: ${INCEPT_BILLING_READ_MODE:-}
-      INCEPT_BILLING_PUBLICATION_FILE: ${INCEPT_BILLING_PUBLICATION_FILE:-}
-      INCEPT_BILLING_PUBLICATION_MODE: ${INCEPT_BILLING_PUBLICATION_MODE:-}
-      INCEPT_BILLING_MANAGED_STATE: ${INCEPT_BILLING_MANAGED_STATE:-}
-      INCEPT_BILLING_APPROVED_CATALOG: ${INCEPT_BILLING_APPROVED_CATALOG:-}
-      INCEPT_BILLING_APPROVED_MAPPINGS: ${INCEPT_BILLING_APPROVED_MAPPINGS:-}
-      INCEPT_BILLING_UI_MODE: ${INCEPT_BILLING_UI_MODE:-}
       INCEPT_BILLING_PRICING_ROOT: ${INCEPT_BILLING_PRICING_ROOT:-}
       INCEPT_SYNC_ENABLED: ${INCEPT_SYNC_ENABLED:-0}
       INCEPT_SYNC_REMOTE_ENABLED: ${INCEPT_SYNC_REMOTE_ENABLED:-0}
-      INCEPT_SYNC_READ_MODE: ${INCEPT_SYNC_READ_MODE:-v1}
-      INCEPT_SYNC_TRUSTED_MODE: ${INCEPT_SYNC_TRUSTED_MODE:-0}
       INCEPT_SYNC_DATABASE_FILE: ${INCEPT_SYNC_DATABASE_FILE:-/data/sync/v2.db}
       INCEPT_SYNC_RPC_KEY_FILE: /run/incept-secrets/sync-rpc.key
       INCEPT_SYNC_GATEWAY_INTERNAL_URL: http://sync-gateway:3101
@@ -168,21 +157,35 @@ services:
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
-  # Optional non-production proxy; production uses compose.caddy.yml + Caddyfile.
   proxy:
-    image: nginx:1.28-alpine
+    image: caddy:2.11.7-alpine@sha256:d8542f48d34a9cf4e4c11a478865229840e87e4c96ea3f439101f31a5d35f75f
     restart: unless-stopped
+    user: "1000:1000"
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
     environment:
       INCEPT_DOMAIN: ${INCEPT_DOMAIN:?Configure domain}
+      GOMEMLIMIT: 64MiB
+      GOMAXPROCS: "1"
     ports:
       - "${INCEPT_HTTP_BIND:-0.0.0.0}:80:80"
       - "${INCEPT_HTTP_BIND:-0.0.0.0}:443:443"
     volumes:
-      - ./nginx.conf.template:/etc/nginx/templates/default.conf.template:ro
-      - ${INCEPT_CERT_DIR:-/srv/incept/certificates}:/etc/incept/tls:ro
-      - ${INCEPT_ACME_DIR:-/srv/incept/acme}:/var/www/acme:ro
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${INCEPT_CADDY_STATE_DIR:?Configure Caddy persistent directory}/data:/data
+      - ${INCEPT_CADDY_STATE_DIR:?Configure Caddy persistent directory}/config:/config
+    tmpfs:
+      - /tmp:uid=1000,gid=1000,mode=1777,size=16m
     depends_on:
       app: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:2019/config/"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
     mem_limit: 96m
     memswap_limit: 96m
     logging:

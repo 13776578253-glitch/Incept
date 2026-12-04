@@ -7,7 +7,7 @@ export const runtime = 'nodejs';
 
 const headers = { 'Cache-Control': 'no-store', Vary: 'Cookie' };
 const error = (code: string, status: number) => Response.json({ error: code }, { status, headers });
-const enabled = () => process.env.INCEPT_BILLING_READ_MODE === 'owner' ? pricingReleaseRoot() : undefined;
+const enabled = () => pricingReleaseRoot();
 
 export async function GET() {
   const root = enabled();

@@ -26,7 +26,7 @@ NODE_EXTRA_CA_CERTS=$fixture_root/receiver.pem
 EOF
 trap 'systemctl --user stop "$units-monitor.timer" "$units-monitor.service" "$units-receiver.service" || true' EXIT
 systemd-run --user --unit="$units-receiver" --property=Restart=on-failure --property=RestartSec=1s --setenv=INCEPT_TEST_DEPLOYMENT=1 --setenv=INCEPT_VALIDATION_ROOT="$fixture_root" "$node_bin" "$repo/deployment/validation/https-receiver.mjs"
-systemd-run --user --unit="$units-monitor" --on-active=2s --on-unit-active=5s --timer-property=AccuracySec=100ms --property=Type=oneshot --property=EnvironmentFile="$fixture_root/.env.monitor" "$node_bin" "$repo/scripts/production-monitor.mjs"
+systemd-run --user --unit="$units-monitor" --on-active=2s --on-unit-active=5s --timer-property=AccuracySec=100ms --property=Type=oneshot --property=EnvironmentFile="$fixture_root/.env.monitor" "$node_bin" "$repo/scripts/ops/production-monitor.mjs"
 sleep 4
 systemctl --user is-active "$units-receiver.service"
 printf '%s' '{"healthy":false}' > "$fixture_root/receiver-state.json"

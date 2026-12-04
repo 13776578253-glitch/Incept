@@ -29,9 +29,9 @@ beforeEach(() => {
   io.failRename = false;
   home = mkdtempSync(join(tmpdir(), 'trusted-public-snapshot-'));
   database = join(home, 'usage.db'); file = join(home, 'snapshots.json');
-  vi.stubEnv('INCEPT_SYNC_ENABLED', '1'); vi.stubEnv('INCEPT_SYNC_TRUSTED_MODE', '1'); vi.stubEnv('INCEPT_SYNC_READ_MODE', 'v2');
+  vi.stubEnv('INCEPT_SYNC_ENABLED', '1');
   vi.stubEnv('INCEPT_SYNC_DATABASE_FILE', database); vi.stubEnv('INCEPT_DASHBOARD_HOME', home);
-  vi.stubEnv('INCEPT_DASHBOARD_CACHE_FILE', file); vi.stubEnv('INCEPT_DASHBOARD_OVERRIDES_FILE', join(home, 'overrides.json'));
+  vi.stubEnv('INCEPT_DASHBOARD_CACHE_FILE', file);
   const service = new CompatibleSyncService(database); service.close();
 });
 afterEach(async () => {

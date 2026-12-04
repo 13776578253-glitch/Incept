@@ -12,7 +12,7 @@ type Database = { exec(sql: string): void; close(): void; prepare(sql: string): 
 export type StoredBatch = { receipt: ImportReceipt; bundle: TransferBundle; mappings: ImportMappings };
 export type StoredPreview = { bundle: TransferBundle; mappings: ImportMappings; reviewHash: string; summary: ImportPreview };
 export function importStorePath(home = homedir()) {
-  return process.env.INCEPT_DASHBOARD_IMPORTS_FILE || join(home, '.incept', 'dashboard-imports.db');
+  return join(home, '.incept', 'dashboard-imports.db');
 }
 // Cheap identity of the committed import state. Captured before imports are read, so a commit
 // or rollback that lands mid-collection can never be masked by a later completion timestamp.

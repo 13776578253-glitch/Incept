@@ -1,6 +1,6 @@
 # 单机生产发布、备份与恢复
 
-生产拓扑：**Caddy（自动 TLS）→ 非 root 只读文件系统 Next.js → 私有 PostgreSQL 16**，按需通过 `sync` profile 挂载 `sync-gateway`、共享 SQLite、媒体与计价数据。Nginx 模板仅作历史留存，不得用于当前生产签发证书或重载代理。
+生产拓扑：**Caddy（自动 TLS）→ 非 root 只读文件系统 Next.js → 私有 PostgreSQL 16**，按需通过 `sync` profile 挂载 `sync-gateway`、共享 SQLite、媒体与计价数据。
 
 ## 1. 安全与资源红线
 
@@ -21,7 +21,7 @@ sudo install -d -m 0700 -o 1000 -g 1000 /srv/incept/caddy/data /srv/incept/caddy
 ```
 
 - `/srv/incept/current` 指向已审核的 release 目录；PostgreSQL volume、`shared`、Caddy 状态与 `/srv/incept/.env.production`（权限 `0600`）均独立于 release 目录。
-- 从 `deployment/.env.production.example` 初始化 `/srv/incept/.env.production`，核对镜像 ID、真实域名、`INCEPT_PROXY=caddy`、`INCEPT_CADDY_STATE_DIR=/srv/incept/caddy`、`INCEPT_AUTH_ENCRYPTION_KEY` 及 `INCEPT_BILLING_PRICING_ROOT=/data/dashboard/pricing`。修改配置只更新指定键，严禁整份覆盖旧 env。
+- 从 `deployment/.env.production.example` 初始化 `/srv/incept/.env.production`，核对镜像 ID、真实域名、`INCEPT_CADDY_STATE_DIR=/srv/incept/caddy`、`INCEPT_AUTH_ENCRYPTION_KEY` 及 `INCEPT_BILLING_PRICING_ROOT=/data/dashboard/pricing`。修改配置只更新指定键，严禁整份覆盖旧 env。
 
 ## 3. 构建与交付
 
@@ -61,7 +61,7 @@ sh deployment/compose.sh up -d --wait --wait-timeout 120
 
 ## 6. 监控与定时任务
 
-安装 `deployment/incept.service`、`incept-backup.{service,timer}`、`incept-monitor.{service,timer}`、`incept-offsite.service`（启用参考计价时另装 `incept-pricing.{service,timer}`）。`daemon-reload` 前逐一核对 unit 路径与监控只读权限。探针覆盖 HTTPS readiness、磁盘、备份与离机回执、Sync 504/滞后、Docker/主机/网络/SSH；配置告警接收端后需实测 failure 与 recovered 闭环。
+安装 `deployment/systemd/` 下的 `incept.service`、`incept-backup.{service,timer}`、`incept-monitor.{service,timer}`、`incept-offsite.service`（启用参考计价时另装 `incept-pricing.{service,timer}`）。`daemon-reload` 前逐一核对 unit 路径与监控只读权限。探针覆盖 HTTPS readiness、磁盘、备份与离机回执、Sync 504/滞后、Docker/主机/网络/SSH；配置告警接收端后需实测 failure 与 recovered 闭环。
 
 ## 7. 备份、离机与本机副本
 
@@ -69,13 +69,13 @@ sh deployment/compose.sh up -d --wait --wait-timeout 120
 
 ```sh
 # 服务端旧备份清理演练（默认保留 3 个已识别日备份；去掉 --dry-run 执行）
-node scripts/production-backup-prune.mjs --dir /srv/incept/backups --keep 3 --dry-run
+node scripts/ops/production-backup-prune.mjs --dir /srv/incept/backups --keep 3 --dry-run
 
 # Windows 本机拉取最新原始备份并校验（去掉 --dry-run 执行）
-node scripts/production-backup-pull.mjs --dest 'D:\web-backup\incept' --max-gib 50 --min-keep 4 --dry-run
+node scripts/ops/production-backup-pull.mjs --dest 'D:\web-backup\incept' --max-gib 50 --min-keep 4 --dry-run
 
 # 注册 Windows 每周日 11:00 自动拉取任务
-pwsh -NoProfile -File .\scripts\install-local-backup-task.ps1
+pwsh -NoProfile -File .\scripts\ops\install-local-backup-task.ps1
 ```
 
 ## 8. 独立空环境灾备恢复
@@ -85,7 +85,7 @@ pwsh -NoProfile -File .\scripts\install-local-backup-task.ps1
 ```sh
 cd <recovery-release>
 docker compose --project-name <new-project> --env-file <recovery-env> -f deployment/compose.production.yml up -d --wait postgres
-node scripts/production-backup.mjs --env-file <recovery-env> --project <new-project> --restore <completed-backup> --confirm-empty-target
+node scripts/ops/production-backup.mjs --env-file <recovery-env> --project <new-project> --restore <completed-backup> --confirm-empty-target
 ```
 
 先起空 PostgreSQL（不要先 migrate，dump 已含 schema 与迁移历史）。恢复后逐项核验文章、Owner 账号（需配套原 `INCEPT_AUTH_ENCRYPTION_KEY`）、媒体、Sync 账本、计价发布与音频播放。

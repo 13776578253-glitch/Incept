@@ -83,8 +83,7 @@ it('discovers and manually confirms the observed Kimi alias, then rebuilds with 
   const result = readManagedBillingCheckpoint(active.input, 'all');
   expect(result).toMatchObject({ estimatedCostUsd: '0.023058', estimatedTokens: 26185, pricingRelease: active.release.id });
   vi.stubEnv('INCEPT_BILLING_PRICING_ROOT', f.root);
-  vi.stubEnv('INCEPT_BILLING_PUBLICATION_MODE', 'managed');
-  const published = await readPublishedBilling('all', f.source, '');
+  const published = await readPublishedBilling('all', f.source);
   expect(published.breakdown?.models[0]).toMatchObject({ model: 'kimi-k3.1-pro', estimatedCostUsd: '0.023058',
     unitPricing: { inputPerMillion: 2, outputPerMillion: 10, cacheReadPerMillion: 0.2,
       cacheWriteTtlPerMillion: { '5m': 2, '1h': 4 }, basis: 'published' } });
@@ -101,7 +100,7 @@ it('discovers and manually confirms the observed Kimi alias, then rebuilds with 
   expect(await withPricingWriter(f.root, () => publishPricingRules({ ...f, rules: old.release.rules, approval,
     algorithm: fakeAlgorithm, now, rollback: true }))).toMatchObject({ status: 'published' });
   expect(readManagedBillingCheckpoint(readPricingRuntime(f.root, f.source)!.input, 'all')?.estimatedCostUsd).toBe('0');
-  const rolledBack = await readPublishedBilling('all', f.source, '');
+  const rolledBack = await readPublishedBilling('all', f.source);
   expect(rolledBack.breakdown?.models.every(model => model.unitPricing === undefined)).toBe(true);
 });
 
@@ -155,8 +154,7 @@ it('gates automatic publication on member differences and isolates old workers a
   updateManagedBilling(old.input, now);
   updateManagedBilling(active.input, now);
   vi.stubEnv('INCEPT_BILLING_PRICING_ROOT', f.root);
-  vi.stubEnv('INCEPT_BILLING_PUBLICATION_MODE', 'managed');
-  const visible = await readPublishedBilling('all', f.source, '');
+  const visible = await readPublishedBilling('all', f.source);
   expect(visible).toMatchObject({ estimatedTokens: 78555, pricingGeneration: 2, pricingRelease: active.release.id });
   expect(readManagedBillingCheckpoint(old.input, 'all')?.unpricedTokens).toBe(26185);
 });

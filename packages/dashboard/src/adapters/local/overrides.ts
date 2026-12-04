@@ -46,7 +46,7 @@ export const DEFAULT_PRICING_ALIASES: Readonly<Record<string, string>> = CHANNEL
 export const DEFAULT_EXCLUDED_PRICING_MODELS: ReadonlySet<string> = CHANNEL_PRICING_POLICY.excluded;
 
 export function overridesPath() {
-  if (process.env.INCEPT_DASHBOARD_OVERRIDES_FILE) return resolve(process.env.INCEPT_DASHBOARD_OVERRIDES_FILE);
+  if (process.env.INCEPT_DASHBOARD_HOME) return join(resolve(process.env.INCEPT_DASHBOARD_HOME), 'overrides.json');
   let directory = process.cwd();
   while (dirname(directory) !== directory) {
     const path = join(directory, 'packages', 'dashboard', 'dashboard.local.json');

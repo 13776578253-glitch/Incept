@@ -2,12 +2,12 @@
 
 These runners use synthetic data and loopback endpoints. Keep generated cookies, SSH keys, passwords and raw backups out of Git. Use Node from `.node-version`.
 
-`scripts/production-integration.ts` requires `INCEPT_TEST_DEPLOYMENT=1` and a database named `incept_readiness`; `seed` refuses an existing dataset. Use an independent Compose project and volumes:
+`scripts/ops/production-integration.ts` requires `INCEPT_TEST_DEPLOYMENT=1` and a database named `incept_readiness`; `seed` refuses an existing dataset. Use an independent Compose project and volumes:
 
 ```sh
 docker compose <fixture options> run --rm --no-deps -T --entrypoint pnpm \
   -e INCEPT_TEST_DEPLOYMENT=1 -e NODE_OPTIONS=--conditions=react-server app \
-  --filter @incept/db exec tsx ../../scripts/production-integration.ts <mode>
+  --filter @incept/db exec tsx ../../scripts/ops/production-integration.ts <mode>
 ```
 
 Modes: `seed`, `transactions`, `http`, `reading`, `restore`. They test PostgreSQL rollback/concurrent confirmation, role/media gates, live upload/retry, bilingual reading, and restored PostgreSQL/SQLite/media. Never target an existing development database.
@@ -46,6 +46,6 @@ docker compose <fixture options> run --rm --no-deps -T --entrypoint node \
 
 Inspect PG settings, migration cgroup limits, memory.peak/events and restart counts separately. These scoped tests are not a long-duration leak test or a capacity guarantee for arbitrary imported histories and simultaneous uploads.
 
-For Caddy use production Compose plus compose.caddy.yml and a fixture-only internal CA configuration; never issue public certificates during this drill. caddy-check.mjs reads context.json with Project=incept-final-* or incept-caddy-recovery-*, Shared/CaddyState absolute paths and loopback TlsPort/HttpPort. It validates the CA, SSR, identities, invitation headers, media gates, forged forwarding headers, auth body limits, retired import 404s, public Owner Origin and real concurrent upload admission. Run with INCEPT_TEST_DEPLOYMENT=1 and INCEPT_VALIDATION_ROOT.
+For Caddy use production Compose (`deployment/compose.production.yml`) and a fixture-only internal CA configuration; never issue public certificates during this drill. caddy-check.mjs reads context.json with Project=incept-final-* or incept-caddy-recovery-*, Shared/CaddyState absolute paths and loopback TlsPort/HttpPort. It validates the CA, SSR, identities, invitation headers, media gates, forged forwarding headers, auth body limits, retired import 404s, public Owner Origin and real concurrent upload admission. Run with INCEPT_TEST_DEPLOYMENT=1 and INCEPT_VALIDATION_ROOT.
 
 Stop app and Caddy before backup. Preserve a committed SQLite WAL-only sentinel with a terminated test child (use --init; PID1 does not handle the same signals), archive all three files, restore to empty independent targets and verify that sentinel plus Caddy certificate hashes. Check refusal of nonempty targets with successful SQL queries before/after. Retain diagnostic failures as history, use only the corrected final logs for acceptance. Restic must validate caddy.tar.gz whenever declared in the manifest. Test private password permissions on native Linux storage rather than bypassing the0777 shared-mount rejection.

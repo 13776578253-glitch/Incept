@@ -49,4 +49,4 @@ COPY --from=production-dependencies --chown=node:node /app /app
 RUN mkdir -p /data && chown node:node /data
 USER node
 EXPOSE 3000
-ENTRYPOINT ["node", "scripts/production-start.mjs"]
+ENTRYPOINT ["node", "scripts/ops/production-start.mjs"]

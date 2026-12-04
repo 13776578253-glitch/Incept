@@ -215,7 +215,6 @@ describe('Wave 2.1 deterministic server bug regressions', () => {
 
     const env = {
       INCEPT_SYNC_DATABASE_FILE: dbPath,
-      INCEPT_DASHBOARD_IMPORTS_FILE: join(dir, 'legacy.db'),
       INCEPT_DASHBOARD_HOME: dir,
     };
     const info = await runMaintenance(['review', `--id=${reviewId}`, '--owner-confirm=I_AM_THE_OWNER', '--reason=check'], env) as {

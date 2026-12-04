@@ -33,7 +33,7 @@
 
 ### Dashboard 与多端 AI 用量同步体系
 - **9 类 AI 编程数据源聚合**：复用 `ccusage` 与自研采集器，按日/月/模型维度统计 Token 吞吐、缓存命中率、请求分布与模型性能，覆盖 **Claude Code、Codex、Gemini CLI、Kimi Code、Antigravity、OpenCode、Command Code、ZCode、DeepSeek Harness**。
-- **版本化 API 等效参考计价**：通过可审核的计价目录（`INCEPT_BILLING_*`）估算各模型按公开单价折算的 API 等效成本，支持峰谷与缓存读写阶梯计费。
+- **版本化 API 等效参考计价**：通过可审核的计价目录（`INCEPT_BILLING_PRICING_ROOT`）估算各模型按公开单价折算的 API 等效成本，支持峰谷与缓存读写阶梯计费。
 - **Windows 本地到云端端到端同步**：由 `apps/sync-agent`（定时/按需采集 + SQLite 不可变 outbox 与 lineage 回执）、`apps/sync-tray`（.NET 4.8 原生 Windows 托盘，极低内存占用）和 `apps/sync-gateway`（WSS 出站长连接 + HMAC 私有 RPC）组成，支持在网页端发起远程 `Refresh now` 并实时追踪任务状态。
 
 ### Roadmap 跨项目规划看板
@@ -113,8 +113,8 @@ flowchart TB
 | `packages/dashboard` | `@incept/dashboard` | AI 用量采集 Worker、Sync v2 视图、参考计价与性能遥测模块 |
 | `packages/music` | `@incept/music` | 六边形架构音乐引擎、播放组件与曲库导入 CLI |
 | `packages/roadmap` | `@incept/roadmap` | 路线图领域模型、双语校验与看板 React 组件 |
-| `deployment/` | 运维编排 | Caddy + Docker Compose 生产编排、systemd 定时任务（备份 / 离机 / 监控 / 计价） |
-| `scripts/` | 工程脚本 | 内容导入校验、鉴权 CLI、生产备份/监控工具及 Multi-AI Worktree 编排 |
+| `deployment/` | 运维编排 | Caddy + Docker Compose 生产编排、线上入口脚本、`validation/` 验收与 `systemd/` 服务/定时器模板 |
+| `scripts/` | 工程脚本 | 按 `content/`、`auth/`、`ops/`、`dev/` 分组的导入校验、鉴权 CLI、生产运维与 Worktree 工具 |
 | `docs/` | 项目文档 | 单语中文运维手册（`runbooks/`）、跨包架构决策（`decisions/`）与未完成待办（`BACKLOG.md`） |
 
 ---
@@ -287,7 +287,7 @@ pnpm wt:remove <name>        # 清理已合并的工作树与资源
 
 - **离线制品交付**：在构建机打包 `linux/amd64` 镜像并核对 SHA-256，生产主机不执行 `pnpm install` 或 `next build`。
 - **最小暴露面**：仅开放 `80` / `443` 与受限 SSH；Next.js（3000）、PostgreSQL（5432）、Caddy Admin（2019）及 Gateway RPC 均仅限容器内网通信。
-- **自动化运维闭环**：`deployment/` 提供完整的 `systemd` 服务与定时器，覆盖每日一致备份（`incept-backup`）、Restic 异地加密离机（`incept-offsite`）、主机/HTTPS/同步探针告警（`incept-monitor`）、参考计价刷新（`incept-pricing`），以及 Windows 本机定期拉取校验脚本（`scripts/production-backup-pull.mjs`）。
+- **自动化运维闭环**：`deployment/systemd/` 提供完整的 `systemd` 服务与定时器，覆盖每日一致备份（`incept-backup`）、Restic 异地加密离机（`incept-offsite`）、主机/HTTPS/同步探针告警（`incept-monitor`）、参考计价刷新（`incept-pricing`），以及 Windows 本机定期拉取校验脚本（`scripts/ops/production-backup-pull.mjs`）。
 
 完整发布、回滚与空环境灾备演练流程请参阅 [单机生产发布、备份与恢复](docs/runbooks/production-deployment.md)。
 

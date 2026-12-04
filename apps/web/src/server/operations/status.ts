@@ -296,7 +296,6 @@ export async function collectOwnerOpsFull(deps: OpsStatusDeps = {}): Promise<Ops
 
   const syncDbFile = env.INCEPT_SYNC_DATABASE_FILE?.trim() || '';
   const snapshotCacheFile = env.INCEPT_DASHBOARD_CACHE_FILE?.trim() || '';
-  const importsFile = env.INCEPT_DASHBOARD_IMPORTS_FILE?.trim() || '';
   const integrityFile = resolveIntegrityFilePath(syncDbFile);
 
   const [hostSnapshot, cgroupMemory, database, syncRecords, diskResult, fileStats] = await Promise.all([
@@ -310,7 +309,6 @@ export async function collectOwnerOpsFull(deps: OpsStatusDeps = {}): Promise<Ops
         { key: 'v4_db', label: 'V4 Ledger (v4.db)', target: syncDbFile },
         { key: 'v4_wal', label: 'V4 WAL (v4.db-wal)', target: syncDbFile ? `${syncDbFile}-wal` : '' },
         { key: 'snapshots', label: 'Dashboard Snapshots', target: snapshotCacheFile },
-        { key: 'imports', label: 'Legacy Imports (imports.db)', target: importsFile },
         { key: 'integrity', label: 'Device Integrity Report', target: integrityFile ?? '' },
       ].map(async (entry): Promise<OpsDataFileStat> => {
         if (!entry.target) {
@@ -708,8 +706,8 @@ export async function collectOwnerOpsFull(deps: OpsStatusDeps = {}): Promise<Ops
     sync: {
       enabled: env.INCEPT_SYNC_ENABLED === '1',
       remoteEnabled: env.INCEPT_SYNC_REMOTE_ENABLED === '1',
-      readMode: env.INCEPT_SYNC_READ_MODE ?? 'v1',
-      trustedMode: env.INCEPT_SYNC_TRUSTED_MODE === '1',
+      readMode: syncDbFile ? 'v2' : 'local',
+      trustedMode: Boolean(syncDbFile),
       ledgerRevision,
       snapshotRevision,
       snapshotUpdatedAt,

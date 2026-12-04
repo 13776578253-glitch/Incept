@@ -1,17 +1,16 @@
-import { isAbsolute, resolve } from 'node:path';
+import { isAbsolute } from 'node:path';
 import { DEFAULT_CAPACITY, SyncTransportError, type CapacityPolicy } from './protocol';
 
 export type SyncRuntimeConfig = {
   enabled: boolean;
   remoteEnabled: boolean;
   trusted: boolean;
-  readMode: string;
+  readMode: 'v2';
   databaseFile: string;
   gatewayInternalUrl: string;
   pollMs: number;
   maxQueue: number;
   timeoutMs: number;
-  billingPublicationFile: string;
   policy: CapacityPolicy;
 };
 
@@ -44,30 +43,23 @@ export function readSyncCapacityPolicy(env: NodeJS.ProcessEnv = process.env): Ca
 
 export function readSyncRuntimeConfig(
   env: NodeJS.ProcessEnv = process.env,
-  legacyPath?: string,
 ): SyncRuntimeConfig {
   const databaseFile = env.INCEPT_SYNC_DATABASE_FILE ?? '';
-  const trusted = env.INCEPT_SYNC_TRUSTED_MODE === '1';
 
-  if (
-    !databaseFile
-    || !isAbsolute(databaseFile)
-    || (!trusted && legacyPath && resolve(databaseFile) === resolve(legacyPath))
-  ) {
+  if (!databaseFile || !isAbsolute(databaseFile)) {
     throw new SyncTransportError('SYNC_NOT_CONFIGURED');
   }
 
   return {
     enabled: env.INCEPT_SYNC_ENABLED === '1',
     remoteEnabled: env.INCEPT_SYNC_REMOTE_ENABLED === '1',
-    trusted,
-    readMode: env.INCEPT_SYNC_READ_MODE ?? 'v1',
+    trusted: true,
+    readMode: 'v2',
     databaseFile,
     gatewayInternalUrl: env.INCEPT_SYNC_GATEWAY_INTERNAL_URL ?? '',
     pollMs: numericEnv(env, 'INCEPT_SYNC_POLL_MS', 300_000),
     maxQueue: numericEnv(env, 'INCEPT_SYNC_MAX_QUEUE', 16),
     timeoutMs: numericEnv(env, 'INCEPT_SYNC_TIMEOUT_MS', 120_000),
-    billingPublicationFile: env.INCEPT_BILLING_PUBLICATION_FILE ?? '',
     policy: readSyncCapacityPolicy(env),
   };
 }

@@ -56,7 +56,7 @@ Manual cross-device file imports (`dashboard:imports`) have been retired in favo
 
 ## Small server-local overrides
 
-`packages/dashboard/dashboard.local.json` is ignored by Git and read only by the server. Start from `dashboard.local.example.json`. `INCEPT_DASHBOARD_OVERRIDES_FILE` can select another local file; `INCEPT_COMMANDCODE_CATALOG_FILE` and `INCEPT_DASHBOARD_CCUSAGE_BIN` are optional installation-path overrides. The configuration is reread when the snapshot expires or on manual refresh; it never imports fixed usage totals or quotas.
+`packages/dashboard/dashboard.local.json` is ignored by Git and read only by the server. Start from `dashboard.local.example.json`. When `INCEPT_DASHBOARD_HOME` is set, overrides are read from `$INCEPT_DASHBOARD_HOME/overrides.json`; `INCEPT_DASHBOARD_CCUSAGE_BIN` is an optional installation-path override. The configuration is reread when the snapshot expires or on manual refresh; it never imports fixed usage totals or quotas.
 
 - `modelAliases`: explicit recorded/request names mapped to the desired model identity. Exact names and provider-qualified names are supported; alias cycles are rejected.
 - `prices`: only exceptional missing/incorrect rates, keyed by model name. Values use `inputPerMillion`, `outputPerMillion`, and optional `cacheReadPerMillion` / `cacheWritePerMillion`, in USD per million tokens. An omitted cache rate is unknown, while an explicit zero is free.

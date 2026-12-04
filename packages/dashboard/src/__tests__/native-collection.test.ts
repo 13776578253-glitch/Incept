@@ -149,15 +149,14 @@ describe('repeatable native collection', () => {
   it('reads local aliases and installed catalog rates without copying model constants into the adapter', () => {
     mkdirSync(join(home, '.commandcode')); const catalog = join(home, 'catalog.mjs');
     writeFileSync(catalog, 'doNotExecute();const rates={"provider/new-version":{inputCost:.15,outputCost:.6,cacheReadCost:.003}}');
-    vi.stubEnv('INCEPT_COMMANDCODE_CATALOG_FILE', catalog);
     const file = join(home, 'overrides.json'); writeFileSync(file, JSON.stringify({ modelAliases: { 'old-version': 'provider/new-version' }, prices: {} }));
-    const overrides = readLocalOverrides(file), map = loadLocalPricingMap(home, overrides);
+    const overrides = readLocalOverrides(file), map = loadLocalPricingMap(home, overrides, Date.now(), catalog);
     expect(canonicalModelName('provider/old-version', overrides.aliases)).toBe('provider/new-version');
     expect(lookupPricing(map, 'old-version')?.inputPerMillion).toBe(.15);
     expect(lookupPricing(map, 'provider/new-version-high')).toBeUndefined();
     expect(lookupPricing(map, 'provider/new-version.1')).toBeUndefined();
     writeFileSync(file, JSON.stringify({ prices: { 'provider/new-version': { inputPerMillion: .2, outputPerMillion: .8 } } }));
-    expect(loadLocalPricingMap(home, readLocalOverrides(file)).get('provider/new-version')?.inputPerMillion).toBe(.2);
+    expect(loadLocalPricingMap(home, readLocalOverrides(file), Date.now(), catalog).get('provider/new-version')?.inputPerMillion).toBe(.2);
   });
   it('rereads completed ZCode usage and excludes in-progress counters', () => {
     const directory = join(home, '.zcode', 'cli', 'db'); mkdirSync(directory, { recursive: true });

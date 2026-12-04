@@ -154,7 +154,7 @@ function makeDeps(snapshot: HostTelemetryReadResult = makeFreshHostSnapshot()) {
       NODE_ENV: 'production' as const,
       INCEPT_DATA_DIR: '/data',
       INCEPT_SYNC_ENABLED: '1',
-      INCEPT_SYNC_READ_MODE: 'v2',
+      INCEPT_SYNC_DATABASE_FILE: '/data/dashboard/sync-v4.db',
     },
     readText: async () => {
       throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });

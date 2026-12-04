@@ -6,7 +6,7 @@
 
 - **数据源覆盖**：Claude Code、Codex、Gemini CLI、Kimi Code、Antigravity、OpenCode、Command Code、ZCode、DeepSeek Harness。
 - **运行时边界**：采集、同步、参考计价与性能遥测通过 esbuild 打包为独立运行时 Worker（`dashboard-usage-worker` / `dashboard-sync-worker` / `dashboard-billing-worker` / `dashboard-performance-worker`），并经 package `exports`（`./sync`、`./sync/wire`、`./sync/rpc`、`./capture`、`./usage`、`./domain`、`./adapters`、`./adapters/billing`、`./react`、`./next`、`./performance`、`./endpoints`）向宿主与 Agent 暴露，禁止外部相对路径穿透 `src/`。离线维护、冷基线导入与自动定价发现收敛在 `src/maintenance/`，与在线写路径 `src/sync/` 和读/计价发布路径 `src/usage/` 物理隔离。
-- **读写一致性与停写解耦**：在线仅支持 `v2` 可信快照读（或离线/本地 `v1`），已退役 `shadow` 双算与手工跨机导入。`INCEPT_SYNC_ENABLED=0` 仅停止写入与远程 RPC，当 `INCEPT_SYNC_TRUSTED_MODE=1` 且 `INCEPT_SYNC_READ_MODE=v2` 时仍继续只读提供已发布的可信 v2 快照。若前置投影未对齐则返回 `SYNC_PROJECTION_UNAVAILABLE` 并保留旧展示。
+- **读写一致性与停写解耦**：在线仅支持 `v2` 可信快照读（或本地开发/离线目录读），已退役 `shadow` 双算与手工跨机导入。`INCEPT_SYNC_ENABLED=0` 仅停止写入与远程 RPC，只要配置了绝对路径的 `INCEPT_SYNC_DATABASE_FILE` 仍继续只读提供已发布的可信 v2 快照。若前置投影未对齐则返回 `SYNC_PROJECTION_UNAVAILABLE` 并保留旧展示。
 
 ## 官方 API 等效参考计价契约
 

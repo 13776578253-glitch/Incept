@@ -77,12 +77,9 @@ beforeEach(() => {
 
   vi.stubEnv('INCEPT_SYNC_ENABLED', '0');
   vi.stubEnv('INCEPT_SYNC_REMOTE_ENABLED', '0');
-  vi.stubEnv('INCEPT_SYNC_TRUSTED_MODE', '1');
-  vi.stubEnv('INCEPT_SYNC_READ_MODE', 'v2');
   vi.stubEnv('INCEPT_SYNC_DATABASE_FILE', database);
   vi.stubEnv('INCEPT_DASHBOARD_HOME', home);
   vi.stubEnv('INCEPT_DASHBOARD_CACHE_FILE', cacheFile);
-  vi.stubEnv('INCEPT_DASHBOARD_OVERRIDES_FILE', join(home, 'overrides.json'));
 });
 
 afterEach(async () => {

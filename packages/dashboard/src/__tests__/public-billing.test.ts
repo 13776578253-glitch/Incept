@@ -3,7 +3,10 @@ import { emptyDashboard, publicDashboardSummary, type BillingReadResponse, type 
 
 const mocks = vi.hoisted(() => ({ read: vi.fn(), billing: vi.fn() }));
 vi.mock('../adapters', () => ({ readDashboardSnapshot: mocks.read, refreshDashboardSnapshot: vi.fn() }));
-vi.mock('../adapters/runtime/billing-publication', () => ({ readPublishedBilling: mocks.billing }));
+vi.mock('../adapters/runtime/billing-publication', () => ({
+  readPublishedBilling: mocks.billing,
+  pricingReleaseRoot: () => process.env.INCEPT_BILLING_PRICING_ROOT,
+}));
 
 import { TokenDashboardPage } from '../next/dashboard-page';
 import { publicDashboardWithBilling } from '../usage/publication';
@@ -102,7 +105,7 @@ function billing(generation = 2): BillingReadResponse {
 beforeEach(() => {
   mocks.read.mockReset();
   mocks.billing.mockReset();
-  vi.stubEnv('INCEPT_BILLING_READ_MODE', 'owner');
+  vi.stubEnv('INCEPT_BILLING_PRICING_ROOT', '/tmp/incept-pricing');
   vi.stubEnv('INCEPT_SYNC_DATABASE_FILE', '/tmp/incept-test.db');
 });
 

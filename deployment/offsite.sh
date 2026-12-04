@@ -10,5 +10,5 @@ cd "$deploy_root/current"
 manifest=$(cat "$deploy_root/latest-backup-path")
 test -n "$manifest"
 backup=${manifest%/manifest.json}
-node scripts/production-offsite.mjs --env-file "$deploy_root/.env.backup" --backup "$backup" --apply-retention
+node scripts/ops/production-offsite.mjs --env-file "$deploy_root/.env.backup" --backup "$backup" --apply-retention
 install -m 0640 -o "$operator_user" -g "$operator_group" "$backup/offsite-receipt.json" "$deploy_root/latest-offsite-receipt.json"

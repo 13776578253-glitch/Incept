@@ -18,7 +18,7 @@ import {
   type UsageRange,
 } from '../domain';
 import { readDashboardSnapshot } from '../adapters';
-import { readPublishedBilling } from '../adapters/runtime/billing-publication';
+import { pricingReleaseRoot, readPublishedBilling } from '../adapters/runtime/billing-publication';
 
 export type ViewStamp = {
   dataset: string;
@@ -491,14 +491,13 @@ export async function attachPublishedBilling(data: TokenDashboardData): Promise<
   const baseExcluded: ReadonlySet<string> = new Set(
     (data.models ?? []).filter(model => isExcludedBillingModelName(model.modelName)).map(model => model.modelName),
   );
-  if (process.env.INCEPT_BILLING_READ_MODE !== 'owner') {
+  if (!pricingReleaseRoot()) {
     return { data, excludedModels: baseExcluded };
   }
   try {
     const billing = await readPublishedBilling(
       data.range ?? '30d',
       process.env.INCEPT_SYNC_DATABASE_FILE ?? '',
-      process.env.INCEPT_BILLING_PUBLICATION_FILE ?? '',
     );
     const applied = applyOfficialBillingToDashboard(data, billing);
     if (!applied.aligned) {

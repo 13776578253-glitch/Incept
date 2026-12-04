@@ -31,8 +31,6 @@ import { OwnerAuthError } from '@incept/db/owner';
 const request = (range = '30d') => new Request('https://fixture.invalid/api/dashboard/billing?range=' + range);
 beforeEach(() => {
   vi.resetAllMocks();
-  vi.stubEnv('INCEPT_BILLING_READ_MODE', 'owner');
-  vi.stubEnv('INCEPT_BILLING_PUBLICATION_FILE', '/fixture/publication.json');
   vi.stubEnv('INCEPT_SYNC_DATABASE_FILE', '/fixture/ledger.db');
   vi.stubEnv('INCEPT_BILLING_PRICING_ROOT', '/fixture/pricing');
   mocks.viewer.mockResolvedValue({ role: 'owner', sessionId: 'owner-fixture' });
@@ -42,10 +40,10 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 it('keeps the pilot disabled by default and rejects other roles before reading', async () => {
-  vi.stubEnv('INCEPT_BILLING_READ_MODE', '');
+  vi.stubEnv('INCEPT_BILLING_PRICING_ROOT', '');
   expect((await GET(request())).status).toBe(404);
   expect(mocks.viewer).not.toHaveBeenCalled();
-  vi.stubEnv('INCEPT_BILLING_READ_MODE', 'owner');
+  vi.stubEnv('INCEPT_BILLING_PRICING_ROOT', '/fixture/pricing');
   for (const role of ['pro', 'guest']) {
     mocks.viewer.mockResolvedValue({ role });
     expect((await GET(request())).status).toBe(403);
@@ -62,7 +60,7 @@ it('serves the approved window only to Owner and keeps currency groups separate'
   expect(response.headers.get('Cache-Control')).toBe('no-store');
   expect(await response.json()).toEqual(data);
   expect(mocks.requireOwner).toHaveBeenCalledWith('owner-fixture');
-  expect(mocks.read).toHaveBeenCalledWith('14d', '/fixture/ledger.db', '/fixture/publication.json');
+  expect(mocks.read).toHaveBeenCalledWith('14d', '/fixture/ledger.db');
 });
 
 it('returns an explicit error for invalid windows and unavailable publications', async () => {

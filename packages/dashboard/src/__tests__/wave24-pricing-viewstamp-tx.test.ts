@@ -35,6 +35,7 @@ vi.mock('../adapters', () => ({
 }));
 vi.mock('../adapters/runtime/billing-publication', () => ({
   readPublishedBilling: mocks.readBilling,
+  pricingReleaseRoot: () => process.env.INCEPT_BILLING_PRICING_ROOT,
 }));
 
 const tempDirs: string[] = [];
@@ -359,7 +360,7 @@ describe('P0-02: closed ViewStamp consistency guard across public/pro/owner entr
   });
 
   it('keeps identical ViewStamp and pricing release invalidation across Guest, Pro, and Owner via loadDashboardView', async () => {
-    vi.stubEnv('INCEPT_BILLING_READ_MODE', 'owner');
+    vi.stubEnv('INCEPT_BILLING_PRICING_ROOT', '/tmp/pricing');
     vi.stubEnv('INCEPT_SYNC_DATABASE_FILE', '/tmp/sync.db');
 
     // Empty / missing snapshot must never attach V2 billing
@@ -452,7 +453,6 @@ describe('P1-05: read transaction rollback safety and atomic generational metada
       service.stage(scope.deviceId, batchId, 0, built.records, actor);
       service.commit(scope.deviceId, batchId, actor);
 
-      vi.stubEnv('INCEPT_SYNC_TRUSTED_MODE', '1');
       const snapshots = projectionAllRanges(service, dir, ['30d'], 0, undefined, Date.parse('2026-11-10T12:00:00+08:00'));
       const snap = snapshots['30d']!;
       expect(snap.sync?.readMode).toBe('v2');

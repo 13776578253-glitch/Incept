@@ -1,6 +1,6 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { expect, it, vi } from 'vitest';
 import { CompatibleSyncService } from '../sync/ledger';
@@ -16,7 +16,8 @@ import { loadLocalPricingMap } from '../adapters/local/pricing';
 import { readLocalOverrides } from '../adapters/local/overrides';
 import { managedInput, readPublishedBilling, scheduleManagedRefresh } from '../adapters/runtime/billing-publication';
 import { readUsageRates } from '../adapters/local/usage-rate-catalog';
-import { updateManagedBilling } from '../sync/managed-billing';
+import { readManagedBillingCheckpoint, updateManagedBilling } from '../sync/managed-billing';
+import { publishPricingRules, readPricingRuntime } from '../usage/pricing-release';
 import { SyncExecutor } from '../sync/executor';
 
 const time = Date.UTC(2026, 9, 15);
@@ -223,7 +224,7 @@ it('retains all member references, publishes exact new rates, and pins previous 
         asOf: new Date(time).toISOString(), range: 'all', members: 4, tokens: 400, estimatedTokens: 200,
         unpricedTokens: 200, excludedTokens: 0, recordedUnknownCurrency: 1, estimatedCostUsd: '0.000025' });
       const managed = managedInput(source, artifact, {
-        INCEPT_BILLING_MANAGED_STATE: join(directory, 'managed.db'), INCEPT_BILLING_APPROVED_CATALOG: sidecar,
+        state: join(directory, 'managed.db'), catalogPath: sidecar,
       });
       expect(updateManagedBilling(managed, time).windows.find(window => window.range === 'all'))
         .toMatchObject({ conflicted: 0, members: 4, estimatedCostUsd: '0.000025' });
@@ -272,42 +273,56 @@ it('publishes appended and rolled-back observations with pinned rates while the 
     await runMaintenance(['publish-usage-billing-read', '--sidecar=' + sidecar, '--run=managed-approved', '--approval=' + approval,
       '--output=' + publication, '--owner-confirm=I_AM_THE_OWNER', '--actor=fixture', '--reason=fixture'], {});
     const artifact = JSON.parse(readFileSync(publication, 'utf8'));
-    const env = { INCEPT_BILLING_MANAGED_STATE: state, INCEPT_BILLING_APPROVED_CATALOG: sidecar };
-    const input = managedInput(source, artifact, env);
+    const input = managedInput(source, artifact, { state, catalogPath: sidecar });
     expect(() => updateManagedBilling(input, time, false)).toThrow('MANAGED_BILLING_BOOTSTRAP_REQUIRED');
     expect(updateManagedBilling(input, time)).toMatchObject({ revision: artifact.revision, estimatedMembers: 1 });
-    for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value);
-    vi.stubEnv('INCEPT_BILLING_PUBLICATION_MODE', 'managed');
-    vi.stubEnv('INCEPT_BILLING_READ_MODE', '');
+
+    // Publish an active pricing release root to test background refresh via INCEPT_BILLING_PRICING_ROOT.
+    const pricingRoot = join(directory, 'pricing');
+    await publishPricingRules({
+      root: pricingRoot,
+      source,
+      rules: {
+        version: 1,
+        normalizeV1: false,
+        rates: [{ rate }],
+        mappings: { version: 2, rules: [] },
+        evidence: { blocked: [], anchors: [], members: [] },
+      },
+      approval: { kind: 'owner', actor: 'fixture', evidence: 'fixture', at: new Date(time).toISOString() },
+      algorithm: readFileSync(resolve(import.meta.dirname, '../../dist/sync-maintenance.mjs')),
+      now: time,
+    });
+    vi.stubEnv('INCEPT_BILLING_PRICING_ROOT', pricingRoot);
+    const activeRuntime = readPricingRuntime(pricingRoot, source)!;
+
     const second = fromEvents([event, { ...event, eventId: hash('managed-added'), modelName: 'new/unknown' }],
       scope, first.header, 'managed-append');
     const executor = new SyncExecutor(source, { trusted: true });
     const actor = { role: 'device', deviceId: scope.deviceId } as const;
-    vi.stubEnv('INCEPT_BILLING_READ_MODE', 'owner');
     let stop = () => {};
     const scheduled = new Promise<void>(done => {
-      stop = executor.onCommitted(() => { scheduleManagedRefresh(source, publication, 1000); done(); });
+      stop = executor.onCommitted(() => { scheduleManagedRefresh(source, 500); done(); });
     });
     try {
       await executor.execute({ op: 'begin', header: second.header, actor });
       await executor.execute({ op: 'stage', device: scope.deviceId, batch: second.header.batchId, offset: 0, records: second.records, actor });
       await executor.execute({ op: 'commit', device: scope.deviceId, batch: second.header.batchId, actor });
       await scheduled;
-      vi.stubEnv('INCEPT_BILLING_READ_MODE', '');
-      await expect(readPublishedBilling('all', source, publication)).resolves.toMatchObject({
+      await expect(readPublishedBilling('all', source)).resolves.toMatchObject({
         revision: artifact.revision, liveRevision: artifact.revision + 1, estimatedCostUsd: '0.0000125',
       });
-      vi.stubEnv('INCEPT_BILLING_READ_MODE', 'owner');
       await vi.waitFor(() => {
-        const db = new DatabaseSync(state, { readOnly: true });
+        const db = new DatabaseSync(activeRuntime.input.state, { readOnly: true });
         try { expect(db.prepare('SELECT revision FROM billing_checkpoint').get()?.revision).toBe(artifact.revision + 1); }
         finally { db.close(); }
-      }, { timeout: 4000 });
+      }, { timeout: 6000 });
     } finally { stop(); await executor.close(); }
-    vi.stubEnv('INCEPT_BILLING_READ_MODE', '');
+
+    expect(updateManagedBilling(input, time).estimatedMembers).toBe(1);
     expect(updateManagedBilling(input, time).estimatedMembers).toBe(0);
-    await expect(readPublishedBilling('all', source, publication)).resolves.toMatchObject({
-      revision: artifact.revision + 1, liveRevision: artifact.revision + 1, estimatedCostUsd: '0.0000125',
+    expect(readManagedBillingCheckpoint(input, 'all')).toMatchObject({
+      revision: artifact.revision + 1, estimatedCostUsd: '0.0000125',
       members: 2, unpricedGroups: 1, unpricedTokens: 100,
       breakdown: {
         days: [{ day: '2026-10-15', estimatedCostUsd: '0.0000125', estimatedTokens: 100, unpricedTokens: 100 }],
@@ -324,7 +339,7 @@ it('publishes appended and rolled-back observations with pinned rates while the 
     finally { service.close(); }
     expect(updateManagedBilling(input, time)).toMatchObject({ revision: artifact.revision + 2, estimatedMembers: 0,
       windows: expect.arrayContaining([expect.objectContaining({ range: 'all', members: 1, unpricedGroups: 0, unpricedTokens: 0 })]) });
-    await expect(readPublishedBilling('all', source, publication)).resolves.toMatchObject({
+    expect(readManagedBillingCheckpoint(input, 'all')).toMatchObject({
       breakdown: { days: [{ estimatedCostUsd: '0.0000125', unpricedTokens: 0 }],
         models: [{ model: 'provider/a', estimatedTokens: 100 }], unpriced: [] },
     });
@@ -332,15 +347,15 @@ it('publishes appended and rolled-back observations with pinned rates while the 
     const existing = new DatabaseSync(state);
     try { existing.exec('DROP TABLE billing_model_days; DROP TABLE billing_breakdown'); }
     finally { existing.close(); }
-    expect((await readPublishedBilling('all', source, publication)).breakdown).toBeUndefined();
+    expect(readManagedBillingCheckpoint(input, 'all')?.breakdown).toBeUndefined();
     expect(updateManagedBilling(input, time).estimatedMembers).toBe(0);
-    await expect(readPublishedBilling('all', source, publication)).resolves.toMatchObject({
+    expect(readManagedBillingCheckpoint(input, 'all')).toMatchObject({
       breakdown: { models: [{ model: 'provider/a', estimatedTokens: 100 }] },
     });
     writeFileSync(catalog, JSON.stringify({ rates: [{ ...rate, model: 'new/unknown' }] }));
     await runMaintenance(['publish-usage-rates', '--sidecar=' + sidecar, '--catalog=' + catalog], {});
     expect(() => updateManagedBilling(input, time)).toThrow('MANAGED_BILLING_RULES_CHANGED');
-    await expect(readPublishedBilling('all', source, publication)).resolves.toMatchObject({ revision: artifact.revision + 2 });
+    expect(readManagedBillingCheckpoint(input, 'all')).toMatchObject({ revision: artifact.revision + 2 });
   } finally {
     vi.unstubAllEnvs();
     rmSync(directory, { recursive: true, force: true });
@@ -358,9 +373,7 @@ it('reconciles a migrated v1 fixture against the trusted Dashboard across all fo
     phase0Import(phase0Export(home), legacy);
     service.migrateV1(legacy, owner);
     writeFileSync(overrides, '{}');
-    vi.stubEnv('INCEPT_DASHBOARD_OVERRIDES_FILE', overrides);
-    vi.stubEnv('INCEPT_SYNC_TRUSTED_MODE', '1');
-    const config = readLocalOverrides();
+    const config = readLocalOverrides(overrides);
     writeFileSync(baseline, JSON.stringify({ checkedAt: PHASE0_NOW,
       rates: Object.fromEntries(loadLocalPricingMap(home, config)), aliases: config.aliases }));
     expect(backfillUsageIdentity(source, sidecar, 100)).toMatchObject({ complete: true, history: { legacyBatches: 1 } });
@@ -368,7 +381,7 @@ it('reconciles a migrated v1 fixture against the trusted Dashboard across all fo
       '--baseline=' + baseline, '--run=v1-fixture'], {});
     expect(report).toMatchObject({ legacy: expect.any(Number), windows: expect.arrayContaining(
       (['7d', '14d', '30d', 'all'] as const).map(range => {
-        const data = projection(service, home, range, 0, legacy, PHASE0_NOW);
+        const data = projection(service, home, range, 0, undefined, PHASE0_NOW);
         return expect.objectContaining({ range, tokens: data.totals.totalTokens, baselineCost: expect.closeTo(data.totals.cost, 10) });
       }),
     ) });

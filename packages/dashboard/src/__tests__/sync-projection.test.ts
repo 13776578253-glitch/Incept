@@ -13,7 +13,7 @@ import {PHASE0_NOW,PHASE0_AT,writePhase0Home,phase0Export,phase0Import,phase0Reh
 import {fromEvents} from './phase1/fixtures';
 let directory:string,home:string,legacy:string,service:CompatibleSyncService;
 const owner={role:'owner' as const,subject:'owner',reason:'isolated projection acceptance'};
-beforeEach(()=>{directory=mkdtempSync(join(tmpdir(),'phase4-projection-'));home=join(directory,'receiver');mkdirSync(home);legacy=join(directory,'legacy.db');writeFileSync(join(directory,'overrides.json'),'{}');vi.stubEnv('INCEPT_DASHBOARD_OVERRIDES_FILE',join(directory,'overrides.json'));vi.stubEnv('INCEPT_DASHBOARD_IMPORTS_FILE',legacy);vi.useFakeTimers();vi.setSystemTime(PHASE0_NOW);service=new CompatibleSyncService(join(directory,'sync.db'));});
+beforeEach(()=>{directory=mkdtempSync(join(tmpdir(),'phase4-projection-'));home=join(directory,'receiver');mkdirSync(join(home,'.incept'),{recursive:true});legacy=join(home,'.incept','dashboard-imports.db');writeFileSync(join(home,'overrides.json'),'{}');vi.stubEnv('INCEPT_DASHBOARD_HOME',home);vi.useFakeTimers();vi.setSystemTime(PHASE0_NOW);service=new CompatibleSyncService(join(directory,'sync.db'));});
 afterEach(()=>{service.close();rmSync(directory,{recursive:true,force:true});vi.useRealTimers();vi.restoreAllMocks();vi.unstubAllEnvs();});
 const comparable=(data:TokenDashboardData)=>({...data,updatedAt:undefined,sync:undefined,checkedAt:undefined,importsCheckedAt:undefined,importSignature:undefined,revalidating:undefined});
 it('controlled projection has zero complete DTO differences in 7d/30d/all, before and after exact adoption of overlapping v1 batches',async()=>{

@@ -38,7 +38,7 @@ describe('owner-approved rebase repair', () => {
     const fresh = fromEvents([event(scope.sessionId, 'a', BASE), event(scope.sessionId, 'b', BASE + 1000), event(scope.sessionId, 'c', BASE + 2000)], scope, undefined, 'fresh-rebase');
     const candidateFile = join(dir, 'rebase-candidate.json');
     writeFileSync(candidateFile, JSON.stringify({ header: fresh.header, records: fresh.records }));
-    const env = { INCEPT_SYNC_DATABASE_FILE: service.path, INCEPT_DASHBOARD_IMPORTS_FILE: join(dir, 'legacy.db'), INCEPT_DASHBOARD_HOME: dir };
+    const env = { INCEPT_SYNC_DATABASE_FILE: service.path, INCEPT_DASHBOARD_HOME: dir };
     const args = ['rebase-scope', `--candidate=${candidateFile}`, `--device=${scope.deviceId}`, `--source=${scope.source}`,
       `--session=${scope.sessionId}`, `--manifest=${fresh.header.manifest.manifestHash}`, `--expect-head=${baseline.manifest.manifestHash}`,
       '--owner-confirm=I_AM_THE_OWNER', '--reason=owner approved rebase'];

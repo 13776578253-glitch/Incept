@@ -78,6 +78,7 @@ export function loadLocalPricingMap(
   home: string,
   overrides: LocalOverrides = readLocalOverrides(),
   now = Date.now(),
+  commandCodeCatalogFile?: string,
 ): Map<string, UnitPricing> {
   const pricingMap = loadReferenceCatalogPrices(now);
 
@@ -140,7 +141,7 @@ export function loadLocalPricingMap(
     }
   }
 
-  for (const [model, prices] of loadCommandCodePricing(home)) pricingMap.set(model, prices);
+  for (const [model, prices] of loadCommandCodePricing(home, commandCodeCatalogFile)) pricingMap.set(model, prices);
   for (const [model, prices] of Object.entries(overrides.prices)) pricingMap.set(model, prices);
   for (const alias of Object.keys(overrides.aliases)) {
     const price = lookupPricing(pricingMap, canonicalModelName(alias, overrides.aliases));

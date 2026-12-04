@@ -1,0 +1,19 @@
+// CLI 转发器：用法与参数由 @incept/music/cli 定义并逐字保留；路径知识留在本脚本（决策 13）
+import { spawnSync } from 'node:child_process';
+import path from 'node:path';
+import process from 'node:process';
+import { fileURLToPath } from 'node:url';
+
+const projectRoot = path.resolve(fileURLToPath(new URL('../..', import.meta.url)));
+
+const quote = (value) => `"${String(value).replace(/"/g, '""')}"`;
+
+const command = [
+  'pnpm', '--filter', '@incept/music', 'exec', 'tsx', 'src/cli/manifest.ts',
+  '--env-file', quote(path.join(projectRoot, 'apps', 'web', '.env.local')),
+  ...process.argv.slice(2).map(quote),
+].join(' ');
+
+const result = spawnSync(command, { stdio: 'inherit', shell: true, cwd: projectRoot });
+
+process.exit(result.status ?? 1);
