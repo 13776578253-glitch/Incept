@@ -6,8 +6,8 @@ import { join } from 'node:path';
 vi.mock('server-only', () => ({}));
 import { SyncExecutor } from '@incept/dashboard/sync';
 import { createSyncHandler, type SyncBatchTimingLog } from '../controller';
-import { fromEvents } from '../../../../../../packages/dashboard/src/__tests__/phase1/fixtures';
-import { hash } from '../../../../../../packages/dashboard/src/adapters/local/imports/identity';
+import { fromEvents } from '@incept/dashboard/testing';
+import { hash } from '@incept/dashboard/sync/wire';
 
 const deviceId = '00000000-0000-4000-8000-000000000099';
 const ownerActor = { role: 'owner' as const, subject: 'owner', reason: 'timing test' };

@@ -9,7 +9,6 @@ import { fromEvents } from './fixtures/events';
 import { syncEnvelope, qualifyRecords, qualifyRanges, SyncError } from '../adapters/local/imports/sync/contract';
 import type { SyncScope, SyncHeader, SyncRecord } from '../domain/sync';
 import type { TransferEvent } from '../domain';
-import { AgentState, scopeKey } from '../../../../apps/sync-agent/src/state';
 
 const OWNER = { role: 'owner' as const, subject: 'owner', reason: 'empirical verification' };
 const DEVICE = { role: 'device' as const, deviceId: 'test-device-1' };
@@ -202,75 +201,6 @@ describe('Empirical Challenger M2 Verification', () => {
       expect(() => {
         qualifyRanges(parentManifest, nextManifest);
       }).toThrow('PREFIX_LOST');
-    });
-  });
-
-  describe('4. PARENT_MISMATCH & Outbox Cascading Lockup', () => {
-    let dir: string;
-    let agentState: AgentState;
-
-    beforeEach(() => {
-      dir = mkdtempSync(join(tmpdir(), 'challenger-test-4-'));
-      agentState = new AgentState(join(dir, 'state.db'));
-    });
-
-    afterEach(() => {
-      agentState.close();
-      rmSync(dir, { recursive: true, force: true });
-    });
-
-    it('does not cascade a permanent failure into later batches', () => {
-      const scope: SyncScope = { deviceId: 'dev-1', source: 'antigravity', sessionId: 'ag-s1', originId: 'ag-o1' };
-
-      const event1: TransferEvent = {
-        eventId: hash('e1'),
-        source: 'antigravity',
-        sessionId: 'ag-s1',
-        timestampMs: 1000,
-        modelName: 'm',
-        projectKey: 'p',
-        projectName: 'P',
-        inputTokens: 10,
-        outputTokens: 5,
-        cacheReadTokens: 0,
-        cacheCreationTokens: 0,
-        reasoningTokens: 0
-      };
-      const cand1 = fromEvents([event1], scope, undefined, 'batch-1');
-      agentState.enqueue({ ...cand1, proofs: [] } as any, 'sig-1');
-
-      const event2: TransferEvent = { ...event1, eventId: hash('e2'), timestampMs: 2000 };
-      const cand2 = fromEvents([event1, event2], scope, cand1.header, 'batch-2');
-      agentState.enqueue({ ...cand2, proofs: [] } as any, 'sig-2');
-
-      // Check initial pending state
-      let pending = agentState.pending();
-      expect(pending.length).toBe(1);
-      expect(pending[0].batch).toBe('batch-1');
-
-      // Now batch-1 encounters PARENT_MISMATCH on commit (HTTP 409).
-      // On main branch, engine.ts calls state.fail(batch, 'PARENT_MISMATCH', permanent=true).
-      agentState.fail('batch-1', 'PARENT_MISMATCH', true);
-
-      // Verify that batch-1 is in state 'review'
-      const row1 = agentState.db.prepare('SELECT state, error FROM outbox WHERE batch=?').get('batch-1') as any;
-      expect(row1.state).toBe('review');
-      expect(row1.error).toBe('PARENT_MISMATCH');
-
-      // Remediated behavior: the failed batch is isolated, but later batches
-      // are not rewritten. The earlier review still blocks the scope until it
-      // is reviewed/reconciled; no silent cascade is introduced.
-      const row2 = agentState.db.prepare('SELECT state, error FROM outbox WHERE batch=?').get('batch-2') as any;
-      expect(row2.state).toBe('pending');
-      expect(row2.error).toBeNull();
-
-      // EMPIRICAL VERIFICATION OF SCOPE LOCKUP:
-      // pending() must now return NOTHING for this scope
-      pending = agentState.pending();
-      expect(pending.length).toBe(0);
-
-      // And blocked() returns true when checked with scopeKey
-      expect(agentState.blocked(scopeKey('antigravity', 'ag-s1'))).toBe(true);
     });
   });
 

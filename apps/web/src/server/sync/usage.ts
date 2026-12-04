@@ -4,7 +4,7 @@ import {dashboardUsageGet} from '@incept/dashboard/next';
 import {overlayDeviceReportedUsage,readDashboardSnapshot,trustedDashboardEnabled} from '@incept/dashboard/adapters';
 import {usageRanges,type UsageRange,type TokenDashboardData} from '@incept/dashboard/domain';
 import type {SyncExecutor} from '@incept/dashboard/sync';
-import {hash} from '../../../../../packages/dashboard/src/adapters/local/imports/identity';
+import {hash} from '@incept/dashboard/sync/wire';
 class SnapshotUpdatingError extends Error {
   constructor(readonly targetRevision:number,readonly publishedRevision:number,readonly retryAfterSeconds=3){super('SNAPSHOT_UPDATING');}
 }

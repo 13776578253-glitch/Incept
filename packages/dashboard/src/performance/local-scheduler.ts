@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { performanceDatabaseFile } from './store';
 
-type Scheduler = { file: string; home: string; entry: { file: string; modifiedAt: number }; worker?: Worker; pending: boolean;
+type Scheduler = { file: string; home: string; owner: string; entry: { file: string; modifiedAt: number }; worker?: Worker; pending: boolean;
   next?: ReturnType<typeof setTimeout>; deadline?: ReturnType<typeof setTimeout> };
 const stateKey = Symbol.for('incept.dashboard.performance.scheduler');
 const host = globalThis as Record<PropertyKey, unknown>;
@@ -32,7 +32,7 @@ function closeWorker(state: Scheduler) {
 function collect(state: Scheduler) {
   if (!state.worker) {
     const worker = Reflect.construct(Worker, [state.entry.file, {
-      workerData: { home: state.home, file: state.file },
+      workerData: { home: state.home, file: state.file, owner: state.owner },
       resourceLimits: { maxOldGenerationSizeMb: 512 },
     }]) as Worker;
     state.worker = worker;
@@ -68,7 +68,7 @@ function scheduleNext(state: Scheduler) {
   state.next.unref();
 }
 
-export function startLocalPerformanceCollection() {
+export function startLocalPerformanceCollection(owner = 'owner') {
   const config = process.env.INCEPT_PERFORMANCE_LOCAL_COLLECTION;
   if (config !== '1' && (config === '0' || process.env.NODE_ENV !== 'development')) return false;
   const home = resolve(process.env.INCEPT_PERFORMANCE_LOCAL_HOME ?? process.env.INCEPT_DASHBOARD_HOME ?? homedir());
@@ -76,12 +76,14 @@ export function startLocalPerformanceCollection() {
   const entry = workerFile();
   if (!entry) return false;
   const previous = host[stateKey] as Scheduler | undefined;
-  if (previous?.file === file && previous.home === home && previous.entry?.modifiedAt === entry.modifiedAt) return previous.pending;
+  if (previous?.file === file && previous.home === home && previous.owner === owner && previous.entry?.modifiedAt === entry.modifiedAt) {
+    return previous.pending;
+  }
   if (previous) {
     clearTimeout(previous.next);
     closeWorker(previous);
   }
-  const state: Scheduler = { home, file, entry, pending: false };
+  const state: Scheduler = { home, file, owner, entry, pending: false };
   host[stateKey] = state;
   collect(state);
   return state.pending;

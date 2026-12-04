@@ -7,26 +7,33 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {createHash,randomBytes,randomUUID} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
-import {PrismaClient} from '../../../../../../packages/db/generated/client/index.js';
+import {PrismaClient,prisma} from '@incept/db';
 vi.mock('server-only',()=>({}));
 import {SyncExecutor,SyncTransportError} from '@incept/dashboard/sync';
-import {prisma} from '@incept/db';
 import {authenticateAgent,manageAgentDevices,hashAgentToken,requireAgentCredentialVersion} from '@incept/db/agent';
 import {requireRecentOwnerSession} from '@incept/db/owner';
 import {createSyncHandler} from '../controller';
 import {DeviceRequestLimiter,HTTP_LIMITS} from '../http';
-import {fromEvents} from '../../../../../../packages/dashboard/src/__tests__/phase1/fixtures';
-import {hash} from '../../../../../../packages/dashboard/src/adapters/local/imports/identity';
-import {stableJson} from '../../../../../../packages/dashboard/src/adapters/local/imports/identity';
-import {CompatibleSyncService} from '../../../../../../packages/dashboard/src/adapters/local/imports/sync/legacy';
-import {readSyncView} from '../../../../../../packages/dashboard/src/adapters/local/imports/sync/read';
-import {ImportStore} from '../../../../../../packages/dashboard/src/adapters/local/imports/store';
-import {loadImportedEvents} from '../../../../../../packages/dashboard/src/adapters/local/imports/layer';
-import {rollbackImport} from '../../../../../../packages/dashboard/src/adapters/local/imports/service';
-import {dateWindow,TRANSFER_SOURCES} from '../../../../../../packages/dashboard/src/domain';
-import {summarizeUsageEvents} from '../../../../../../packages/dashboard/src/adapters/local/aggregation/summarize';
-import {applyCommandCodeQuota} from '../../../../../../packages/dashboard/src/adapters/local/pricing-schedule';
-import {PHASE0_NOW,PHASE0_AT,writePhase0Home,writePhase0Pricing,phase0Export,phase0Rehash,phase0Import} from '../../../../../../packages/dashboard/src/__tests__/fixtures/sync-agent-phase0';
+import {hash,stableJson} from '@incept/dashboard/sync/wire';
+import {dateWindow,TRANSFER_SOURCES} from '@incept/dashboard/domain';
+import {summarizeUsageEvents,applyCommandCodeQuota} from '@incept/dashboard/usage';
+import {
+  fromEvents,
+  CompatibleSyncService,
+  readSyncView,
+  ImportStore,
+  loadImportedEvents,
+  rollbackImport,
+  capacityState,
+  guardCapacity,
+  PHASE0_NOW,
+  PHASE0_AT,
+  writePhase0Home,
+  writePhase0Pricing,
+  phase0Export,
+  phase0Rehash,
+  phase0Import,
+} from '@incept/dashboard/testing';
 const url=process.env.INCEPT_SYNC_TEST_DATABASE_URL;
 let home:string,executor:SyncExecutor,server:Server,base:string,sessionId:string,otherSessionId:string,browserToken:string;
 let credential:{id:string;token:string},second:{id:string;token:string};
@@ -149,7 +156,6 @@ suite('queued request revalidates a revoked credential before Worker dispatch',a
   await manageAgentDevices(sessionId,'revoke',{id});release();await hold;expect((await request).status).toBe(401);
 });
 suite('capacity simulation, staging TTL and restart recover from SQLite without losing receipts',async()=>{
-  const {capacityState,guardCapacity}=await import('../../../../../../packages/dashboard/src/sync/capacity');
   const db=new DatabaseSync(join(home,'sync.db'));
   const state=capacityState(join(home,'sync.db'),db,undefined,1024);expect(state.disk).toBe('reject-new-staging');expect(()=>guardCapacity(state)).toThrow('INSUFFICIENT_STORAGE');
   db.prepare('UPDATE sync_staging SET expires_at=? WHERE batch_id=?').run(Date.now()-1,'ordered');db.close();
@@ -186,10 +192,10 @@ suite('seven-source HTTP adoption, resumable Worker migration and v1 rollback ha
   writePhase0Home(home);writePhase0Pricing(home);const original=phase0Export(home);
   const bundle=phase0Rehash({...original,device:{...original.device,id:credential.id,label:'Parity device'},events:[PHASE0_NOW-45*86400000,PHASE0_NOW-15*86400000,PHASE0_AT].flatMap((at,i)=>original.events.map(event=>({...event,eventId:hash([i,event.eventId]),timestampMs:at})))});
   const first=phase0Import(bundle,legacyPath);phase0Import(phase0Rehash({...bundle,exportId:randomUUID()}),legacyPath);
-  expect((await executor.execute<{processed:number}>({op:'migrate',sourcePath:legacyPath,maxBatches:1,actor:ownerActor})).processed).toBe(1);
-  expect((await executor.execute<{processed:number}>({op:'migrate',sourcePath:legacyPath,maxBatches:1,actor:ownerActor})).processed).toBe(1);
-  expect((await executor.execute<{processed:number}>({op:'migrate',sourcePath:legacyPath,maxBatches:1,actor:ownerActor})).processed).toBe(0);
   const verifier=new CompatibleSyncService(path),store=new ImportStore(legacyPath),batches=store.batches();store.close();
+  expect(verifier.migrateV1(legacyPath,ownerActor,1)).toBe(1);
+  expect(verifier.migrateV1(legacyPath,ownerActor,1)).toBe(1);
+  expect(verifier.migrateV1(legacyPath,ownerActor,1)).toBe(0);
   const normalize=(value:unknown):unknown=>Array.isArray(value)?value.map(normalize).sort((a,b)=>stableJson(a).localeCompare(stableJson(b),'en')):value&&typeof value==='object'?Object.fromEntries(Object.entries(value).map(([key,row])=>[key,key==='source'&&typeof row==='string'&&row.includes(' / ')?row.split(' / ').sort().join(' / '):normalize(row)])):value;
   const old=loadImportedEvents([],new Map(),{},legacyPath).events.map(applyCommandCodeQuota);
   const summary=(rows:typeof old,range:'7d'|'30d'|'all')=>{const window=dateWindow(range,PHASE0_NOW,rows.map(row=>row.dateKey).sort()[0]);return summarizeUsageEvents(rows.filter(row=>row.dateKey>=window.from&&row.dateKey<=window.to),home,new Map(),PHASE0_AT,window);};
@@ -198,10 +204,10 @@ suite('seven-source HTTP adoption, resumable Worker migration and v1 rollback ha
     parity();for(const source of TRANSFER_SOURCES){const events=bundle.events.filter(row=>row.source===source),scope={deviceId:credential.id,source,sessionId:events[0].sessionId,originId:'parity-'+source};
       expect((await http('/devices/'+credential.id+'/scopes','POST',{source,sessionId:scope.sessionId,originId:scope.originId},'',ownerHeaders())).status).toBe(200);
       const c=fromEvents(events,scope,undefined,'adopt-'+source);expect((await http('/batches','POST',{header:c.header})).status).toBe(200);expect((await http('/batches/'+c.header.batchId+'/pages/0','PUT',{records:c.records})).status).toBe(200);
-      for(const batch of batches)await executor.execute({op:'adopt',header:c.header,batch:batch.receipt.id,actor:ownerActor});
+      for(const batch of batches)verifier.adopt(c.header,batch.receipt.id,ownerActor);
       expect((await http('/batches/'+c.header.batchId+'/commit','POST')).status).toBe(200);parity();
     }
-    rollbackImport(first.id,legacyPath);await executor.execute({op:'migrate',sourcePath:legacyPath,maxBatches:1,actor:ownerActor});parity();
+    rollbackImport(first.id,legacyPath);verifier.migrateV1(legacyPath,ownerActor,1);parity();
     expect(readSyncView(verifier).events.length).toBe(bundle.events.length);
   }finally{verifier.close();}
 },30_000);

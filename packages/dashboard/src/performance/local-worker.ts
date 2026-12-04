@@ -3,7 +3,7 @@ import { collectLocalPerformance } from './local';
 import { ingestPerformance } from './store';
 import { isPerformanceObservation } from './types';
 
-const { home, file } = workerData as { home: string; file: string };
+const { home, file, owner = 'owner' } = workerData as { home: string; file: string; owner?: string };
 let previous = new Map<string, string>();
 
 parentPort?.on('message', () => {
@@ -17,7 +17,7 @@ parentPort?.on('message', () => {
       return evidence !== previous.get(key);
     });
     // The first backfill is idempotent. Later cycles write only added or amended samples.
-    const count = ingestPerformance(changed, 'local', 'owner', file);
+    const count = ingestPerformance(changed, 'local', owner, file);
     previous = next;
     parentPort?.postMessage({ count });
   } catch {

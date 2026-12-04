@@ -4,7 +4,7 @@ import {createServer as httpServer,type IncomingMessage,type ServerResponse} fro
 import {createServer as httpsServer} from 'node:https';
 import {randomUUID} from 'node:crypto';
 import ws,{type Socket} from 'next/dist/compiled/ws';
-import {RpcVerifier,rpcCall,RpcError} from '../../../packages/dashboard/src/sync/rpc';
+import {RpcVerifier,rpcCall,RpcError} from '@incept/dashboard/sync/rpc';
 type Identity={deviceId:string;version:number;policyHash:string;job?:{id:string;expiresAt:string}};
 type Connection={socket:Socket;identity:Identity;alive:boolean;id:string;reported?:{lastCollectedAt?:string;lastReportAt?:string;activity?:string}};
 export type GatewayOptions={webBase:string;secret:string;heartbeatMs?:number;maxConnections?:number;tls?:{key:Buffer;cert:Buffer}};

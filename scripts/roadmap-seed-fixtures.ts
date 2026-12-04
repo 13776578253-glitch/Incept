@@ -5,7 +5,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import type { Roadmap, RoadmapEntry } from '../packages/roadmap/src/domain';
+import type { Roadmap, RoadmapEntry } from '@incept/roadmap/domain';
 
 const projectRoot = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 

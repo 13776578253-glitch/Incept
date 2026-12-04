@@ -52,7 +52,3 @@ export type SyncHeader = { batchId: string; manifest: SyncManifest; basis: SyncB
 export type SyncActor = { role: 'device'; deviceId: string } | { role: 'owner'; subject: string; reason: string };
 export type SyncReceipt = { batchId: string; payloadHash: string; generationId: string; manifestHash: string; dataRevision: number;
   status: 'committed' | 'review-required'; outcome: 'inserted' | 'updated' | 'unchanged' | 'conflict'; code: string };
-export type SyncConflict = 'INCOMPLETE_READ' | 'PREFIX_LOST' | 'ROTATION_UNVERIFIED' | 'WEAK_REVISION_REVIEW_REQUIRED'
-  | 'NATIVE_ANCHOR_CHANGED' | 'REVISION_ENVELOPE_CHANGED' | 'DB_REPLACED_UNVERIFIED' | 'SOURCE_REVISION_UNVERIFIED'
-  | 'CODEX_COUNTER_INVALID' | 'PARENT_MISMATCH' | 'SCOPE_MISMATCH' | 'V1_ADOPTION_REVIEW_REQUIRED'
-  | 'ROLLED_BACK_LINEAGE' | 'EXPLICIT_OWNER_REQUIRED' | 'UNSUPPORTED_EVIDENCE';

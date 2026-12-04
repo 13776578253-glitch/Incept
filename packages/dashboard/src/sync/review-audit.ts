@@ -130,8 +130,12 @@ export function auditAcceptedReviews(db: DatabaseSync, options: { id?: number; i
     if (!unprovable.length) {
       try { qualifyRanges(parentManifest, manifest); stages.range = { ok: true }; }
       catch (error) { stages.range = { ok: false, code: codeOf(error) }; }
-      try { qualifyRecords(current, records, manifest); stages.records = { ok: true }; }
-      catch (error) { stages.records = { ok: false, code: codeOf(error) }; }
+      if (!members.sequenceHash) {
+        stages.records = { ok: false, code: 'SEQUENCE_HASH_MISMATCH' };
+      } else {
+        try { qualifyRecords(current, records, manifest); stages.records = { ok: true }; }
+        catch (error) { stages.records = { ok: false, code: codeOf(error) }; }
+      }
       const total = records.reduce((sum, record) => sum + tokenCount(record), 0);
       stages.tokens = Number.isSafeInteger(total) ? { ok: true } : { ok: false, code: 'TOKEN_TOTAL_OVERFLOW' };
       const usage = manifest.ranges.length === 1 ? manifest.ranges[0].commitment : undefined;

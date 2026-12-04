@@ -7,6 +7,26 @@
       "types": "./src/sync/index.ts",
       "default": "./src/sync/index.ts"
     },
+    "./sync/wire": {
+      "types": "./src/sync/wire-export.ts",
+      "default": "./src/sync/wire-export.ts"
+    },
+    "./sync/rpc": {
+      "types": "./src/sync/rpc-export.ts",
+      "default": "./src/sync/rpc-export.ts"
+    },
+    "./capture": {
+      "types": "./src/agent/capture.ts",
+      "default": "./src/agent/capture.ts"
+    },
+    "./usage": {
+      "types": "./src/usage-export.ts",
+      "default": "./src/usage-export.ts"
+    },
+    "./testing": {
+      "types": "./src/testing/index.ts",
+      "default": "./src/testing/index.ts"
+    },
     "./endpoints": {
       "types": "./src/endpoints.ts",
       "default": "./src/endpoints.ts"
@@ -34,6 +54,10 @@
     "./performance": {
       "types": "./src/performance/index.ts",
       "default": "./src/performance/index.ts"
+    },
+    "./performance/local": {
+      "types": "./src/performance/local/index.ts",
+      "default": "./src/performance/local/index.ts"
     },
     "./performance/types": {
       "types": "./src/performance/types.ts",

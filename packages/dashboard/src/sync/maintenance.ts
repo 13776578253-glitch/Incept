@@ -130,6 +130,26 @@ async function compare(service:CompatibleSyncService,home:string,legacyPath:stri
 }
 function legacyState(path:string){if(!existsSync(path))return hash([]);const db=new DatabaseSync(path,{readOnly:true});try{return hash(db.prepare('SELECT id,checksum,receipt FROM batches ORDER BY id').all().map(row=>[row.id,row.checksum,JSON.parse(String(row.receipt)).status]));}finally{db.close();}}
 
+function sliceSyncPages<T>(records: readonly T[]): Array<{ offset: number; page: T[] }> {
+  const pages: Array<{ offset: number; page: T[] }> = [];
+  let offset = 0;
+  while (offset < records.length) {
+    const page: T[] = [];
+    let bytes = 2;
+    while (offset + page.length < records.length && page.length < SYNC_LIMITS.pageRecords) {
+      const record = records[offset + page.length];
+      const size = Buffer.byteLength(JSON.stringify(record)) + (page.length ? 1 : 0);
+      if (bytes + size > SYNC_LIMITS.pageBytes) break;
+      page.push(record);
+      bytes += size;
+    }
+    requireSync(page.length > 0, 'PAGE_BYTE_LIMIT');
+    pages.push({ offset, page });
+    offset += page.length;
+  }
+  return pages;
+}
+
 function ranges(option:Options):UsageRange[]{
   const selected=typeof option.range==='string'?option.range:'all-windows';
   if(selected==='all-windows')return ['7d','30d','all'];
@@ -354,7 +374,9 @@ export async function runMaintenance(argv=process.argv.slice(2),env=process.env)
       if(claims.some(row=>JSON.parse(String(row.scope_json)).deviceId!==scope.deviceId))throw new MaintenanceError('ORIGIN_OWNERSHIP_CONFLICT');
       service.register(candidate.header.manifest.scope,'Owner-approved historical origin',actor);service.begin(candidate.header,actor);
       let offset=Number(service.db.prepare('SELECT next_offset FROM sync_staging WHERE device_id=? AND batch_id=?').get(candidate.header.manifest.scope.deviceId,candidate.header.batchId)?.next_offset??0);
-      while(offset<candidate.records.length){const page=candidate.records.slice(offset,offset+100);service.stage(candidate.header.manifest.scope.deviceId,candidate.header.batchId,offset,page,actor);offset+=page.length;}
+      for(const chunk of sliceSyncPages(candidate.records.slice(offset))){
+        service.stage(candidate.header.manifest.scope.deviceId,candidate.header.batchId,offset+chunk.offset,chunk.page,actor);
+      }
       for(const batch of batches)service.adopt(candidate.header,batch,actor,command==='adopt-reviewed'?'owner-reviewed':'exact');
       const receipt=service.commit(candidate.header.manifest.scope.deviceId,candidate.header.batchId,actor);
       if(receipt.status==='committed')admit();
@@ -385,7 +407,9 @@ export async function runMaintenance(argv=process.argv.slice(2),env=process.env)
       const manifest=makeManifest({...body,scope,ranges,basisHash:hash(basis),mappingsHash:hash(mappings),epoch:head!.epoch+1,
         parent:{generationId:head!.generationId,manifestHash:head!.manifestHash},intent:'rebase'});
       const header={batchId:candidate.header.batchId,basis,mappings,manifest};
-      validateHeader(header);for(let i=0;i<candidate.records.length;i+=500)validateRecords(candidate.records.slice(i,i+500),header);
+      const stagedPages = sliceSyncPages(candidate.records);
+      validateHeader(header);
+      for (const chunk of stagedPages) validateRecords(chunk.page, header);
       const state=service.db.prepare('SELECT fenced FROM sync_scopes WHERE scope_id=?').get(id) as {fenced:number}|undefined;
       const others=Number(service.db.prepare('SELECT TOTAL(token_total) n FROM sync_scopes WHERE scope_id!=?').get(id)!.n);
       const evidence=validateEvidence({manifest,records:candidate.records,current:service.current(id),parent:service.parent(id),fenced:!!state?.fenced,
@@ -393,7 +417,7 @@ export async function runMaintenance(argv=process.argv.slice(2),env=process.env)
       const plan={ok:true,dryRun:options.apply!==true,scopeId:id,oldHead:head!.manifestHash,newHead:manifest.manifestHash,newGeneration:manifest.generationId,records:candidate.records.length,tokenTotal:evidence.tokenTotal,commitment:ranges.map(range=>range.commitment??null)};
       if(options.apply!==true)return plan;
       service.begin(header,actor);
-      for(let offset=0;offset<candidate.records.length;offset+=500)service.stage(scope.deviceId,header.batchId,offset,candidate.records.slice(offset,offset+500),actor);
+      for (const chunk of stagedPages) service.stage(scope.deviceId, header.batchId, chunk.offset, chunk.page, actor);
       const receipt=service.commit(scope.deviceId,header.batchId,actor);
       if(receipt.status!=='committed')throw new MaintenanceError('REBASE_REVIEW_REQUIRED:'+receipt.code);
       service.audit('owner-repair-rebase',id,manifest.manifestHash,actor);
@@ -405,7 +429,8 @@ export async function runMaintenance(argv=process.argv.slice(2),env=process.env)
     try{
       if(!Number.isSafeInteger(id)||id<1)throw new MaintenanceError('INVALID_REVIEW_ID');
       const page=service.reviewPage(id,0,500,actor);
-      return {ok:true,id,source:page.header.manifest.scope.source,sessionSummary:hash([page.header.manifest.scope.source,page.header.manifest.scope.sessionId]).slice(0,12),code:page.code,recordCount:page.nextOffset,hasMore:page.records.length===500};
+      const totalRecords=Number(page.header.manifest.recordCount);
+      return {ok:true,id,source:page.header.manifest.scope.source,sessionSummary:hash([page.header.manifest.scope.source,page.header.manifest.scope.sessionId]).slice(0,12),code:page.code,recordCount:totalRecords,pageCount:page.records.length,hasMore:page.nextOffset<totalRecords};
     }finally{service.close();}
   }
   if(command==='resolve-review'){

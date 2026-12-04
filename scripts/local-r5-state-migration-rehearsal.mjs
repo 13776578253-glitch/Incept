@@ -68,7 +68,7 @@ export async function rehearseStateMigration({formalDirectory,v4Directory,accept
   const v4Config=parse(readFileSync(join(v4Directory,'config.json'),'utf8'));
   assert.equal(formalConfig.deviceId,v4Config.deviceId,'DEVICE_ID_MISMATCH');assert.equal(config.deviceId,v4Config.deviceId,'DEVICE_ID_MISMATCH');
   const before=sources.slice(0,2).map(fingerprint);
-  const library=Object.keys(hooks).length?hooks:await import('../apps/sync-agent/dist/library.mjs');
+  const library=Object.keys(hooks).length?hooks:await import('@incept/sync-agent/library');
   mkdirSync(target,{recursive:false,mode:0o700});await library.protectDirectory(target);
   const archive=join(target,'archive');mkdirSync(archive,{mode:0o700});
   const snapshots=[];

@@ -8,7 +8,6 @@ import {dateWindow,type TokenDashboardData,type UsageRange} from '../domain';
 import {summarizeUsageEvents} from '../adapters/local/aggregation/summarize';
 import {loadLocalPricingMap} from '../adapters/local/pricing';
 import {readLocalOverrides} from '../adapters/local/overrides';
-import {applyCommandCodeQuota} from '../adapters/local/pricing-schedule';
 import {collectCommandCodeEvents} from '../adapters/local/collectors/commandcode';
 import {collectAiusageAndRawAgentEvents} from '../adapters/local/collectors/agents';
 import {normalizeFile} from '../adapters/local/collectors/common';
@@ -45,7 +44,6 @@ export function projectionAllRanges(
   const order=(event:typeof view.events[number],index:number):[number,number]=>event.importBatchId?(positions.get(JSON.stringify([event.importBatchId,event.eventId]))??sessionPositions.get(JSON.stringify([event.importBatchId,event.sourceId,event.sessionId]))??[Number.MAX_SAFE_INTEGER,index]):[0,index];
   const fallbackSet=new Set(agents.fallbackEvents);
   const eligible=view.events.map((event,index)=>({event,order:order(event,index)})).sort((a,b)=>a.order[0]-a.order[0]||a.order[1]-b.order[1]).map(r=>r.event).filter(r=>r.timestampMs<=now);
-  const quotaAdjusted=eligible.map(event=>({raw:event,adjusted:applyCommandCodeQuota(event)}));
   const first=eligible.map(r=>r.dateKey).sort()[0];
   const lastCommitted=Number(service.db.prepare('SELECT MAX(committed_at) at FROM sync_receipt_clock').get()?.at??0);
   const legacyImported=service.db.prepare("SELECT MAX(json_extract(receipt_json,'$.importedAt')) at FROM sync_legacy_batches WHERE status='active'").get()?.at;
@@ -58,11 +56,10 @@ export function projectionAllRanges(
   const output:Partial<Record<UsageRange,TokenDashboardData>>={};
   for(const range of ranges){
     const window=dateWindow(range,now,first);
-    const matched=quotaAdjusted.filter(item=>item.adjusted.dateKey>=window.from&&item.adjusted.dateKey<=window.to);
-    const selected=matched.map(item=>item.adjusted);
+    const selected=eligible.filter(event=>event.dateKey>=window.from&&event.dateKey<=window.to);
     const data=summarizeUsageEvents(selected,home,view.pricing,updatedAt,window);
     for(const source of data.sources){
-      const modes=new Set(matched.filter(item=>item.adjusted.sourceId===source.sourceId).map(item=>item.adjusted.deviceId?'imported' as const:fallbackSet.has(item.raw)?'indexed' as const:'native' as const));
+      const modes=new Set(selected.filter(event=>event.sourceId===source.sourceId).map(event=>event.deviceId?'imported' as const:fallbackSet.has(event)?'indexed' as const:'native' as const));
       source.collectionMode=modes.size>1?'mixed':[...modes][0];
     }
     output[range]={...data,range,checkedAt,collectionIssues,sync:{...syncMeta}};

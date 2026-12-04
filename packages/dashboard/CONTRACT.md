@@ -26,7 +26,7 @@
   - 完整健康的会话可在后续采集自动准入并保留隔离审计历史。
   - 尚无完整历史 head 的隔离会话，可经显式 `recover-session --after <已核实锚点>` 限定仅接纳锚点之后的合法相邻差值，边界保存在私有 RangeProof，严禁补造缺失 Token。
   - **已接纳完整会话的 head 不可被改解释为截断范围**；历史删减、父版冲突、歧义修订或 v1 重叠必须进入 `review`，保留旧 generation，禁止任何绕过栅栏的“清空重试”。
-- **Auto-review 政策**：可靠分类仅来自精确模型标识或私有 `autoReviewSessions` 清单（仓库不硬编码真实会话 ID）。已确认会话使用 `last_token_usage` 实测差值并统一记为 `codex-auto-review-unpriced`（`missingPricing=true`、`apiEquivalentCost=null`），不按免费定价。
+- **Auto-review 政策**：可靠分类仅来自精确模型标识或私有 `autoReviewSessions` 清单（仓库不硬编码真实会话 ID）。已确认会话使用 `last_token_usage` 实测差值并统一记为 `codex-auto-review-unpriced`（`missingPricing=true`），不按免费定价。
 - **报告与差值语义**：
   - `outcome`：`complete_success` / `partial_success`（存在历史隔离或局部阻塞，即便本轮 `sent=0`）/ `no_change` / `source_failed`（来源级失败或全部会话隔离）。
   - `newTokens` 为相对 `lineage_tokens` 已确认总量的增量，`uploadedTokens` 为整批观测量，不将历史整批 Token 重复记为本轮新增。

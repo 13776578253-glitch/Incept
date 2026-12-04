@@ -1,10 +1,8 @@
 import {DatabaseSync} from 'node:sqlite';
 import {mkdirSync} from 'node:fs';
 import {join} from 'node:path';
-import {hash} from '../../../packages/dashboard/src/adapters/local/imports/identity';
-import {SYNC_LIMITS,validateHeader} from '../../../packages/dashboard/src/adapters/local/imports/sync/contract';
-import type {SyncReceipt,SyncScope} from '../../../packages/dashboard/src/domain/sync';
-import type {ParentCapture,SessionIsolation,RecoveryRange,buildCandidate} from '../../../packages/dashboard/src/agent/capture';
+import {hash, SYNC_LIMITS, validateHeader, type SyncReceipt, type SyncScope} from '@incept/dashboard/sync/wire';
+import type {ParentCapture,SessionIsolation,RecoveryRange,buildCandidate} from '@incept/dashboard/capture';
 export type Candidate=ReturnType<typeof buildCandidate>;
 export type HistoricalSealDecision={deviceId:string;manifestHash:string;generationId:string;receipt:SyncReceipt;reason:string;owner:{subject:string;decisionId:string};disposition?:'sealed'|'isolated'};
 export type HistoricalSeal=HistoricalSealDecision&{scope:string;source:ParentCapture['header']['manifest']['scope']['source'];sessionId:string;parentHash:string;proofHash:string;signature:string};

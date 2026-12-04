@@ -6,7 +6,7 @@ import {mkdtempSync,rmSync,mkdirSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 vi.mock('server-only',()=>({}));
-import {writePhase0Source,writePhase0Pricing} from '../../../../../../packages/dashboard/src/__tests__/fixtures/sync-agent-phase0';
+import {writePhase0Source,writePhase0Pricing} from '@incept/dashboard/testing';
 const base=process.env.INCEPT_FULLSITE_PHASE4_URL,app=process.env.INCEPT_FULLSITE_PHASE4_APP_CONTAINER;
 const real=base&&app?it:it.skip,root=resolve(import.meta.dirname,'../../../../../..'),cli=join(root,'apps/sync-agent/dist/agent.mjs');
 async function subprocess(bin:string,args:string[],input?:string){const p=spawn(bin,args,{windowsHide:true,stdio:['pipe','pipe','pipe']});let stdout='';p.stdout.on('data',b=>stdout+=String(b));p.stderr.resume();p.stdin.end(input??'');const code=await new Promise<number|null>(yes=>p.once('exit',yes));if(code)throw Error('SUBPROCESS_FAILED');return stdout;}

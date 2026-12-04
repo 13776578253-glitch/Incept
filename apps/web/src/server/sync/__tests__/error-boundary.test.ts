@@ -4,7 +4,7 @@ import {mkdtempSync,rmSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {tmpdir} from 'node:os';
 import {pathToFileURL} from 'node:url';
-import {createRequire} from 'node:module';
+import {build} from 'esbuild';
 import {AgentAuthError} from '@incept/db/agent';
 import {SyncTransportError,type SyncExecutor} from '@incept/dashboard/sync';
 import {createSyncHandler} from '../controller';
@@ -17,9 +17,8 @@ const handler=(executor:SyncExecutor,authenticate=async()=>identity)=>createSync
 const broken=(error:unknown)=>({execute:async()=>{throw error;}} as unknown as SyncExecutor);
 beforeAll(async()=>{
   home=mkdtempSync(join(tmpdir(),'sync-error-boundary-'));
-  const {build}=createRequire(resolve('../../packages/dashboard/package.json'))('esbuild');
   const outfile=join(home,'independent-executor.mjs');
-  await build({entryPoints:[resolve('../../packages/dashboard/src/sync/index.ts')],outfile,bundle:true,platform:'node',format:'esm',target:'node24'});
+  await build({stdin:{contents:"export * from '@incept/dashboard/sync';",resolveDir:import.meta.dirname,loader:'ts'},outfile,bundle:true,platform:'node',format:'esm',target:'node24'});
   // An independently bundled executor models the shared instance created by another Next route.
   foreign=await import(/* @vite-ignore */ pathToFileURL(outfile).href);
 });

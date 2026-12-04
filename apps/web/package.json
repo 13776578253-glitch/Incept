@@ -31,6 +31,7 @@
     "shiki": "4.3.1"
   },
   "devDependencies": {
+    "@incept/sync-agent": "workspace:*",
     "@tailwindcss/postcss": "^4",
     "@testing-library/jest-dom": "^7.0.1",
     "@testing-library/react": "^16.3.3",
@@ -39,6 +40,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^6.1.1",
+    "esbuild": "^0.27.7",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "jsdom": "^30.1.0",

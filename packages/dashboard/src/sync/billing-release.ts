@@ -192,7 +192,7 @@ export async function publishPricingRules(options: PublishOptions) {
   const loaded = loadBillingRules(rules);
   const currentAlgorithm = bytesDigest(algorithm);
   const nextAlgorithm = options.rollbackAlgorithm ?? currentAlgorithm;
-  if (previous?.digest === loaded.digest && (!options.rollback || previous.algorithm === nextAlgorithm)) {
+  if (previous?.digest === loaded.digest && previous.algorithm === nextAlgorithm) {
     return { status: 'unchanged' as const, id: previous.id };
   }
   if (approval.kind === 'policy' && !previous) throw Error('PRICING_BOOTSTRAP_REQUIRES_OWNER');

@@ -62,8 +62,8 @@ async function main() {
     envUpdates.INCEPT_AUTH_ENCRYPTION_KEY = generatedKey;
   }
 
-  const { prisma } = await import('../packages/db/src/client');
-  const { createTotpSecret, encryptTotp, hashPassword } = await import('../packages/db/src/owner/security');
+  const { prisma } = await import('@incept/db');
+  const { createTotpSecret, encryptTotp, hashPassword } = await import('@incept/db/owner/security');
 
   try {
     const dbCheck = await prisma.$queryRaw<Array<{ name: string }>>`SELECT current_database() AS name`;

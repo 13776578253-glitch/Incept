@@ -2,15 +2,13 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { prisma } from '../packages/db/src/client';
-import { importDocsArticleDraft, confirmDocsImportDraft } from '../packages/db/src/docs';
-import type { DocsImportWriteSource } from '../packages/db/src/docs/import';
-import { emptyDashboard } from '../packages/dashboard/src/domain';
-import { saveDashboardSnapshot } from '../packages/dashboard/src/adapters/runtime/snapshot-store';
+import { prisma } from '@incept/db';
+import { importDocsArticleDraft, confirmDocsImportDraft, type DocsImportWriteSource } from '@incept/db/docs';
+import { emptyDashboard } from '@incept/dashboard/domain';
+import { saveDashboardSnapshot, ImportStore } from '@incept/dashboard/usage';
 import { DatabaseSync } from 'node:sqlite';
-import { ImportStore } from '../packages/dashboard/src/adapters/local/imports/store';
-import { initializeOwner, startOwnerLogin, completeOwnerChallenge, issueLoginApproval } from '../packages/db/src/owner';
-import { totpAt } from '../packages/db/src/owner/security';
+import { initializeOwner, startOwnerLogin, completeOwnerChallenge, issueLoginApproval } from '@incept/db/owner';
+import { totpAt } from '@incept/db/owner/security';
 
 // This fixture runner must never target the developer's or production database.
 assert.equal(process.env.INCEPT_TEST_DEPLOYMENT, '1');
@@ -215,7 +213,7 @@ async function http() {
 async function restoreCheck() {
   const fixture = await state();
   const account = await prisma.ownerAccount.findUniqueOrThrow({ where: { id: 'owner' } });
-  const { decryptTotp, verifyPassword } = await import('../packages/db/src/owner/security');
+  const { decryptTotp, verifyPassword } = await import('@incept/db/owner/security');
   assert.ok(await verifyPassword(fixture.ownerPassword, account.passwordHash));
   assert.equal(decryptTotp(account.totpCiphertext!), fixture.ownerTotp);
   assert.equal(await prisma.ownerRecoveryCode.count(), 8);

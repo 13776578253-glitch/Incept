@@ -46,8 +46,8 @@ async function main() {
     try { await fs.access(output); throw new Error('Output file already exists.'); }
     catch (error) { if (error.code !== 'ENOENT') throw error; }
   }
-  const owner = await import('../packages/db/src/owner/index.ts');
-  const { prisma } = await import('../packages/db/src/client.ts');
+  const owner = await import('@incept/db/owner');
+  const { prisma } = await import('@incept/db');
   try {
     let result;
     if (command === 'init' || command === 'reset') {
@@ -66,7 +66,7 @@ async function main() {
       if (!['localhost', '127.0.0.1', '::1'].includes(host)) throw new Error('dev-session is local-only.');
       const days = Number(option('--days') ?? 30);
       if (!Number.isInteger(days) || days < 1 || days > 90) throw new Error('--days must be 1-90.');
-      const security = await import('../packages/db/src/owner/security.ts');
+      const security = await import('@incept/db/owner/security');
       let account = await prisma.ownerAccount.findUnique({ where: { id: 'owner' } });
       if (!account) {
         account = await prisma.ownerAccount.create({ data: { id: 'owner', username: 'owner',

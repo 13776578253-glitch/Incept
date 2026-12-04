@@ -225,12 +225,30 @@ export class SyncStore {
         this.db.prepare('UPDATE sync_scopes SET head_manifest=?,head_generation=?,visible_generation=?,fenced=0,token_total=? WHERE scope_id=?').run(manifest.manifestHash,manifest.generationId,manifest.generationId,tokenTotal,id);
         options.onStage?.(); if (options.fault === 'after-visible') throw new SyncError('INJECTED_FAILURE');
       } else {
-        const proposal=hash([id,manifest.parent,manifest.sequenceHash,manifest.basisHash,manifest.mappingsHash,code]);
-        if(!this.db.prepare('SELECT id FROM sync_reviews WHERE proposal_hash=?').get(proposal)) {
-          const review=this.db.prepare('INSERT INTO sync_reviews(scope_id,manifest_id,code,header_json,created_at,proposal_hash) VALUES(?,?,?,?,?,?)').run(id,manifest.manifestHash,code,JSON.stringify(header),Date.now(),proposal);
-          const observation=this.db.prepare('INSERT OR IGNORE INTO sync_observations VALUES(?,?,?,?,?)'),membership=this.db.prepare('INSERT INTO sync_review_members VALUES(?,?,?)');let position=0;
-          for(const record of this.staged(device,batch)) {const key=hash(record);observation.run(key,JSON.stringify(record),record.event.timestampMs,record.event.source,record.event.sessionId);membership.run(review.lastInsertRowid,position++,key);}
+        const proposal = hash([id, manifest.parent, manifest.sequenceHash, manifest.basisHash, manifest.mappingsHash, code]);
+        const existingReview = (
+          this.db.prepare('SELECT id, code FROM sync_reviews WHERE scope_id=? AND manifest_id=?').get(id, manifest.manifestHash)
+          ?? this.db.prepare('SELECT id, code FROM sync_reviews WHERE proposal_hash=?').get(proposal)
+        ) as { id: number; code: string } | undefined;
+        let reviewId: number;
+        if (existingReview) {
+          reviewId = Number(existingReview.id);
+          code = String(existingReview.code);
+        } else {
+          const review = this.db
+            .prepare('INSERT INTO sync_reviews(scope_id,manifest_id,code,header_json,created_at,proposal_hash) VALUES(?,?,?,?,?,?)')
+            .run(id, manifest.manifestHash, code, JSON.stringify(header), Date.now(), proposal);
+          reviewId = Number(review.lastInsertRowid);
+          const observation = this.db.prepare('INSERT OR IGNORE INTO sync_observations VALUES(?,?,?,?,?)');
+          const membership = this.db.prepare('INSERT INTO sync_review_members VALUES(?,?,?)');
+          let position = 0;
+          for (const record of this.staged(device, batch)) {
+            const key = hash(record);
+            observation.run(key, JSON.stringify(record), record.event.timestampMs, record.event.source, record.event.sessionId);
+            membership.run(reviewId, position++, key);
+          }
         }
+        this.audit('review-receipt-link/1', id, JSON.stringify({ device, batch, reviewId }), actor);
       }
       const receipt: SyncReceipt = { batchId: batch,payloadHash: String(stage.payload_hash),generationId: manifest.generationId,manifestHash: manifest.manifestHash,dataRevision: this.revision(),
         status: code ? 'review-required' : 'committed',outcome: code ? 'conflict' : !changed ? 'unchanged' : parent ? 'updated' : 'inserted',code: code || (!parent || manifest.intent === 'rebase' ? 'baseline-observed' : !changed ? 'unchanged' : 'since-enrollment') };
@@ -247,8 +265,21 @@ export class SyncStore {
   clearStage(device: string,batch: string) {
     for (const table of ['sync_stage_records','sync_stage_pages','sync_staging']) this.db.prepare(`DELETE FROM ${table} WHERE device_id=? AND batch_id=?`).run(device,batch);
   }
-  cleanup(now = Date.now()) { return this.transaction(() => { const rows = this.db.prepare('SELECT device_id,batch_id FROM sync_staging WHERE expires_at<=?').all(now);
-    for (const row of rows) this.clearStage(String(row.device_id),String(row.batch_id)); return rows.length; }); }
+  cleanup(now = Date.now()) {
+    return this.transaction(() => {
+      const expired = this.db.prepare('SELECT device_id,batch_id FROM sync_staging WHERE expires_at<=?').all(now);
+      for (const row of expired) this.clearStage(String(row.device_id), String(row.batch_id));
+      const orphans = this.db.prepare(`
+        SELECT DISTINCT device_id, batch_id FROM sync_stage_pages p
+        WHERE NOT EXISTS (SELECT 1 FROM sync_staging s WHERE s.device_id=p.device_id AND s.batch_id=p.batch_id)
+        UNION
+        SELECT DISTINCT device_id, batch_id FROM sync_stage_records r
+        WHERE NOT EXISTS (SELECT 1 FROM sync_staging s WHERE s.device_id=r.device_id AND s.batch_id=r.batch_id)
+      `).all();
+      for (const row of orphans) this.clearStage(String(row.device_id), String(row.batch_id));
+      return expired.length + orphans.length;
+    });
+  }
   reviews(actor:SyncActor) {
     this.owner(actor);return this.db.prepare('SELECT r.id,r.scope_id,r.manifest_id,r.code,r.created_at,x.resolution_json FROM sync_reviews r LEFT JOIN sync_review_resolutions x ON x.review_id=r.id ORDER BY r.id').all();
   }
@@ -260,11 +291,28 @@ export class SyncStore {
     }
     return{header:JSON.parse(String(review.header_json)) as SyncHeader,code:String(review.code),records,nextOffset:offset+records.length};
   }
-  resolveReview(reviewId:number,actor:SyncActor,committedSuccessor?:string) {
-    this.owner(actor);this.transaction(()=>{const review=this.db.prepare('SELECT scope_id FROM sync_reviews WHERE id=?').get(reviewId);requireSync(review,'REVIEW_NOT_FOUND');
-      if(committedSuccessor)requireSync(this.db.prepare('SELECT 1 FROM sync_scopes WHERE scope_id=? AND head_manifest=?').get(review.scope_id,committedSuccessor),'COMMITTED_SUCCESSOR_REQUIRED');
-      if(this.db.prepare('SELECT 1 FROM sync_review_resolutions WHERE review_id=?').get(reviewId))return;
-      this.db.prepare('INSERT INTO sync_review_resolutions VALUES(?,?)').run(reviewId,JSON.stringify({actor,disposition:committedSuccessor?'accepted-successor':'dismissed',committedSuccessor}));this.bump();this.audit('review-resolved',String(review.scope_id),String(reviewId),actor);
+  resolveReview(reviewId: number, actor: SyncActor, committedSuccessor?: string) {
+    this.owner(actor);
+    this.transaction(() => {
+      const review = this.db
+        .prepare('SELECT scope_id, header_json FROM sync_reviews WHERE id=?')
+        .get(reviewId) as { scope_id: string; header_json: string } | undefined;
+      requireSync(review, 'REVIEW_NOT_FOUND');
+      if (committedSuccessor) {
+        const reviewHeader = JSON.parse(review.header_json) as SyncHeader;
+        const parentManifestHash = reviewHeader.manifest.parent?.manifestHash;
+        requireSync(committedSuccessor !== parentManifestHash, 'COMMITTED_SUCCESSOR_REQUIRED');
+        requireSync(
+          this.db.prepare('SELECT 1 FROM sync_scopes WHERE scope_id=? AND head_manifest=?').get(review.scope_id, committedSuccessor),
+          'COMMITTED_SUCCESSOR_REQUIRED',
+        );
+      }
+      if (this.db.prepare('SELECT 1 FROM sync_review_resolutions WHERE review_id=?').get(reviewId)) return;
+      this.db
+        .prepare('INSERT INTO sync_review_resolutions VALUES(?,?)')
+        .run(reviewId, JSON.stringify({ actor, disposition: committedSuccessor ? 'accepted-successor' : 'dismissed', committedSuccessor }));
+      this.bump();
+      this.audit('review-resolved', String(review.scope_id), String(reviewId), actor);
     });
   }
   acceptReview(reviewId:number,actor:SyncActor): {ok:boolean;id:number;disposition:string;committedSuccessor:string;revision:number;receipt:SyncReceipt} {

@@ -1,8 +1,8 @@
 import {authenticateAgent,requireCanaryDevice,policyHash,requireSyncOwner,createSyncJob,getSyncJob,deviceJob,beginSyncJob,abandonSyncJob,finishSyncJob,expireJobs,activeJobStates,isSyncJobId,JobError,type JobCompletion} from '@incept/db/agent';
 import {prisma} from '@incept/db';
 import type {SyncExecutor} from '@incept/dashboard/sync';
-import {hash} from '../../../../../packages/dashboard/src/adapters/local/imports/identity';
-import {rpcCall,RpcError,RpcVerifier} from '../../../../../packages/dashboard/src/sync/rpc';
+import {hash} from '@incept/dashboard/sync/wire';
+import {rpcCall,RpcError,RpcVerifier} from '@incept/dashboard/sync/rpc';
 import {boundedJson,exactFields,response,DeviceRequestLimiter} from './http';
 import {readDeviceIntegrityMap,resolveIntegrityFilePath,validateDeviceIntegrityPayload,writeDeviceIntegrityReport} from './integrity';
 type Owner=(r:Request,mutating:boolean)=>Promise<{sessionId:string;ownerId:string}>;

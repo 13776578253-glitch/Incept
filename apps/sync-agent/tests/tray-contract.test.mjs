@@ -4,10 +4,9 @@ import {mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {pathToFileURL,fileURLToPath} from 'node:url';
-import {createRequire} from 'node:module';
+import {build} from 'esbuild';
 import {spawnSync} from 'node:child_process';
 import {AgentState} from '../dist/library.mjs';
-const {build}=createRequire(new URL('../../../packages/dashboard/package.json',import.meta.url))('esbuild');
 
 test('tray status excludes private ledger data and coalesces heartbeat-only changes',async()=>{
   const dir=mkdtempSync(join(tmpdir(),'incept-tray-contract-')),state=new AgentState(join(dir,'state')),originalNow=Date.now;

@@ -15,11 +15,9 @@ import {requireRecentOwnerSession} from '@incept/db/owner';
 import {SyncExecutor,SyncTransportError} from '@incept/dashboard/sync';
 import {createSyncHandler} from '../controller';
 import {DeviceRequestLimiter} from '../http';
-import {AgentState,SyncEngine,AgentHttp,captureHome} from '../../../../../../apps/sync-agent/src/engine';
-import {writePhase0Home,writePhase0Source,phase0Export,phase0Import} from '../../../../../../packages/dashboard/src/__tests__/fixtures/sync-agent-phase0';
-import {CompatibleSyncService} from '../../../../../../packages/dashboard/src/adapters/local/imports/sync/legacy';
-import {readSyncView} from '../../../../../../packages/dashboard/src/adapters/local/imports/sync/read';
-import {TRANSFER_SOURCES} from '../../../../../../packages/dashboard/src/domain';
+import {AgentState,SyncEngine,AgentHttp,captureHome} from '@incept/sync-agent/engine';
+import {writePhase0Home,writePhase0Source,phase0Export,phase0Import,phase0Rehash,CompatibleSyncService,readSyncView} from '@incept/dashboard/testing';
+import {TRANSFER_SOURCES} from '@incept/dashboard/domain';
 const url=process.env.INCEPT_AGENT_TEST_DATABASE_URL;
 const real=url?it:it.skip;
 const root=resolve(import.meta.dirname,'../../../../../..'),cli=join(root,'apps/sync-agent/dist/agent.mjs');
@@ -81,7 +79,7 @@ real('device namespace cannot forge Owner, steal origins, bypass v1 history, or 
   const conflict=await http('/scopes/resolve','POST',{source:'claudeCode',sessionId:'phase0-claudeCode'},other.token);expect(conflict.status).toBe(409);
   // A source/session absent from the origin registry still meets immutable v1 history.
   const freshBundle={...bundle,exportId:randomUUID(),events:bundle.events.map(e=>({...e,eventId:digest(['old-v1-session',e.eventId].join(':')),sessionId:'old-v1-session'}))};
-  const {phase0Rehash}=await import('../../../../../../packages/dashboard/src/__tests__/fixtures/sync-agent-phase0');phase0Import(phase0Rehash(freshBundle),join(directory,'legacy.db'));
+  phase0Import(phase0Rehash(freshBundle),join(directory,'legacy.db'));
   const review=await http('/scopes/resolve','POST',{source:'codex',sessionId:'old-v1-session'},other.token);expect(review.status).toBe(409);expect((await review.json()).code).toBe('V1_ADOPTION_REVIEW_REQUIRED');
   const db=new DatabaseSync(join(directory,'cloud.db'));expect(db.prepare('SELECT COUNT(*) n FROM sync_admission_reviews').get()!.n).toBeGreaterThan(0);db.close();
   const receiptState=new AgentState(join(directory,'engine-state'));const saved=receiptState.db.prepare("SELECT receipt_json FROM lineage WHERE json_extract(parent_json,'$.header.manifest.scope.source')!='codex' LIMIT 1").get()!;const batch=JSON.parse(String(saved.receipt_json)).batchId;receiptState.close();

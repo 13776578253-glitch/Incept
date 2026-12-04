@@ -105,5 +105,5 @@ export class AgentHttp {
     throw new RemoteError('REMOTE_HTTP_ERROR',response.status,parseRetryAfter(retryAfterHeader,1000),undefined,{...baseMeta,fromJson:false});
   }
 }
-import type {SyncReceipt,SyncScope} from '../../../packages/dashboard/src/domain/sync';
+import type {SyncReceipt,SyncScope} from '@incept/dashboard/sync/wire';
 type ApiReply={deviceId?:unknown;allowedSources?:unknown;scope?:SyncScope;headManifest?:string|null;state?:string;receipt?:SyncReceipt;nextOffset?:number;error?:unknown;code?:unknown};

@@ -1,5 +1,5 @@
 import {createGateway} from './gateway';
-import {readRpcSecret} from '../../../packages/dashboard/src/sync/secrets';
+import {readRpcSecret} from '@incept/dashboard/sync/rpc';
 const port=Number(process.env.INCEPT_GATEWAY_PORT??3101),host=process.env.INCEPT_GATEWAY_HOST??'127.0.0.1',webBase=process.env.INCEPT_SYNC_WEB_INTERNAL_URL??'';
 if(!Number.isInteger(port)||port<0||port>65535)throw new Error('GATEWAY_PORT_INVALID');
 const url=new URL(webBase);if(!['http:','https:'].includes(url.protocol))throw new Error('GATEWAY_WEB_URL_INVALID');

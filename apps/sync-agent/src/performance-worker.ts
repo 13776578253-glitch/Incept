@@ -2,9 +2,8 @@ import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { parentPort, workerData } from 'node:worker_threads';
-import { collectLocalPerformance } from '../../../packages/dashboard/src/performance/local';
-import { isPerformanceObservation } from '../../../packages/dashboard/src/performance/types';
-import type { PerformanceObservation } from '../../../packages/dashboard/src/performance/types';
+import { collectLocalPerformance } from '@incept/dashboard/performance/local';
+import { isPerformanceObservation, type PerformanceObservation } from '@incept/dashboard/performance/types';
 
 type Options = {
   directory: string;

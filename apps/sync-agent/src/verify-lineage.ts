@@ -1,6 +1,5 @@
 import type {DatabaseSync} from 'node:sqlite';
-import {hash} from '../../../packages/dashboard/src/adapters/local/imports/identity';
-import type {SyncScope,SyncReceipt,SyncHeader} from '../../../packages/dashboard/src/domain/sync';
+import {hash, type SyncScope, type SyncReceipt, type SyncHeader} from '@incept/dashboard/sync/wire';
 import {R5_IMAGE,verifyR5ImageIdentity} from './image-identity';
 
 export const V4_BASELINE = {

@@ -1,8 +1,7 @@
-import {hash} from '../../../packages/dashboard/src/adapters/local/imports/identity';
+import {hash, type SyncHeader, type SyncReceipt, type SyncScope} from '@incept/dashboard/sync/wire';
 import type {AgentState} from './state';
 import type {AgentHttp} from './transport';
-import type {SyncHeader,SyncReceipt,SyncScope} from '../../../packages/dashboard/src/domain/sync';
-import type {ParentCapture} from '../../../packages/dashboard/src/agent/capture';
+import type {ParentCapture} from '@incept/dashboard/capture';
 const resolveBody = ({source,sessionId,stream}:SyncScope) => ({source,sessionId,...(stream?{stream}:{})});
 
 export async function resumeReviewed(state:AgentState,http:AgentHttp,batch:string) {

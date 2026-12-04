@@ -19,13 +19,13 @@ async function main() {
   if (!['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) || url.pathname !== '/incept') {
     throw new Error('Only the local incept database is allowed');
   }
-  const { prisma } = await import('../packages/db/src/client');
+  const { prisma } = await import('@incept/db');
   try {
     const database = await prisma.$queryRaw<Array<{ name: string }>>`SELECT current_database() AS name`;
     if (database[0]?.name !== 'incept') throw new Error('Unexpected database');
     const account = await prisma.ownerAccount.findUnique({ where: { id: 'owner' }, select: { username: true, passwordHash: true, totpCiphertext: true } });
     if (action === 'check') {
-      const { verifyPassword } = await import('../packages/db/src/owner/security');
+      const { verifyPassword } = await import('@incept/db/owner/security');
       const passwordMatches = !!account && await verifyPassword(input.password!, account.passwordHash);
       const activeSessions = await prisma.accessSession.count({ where: { role: 'owner', revokedAt: null, expiresAt: { gt: new Date() } } });
       const trustedDevices = await prisma.ownerDevice.count({ where: { revokedAt: null, expiresAt: { gt: new Date() } } });
@@ -33,7 +33,7 @@ async function main() {
         totpConfigured: !!account?.totpCiphertext, activeSessions, trustedDevices }));
       return;
     }
-    const { initializeOwner, refreshSetupPermit } = await import('../packages/db/src/owner/index');
+    const { initializeOwner, refreshSetupPermit } = await import('@incept/db/owner');
     const result = action === 'refresh' ? await refreshSetupPermit()
       : await initializeOwner(account?.username ?? 'owner', input.password!, !!account);
     console.log(JSON.stringify({ ...result, username: account?.username ?? 'owner' }));

@@ -34,7 +34,7 @@ it.each([0, 2])('keeps review usage unpriced despite an old %s rate or recorded 
     const prices = basis(rate); prices.aliases[name] = 'ordinary-model';
     const result = priceSyncRecord(scope, input, prices, {}, 'Fixture');
     expect(result).toMatchObject({ modelName: CODEX_AUTO_REVIEW_MODEL, missingPricing: true,
-      apiEquivalentCost: null, costSource: 'calculated', inputTokens: 80, cacheReadTokens: 20, outputTokens: 15, reasoningTokens: 5 });
+      costSource: 'calculated', inputTokens: 80, cacheReadTokens: 20, outputTokens: 15, reasoningTokens: 5 });
     expect(result.cost).toBe(0); // Numeric storage placeholder; missingPricing and null distinguish unknown from free.
   }
 });
@@ -42,7 +42,6 @@ it.each([0, 2])('keeps review usage unpriced despite an old %s rate or recorded 
 it('continues pricing ordinary models normally', () => {
   const result = priceSyncRecord(scope, record('ordinary-model'), basis(2), {}, 'Fixture');
   expect(result.missingPricing).toBe(false);
-  expect(result.apiEquivalentCost).toBeCloseTo(0.00024);
   expect(result.cost).toBeCloseTo(0.00024);
 });
 

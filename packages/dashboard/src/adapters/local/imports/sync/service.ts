@@ -18,6 +18,4 @@ export class SyncService extends SyncStore {
     }
     return this.commit(header.manifest.scope.deviceId,header.batchId,actor,options);
   }
-  snapshotVersion() { return { dataRevision: this.revision() }; }
-  snapshotIsCurrent(version: { dataRevision: number }) { return version.dataRevision === this.revision(); }
 }
