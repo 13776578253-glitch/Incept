@@ -15,7 +15,9 @@ export function syncStage(options){
   const values=stages[options.stage];if(!values)throw Error('STAGE_INVALID');
   if(!isAbsolute(options.envFile)||lstatSync(options.envFile).isSymbolicLink())throw Error('EXPLICIT_ENV_FILE_REQUIRED');
   const envText=readFileSync(options.envFile,'utf8');
-  if(options.stage!=='disabled'&&!/^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i.test(options.device??''))throw Error('SINGLE_DEVICE_REQUIRED');
+  const deviceList = (options.device ?? '').split(',').map(value => value.trim()).filter(Boolean);
+  const validDevices = deviceList.length > 0 && deviceList.every(id => /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i.test(id));
+  if (options.stage !== 'disabled' && !validDevices) throw Error('VALID_DEVICE_ALLOWLIST_REQUIRED');
   if(options.stage==='v2'){
     if(![options.report,options.v1,options.v2].every(p=>typeof p==='string'&&isAbsolute(p)))throw Error('COMPARISON_PATHS_REQUIRED');
     const v1=resolve(options.v1),v2=resolve(options.v2);if(v1===v2)throw Error('DISTINCT_COMPARISON_DATABASES_REQUIRED');

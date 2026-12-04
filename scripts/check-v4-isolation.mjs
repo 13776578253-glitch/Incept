@@ -133,7 +133,8 @@ export function checkV4Isolation(config) {
     INCEPT_DASHBOARD_OVERRIDES_FILE: '/data/dashboard/overrides.json', INCEPT_SYNC_POLL_MS: '300000',
     INCEPT_SYNC_MAX_QUEUE: '4', INCEPT_SYNC_MAX_BATCH_RECORDS: '100000', INCEPT_SYNC_MEMORY_PERCENT: '85',
     NODE_OPTIONS: '--max-old-space-size=256 --max-semi-space-size=8' })) requireValue(env[key] === value, `ENV_${key}`);
-  requireValue(/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(env.INCEPT_SYNC_DEVICE_ALLOWLIST ?? ''), 'DEVICE_ID');
+  const allowlist = (env.INCEPT_SYNC_DEVICE_ALLOWLIST ?? '').split(',').map(v => v.trim()).filter(Boolean);
+  requireValue(allowlist.length > 0 && allowlist.every(id => /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)), 'DEVICE_ID');
   requireValue(/^[a-f0-9]{64}$/i.test(env.INCEPT_AUTH_ENCRYPTION_KEY ?? '') && !/^(.)\1+$/.test(env.INCEPT_AUTH_ENCRYPTION_KEY), 'AUTH_KEY');
   const pg = postgres.environment ?? {};
   keys(pg, ['POSTGRES_DB', 'POSTGRES_USER', 'POSTGRES_PASSWORD'], 'POSTGRES_ENVIRONMENT');

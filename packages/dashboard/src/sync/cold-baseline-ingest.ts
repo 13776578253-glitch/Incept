@@ -4,8 +4,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { dashboardDate, type ImportMappings, type TransferBundle, type TransferEvent, type TransferSource } from '../domain';
 import type { SyncActor, SyncBasis, SyncHeader, SyncRecord, SyncScope } from '../domain/sync';
 import { eventTokens, hash } from '../adapters/local/imports/identity';
-import { makeManifest, merkleRoot, sequenceHash, syncEnvelope, syncScopeId, validateHeader, validateRecords } from '../adapters/local/imports/sync/contract';
-import { CompatibleSyncService } from '../adapters/local/imports/sync/legacy';
+import { makeManifest, merkleRoot, sequenceHash, syncEnvelope, syncScopeId, validateHeader, validateRecords } from './wire';
+import { CompatibleSyncService } from './ledger';
 import {
   addEventToBucket,
   bucketsEqual,

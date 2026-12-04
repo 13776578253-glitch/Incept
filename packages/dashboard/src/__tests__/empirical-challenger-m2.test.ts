@@ -4,9 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { hash } from '../adapters/local/imports/identity';
 import { SyncExecutor } from '../sync/executor';
-import { CompatibleSyncService } from '../adapters/local/imports/sync/legacy';
+import { CompatibleSyncService } from '../sync/ledger';
 import { fromEvents } from './fixtures/events';
-import { syncEnvelope, qualifyRecords, qualifyRanges, SyncError } from '../adapters/local/imports/sync/contract';
+import { syncEnvelope, SyncError } from '../sync/wire';
+import { qualifyRecords, qualifyRanges } from '../sync/evidence';
 import type { SyncScope, SyncHeader, SyncRecord } from '../domain/sync';
 import type { TransferEvent } from '../domain';
 

@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {randomUUID} from 'node:crypto';
 vi.mock('server-only',()=>({}));
 import {projection} from '../sync/projection';
-import {CompatibleSyncService} from '../adapters/local/imports/sync/legacy';
+import {CompatibleSyncService} from '../sync/ledger';
 import {loadTokenDashboardData} from '../adapters/local/loader';
 import {hash} from '../adapters/local/imports/identity';
 import {TRANSFER_SOURCES,type TokenDashboardData} from '../domain';

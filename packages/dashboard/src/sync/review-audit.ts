@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import type { SyncHeader, SyncRecord } from '../domain/sync';
-import { qualifyRanges, qualifyRecords, sequenceHash, syncScopeId, usageKeyRoot, SyncError } from '../adapters/local/imports/sync/contract';
+import { sequenceHash, syncScopeId, usageKeyRoot, SyncError } from './wire';
+import { qualifyRanges, qualifyRecords } from './evidence';
 
 type Stage = { ok: true } | { ok: false; code: string };
 type Row = Record<string, unknown>;

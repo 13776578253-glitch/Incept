@@ -324,10 +324,10 @@ describe('Empirical Remediation Verification (Challenger M2.3)', () => {
 
   describe('5. Section 3.4: Parent checks and review acceptance', () => {
     it('verifies commit and acceptReview retain explicit parent/head safety checks', () => {
-      const storeFile = readFileSync(join(__dirname, '../adapters/local/imports/sync/store.ts'), 'utf8');
+      const storeFile = readFileSync(join(__dirname, '../sync/ledger.ts'), 'utf8');
       const lines = storeFile.split(/\r?\n/);
       const commitIndex = lines.findIndex(line => line.includes('commit(device: string'));
-      const acceptIndex = lines.findIndex(line => line.includes('acceptReview(reviewId:number'));
+      const acceptIndex = lines.findIndex(line => line.includes('acceptReview(reviewId: number'));
       expect(commitIndex).toBeGreaterThanOrEqual(0);
       expect(acceptIndex).toBeGreaterThan(commitIndex);
       expect(storeFile).toContain("'PARENT_MISMATCH'");

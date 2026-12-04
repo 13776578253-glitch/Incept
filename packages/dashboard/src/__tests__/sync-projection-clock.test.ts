@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {randomUUID} from 'node:crypto';
 vi.mock('server-only',()=>({}));
 import {projection} from '../sync/projection';
-import {CompatibleSyncService} from '../adapters/local/imports/sync/legacy';
+import {CompatibleSyncService} from '../sync/ledger';
 import {hash} from '../adapters/local/imports/identity';
 import {PHASE0_NOW,writePhase0Home,phase0Export,phase0Import} from './fixtures/sync-agent-phase0';
 import {fromEvents} from './phase1/fixtures';

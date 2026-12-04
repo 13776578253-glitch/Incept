@@ -9,8 +9,8 @@ import { canonicalTransferId, identityIndex, hasWeakIdentity } from '../matching
 import { nativeEventId, recordHash,hash } from '../identity';
 import { capturedPricing } from '../pricing';
 import { priceSyncRecord } from './pricing';
-import type { CompatibleSyncService } from './legacy';
-import { requireSync } from './contract';
+import type { CompatibleSyncService } from '../../../../sync/ledger';
+import { requireSync } from '../../../../sync/wire';
 
 export const LEGACY_READ_SQL = `SELECT p.*,o.record_json FROM sync_legacy_projection p JOIN sync_observations o ON o.id=p.observation_id
  LEFT JOIN sync_adoptions a ON a.batch_id=p.batch_id AND a.position=p.position LEFT JOIN sync_scopes s ON s.scope_id=a.scope_id

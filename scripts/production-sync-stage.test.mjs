@@ -9,7 +9,7 @@ import {createHash} from 'node:crypto';
 test('rollout dry run preserves existing secrets; apply requires Owner and v2 requires a fresh exact comparison',()=>{
   const dir=mkdtempSync(join(tmpdir(),'phase5-stage-')),envFile=join(dir,'env');writeFileSync(envFile,'EXISTING_SECRET=synthetic-private\n');
   try{
-    const options={envFile,stage:'upload',device:'00000000-0000-4000-8000-000000000005'};
+    const options={envFile,stage:'upload',device:'00000000-0000-4000-8000-000000000005,00000000-0000-4000-8000-000000000006'};
     assert.equal(syncStage(options).applied,false);assert.equal(readFileSync(envFile,'utf8'),'EXISTING_SECRET=synthetic-private\n');
     assert.throws(()=>syncStage({...options,apply:true}),/OWNER/);
     syncStage({...options,apply:true,ownerConfirmed:true});assert.match(readFileSync(envFile,'utf8'),/INCEPT_SYNC_READ_MODE=v1/);assert.match(readFileSync(envFile,'utf8'),/EXISTING_SECRET=synthetic-private/);

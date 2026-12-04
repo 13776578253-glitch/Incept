@@ -16,7 +16,8 @@ import {hash,nativeEventId} from '../adapters/local/imports/identity';
 import {normalizeCodexRecords} from './codex-normalize';
 import {isCodexAutoReviewModel} from '../adapters/local/collectors/codex-purpose';
 import {canonicalTransferId} from '../adapters/local/imports/matching';
-import {makeManifest,merkleRoot,sequenceHash,syncEnvelope,SYNC_LIMITS,validateHeader,validateRecords,qualifyRanges,syncOriginId} from '../adapters/local/imports/sync/contract';
+import {makeManifest,merkleRoot,sequenceHash,syncEnvelope,SYNC_LIMITS,validateHeader,validateRecords,syncOriginId} from '../sync/wire';
+import {qualifyRanges} from '../sync/evidence';
 import {INDEPENDENT_REQUEST_STREAM,type IndependentRequestStream,type ReportedUsageBucket,type RequestUsageGap,type SyncScope,type SyncHeader,type SyncRecord,type SyncRange} from '../domain/sync';
 import type {TransferSource,TransferEvent} from '../domain';
 

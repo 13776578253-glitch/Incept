@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { CompatibleSyncService } from '../adapters/local/imports/sync/legacy';
+import { CompatibleSyncService } from '../sync/ledger';
 import { hash } from '../adapters/local/imports/identity';
 import { SyncExecutor } from '../sync/executor';
 import { auditAcceptedReviews } from '../sync/review-audit';

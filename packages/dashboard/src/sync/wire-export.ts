@@ -19,10 +19,14 @@ export {
   syncEnvelope,
   validateHeader,
   validateRecords,
+  usageKeyRoot,
+} from './wire';
+
+export {
   qualifyRanges,
   qualifyRecords,
-  usageKeyRoot,
-} from '../adapters/local/imports/sync/contract';
+  validateEvidence,
+} from './evidence';
 
 export {
   INDEPENDENT_REQUEST_STREAM,

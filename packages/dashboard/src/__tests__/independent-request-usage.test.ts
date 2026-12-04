@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { captureHome, buildCandidate } from '../agent/capture';
 import { hash } from '../adapters/local/imports/identity';
-import { CompatibleSyncService } from '../adapters/local/imports/sync/legacy';
-import { syncOriginId, syncScopeId } from '../adapters/local/imports/sync/contract';
-import { resolveScope } from '../sync/admission';
+import { CompatibleSyncService } from '../sync/ledger';
+import { syncOriginId, syncScopeId } from '../sync/wire';
+import { resolveScope } from '../sync/ledger';
 import { INDEPENDENT_REQUEST_STREAM, type SyncScope } from '../domain/sync';
 import type { TransferSource } from '../domain';
 

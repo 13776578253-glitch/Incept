@@ -5,8 +5,8 @@ import { expect, it } from 'vitest';
 import { buildCandidate, captureHome } from '../agent/capture';
 import { collectKimiCodeEvents } from '../adapters/local/collectors/kimi-code';
 import { eventTokens, hash } from '../adapters/local/imports/identity';
-import { syncScopeId } from '../adapters/local/imports/sync/contract';
-import { SyncService } from '../adapters/local/imports/sync/service';
+import { syncScopeId } from '../sync/wire';
+import { SyncService } from '../sync/ledger';
 
 const source = 'kimiCode' as const;
 const sessionId = 'session_shared';

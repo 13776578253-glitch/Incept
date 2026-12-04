@@ -7,7 +7,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {capacityState,guardCapacity,memoryPressure,checkpointWal} from '../sync/capacity';
 import {DEFAULT_CAPACITY} from '../sync/protocol';
 import {findSyncWorker,SyncExecutor} from '../sync/executor';
-import {CompatibleSyncService} from '../adapters/local/imports/sync/legacy';
+import {CompatibleSyncService} from '../sync/ledger';
 import {fromEvents} from './phase1/fixtures';
 import {hash} from '../adapters/local/imports/identity';
 const owner={role:'owner' as const,subject:'owner',reason:'isolated Phase5 acceptance'};

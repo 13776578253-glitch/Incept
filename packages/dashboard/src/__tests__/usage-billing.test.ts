@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { expect, it, vi } from 'vitest';
-import { CompatibleSyncService } from '../adapters/local/imports/sync/legacy';
+import { CompatibleSyncService } from '../sync/ledger';
 import { hash } from '../adapters/local/imports/identity';
 import { estimateUsage, type BillingRate } from '../domain/usage-billing';
 import type { TransferEvent } from '../domain/imports';

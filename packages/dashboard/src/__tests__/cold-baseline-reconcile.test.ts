@@ -6,8 +6,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { TransferBundle, TransferEvent, TransferSource } from '../domain';
 import { hash, contentHash } from '../adapters/local/imports/identity';
 import { ImportStore } from '../adapters/local/imports/store';
-import { SYNC_SCHEMA } from '../adapters/local/imports/sync/store';
-import { syncEnvelope, syncScopeId } from '../adapters/local/imports/sync/contract';
+import { SYNC_SCHEMA } from '../sync/ledger';
+import { syncEnvelope, syncScopeId } from '../sync/wire';
 import {
   reconcileColdBaselineEvents,
   readColdBaselineArchive,

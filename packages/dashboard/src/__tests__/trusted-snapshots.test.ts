@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, writeFileSync, renameSync, rmSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { CompatibleSyncService } from '../adapters/local/imports/sync/legacy';
+import { CompatibleSyncService } from '../sync/ledger';
 import { readSyncDatabaseVersion } from '../sync/database-version';
 import { SyncExecutor } from '../sync/executor';
 import { emptyDashboard, usageRanges, dashboardDate, type TokenDashboardData } from '../domain';

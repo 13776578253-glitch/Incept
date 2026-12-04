@@ -2,7 +2,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
-import { CompatibleSyncService } from '../adapters/local/imports/sync/legacy';
+import { CompatibleSyncService } from '../sync/ledger';
 import { hash } from '../adapters/local/imports/identity';
 import { estimateUsage, type BillingRate } from '../domain/usage-billing';
 import type { TransferEvent } from '../domain/imports';

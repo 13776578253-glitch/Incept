@@ -4,8 +4,8 @@ import { join } from 'node:path';
 import { zstdCompressSync } from 'node:zlib';
 import { expect, it } from 'vitest';
 import { captureHome, buildCandidate } from '../agent/capture';
-import { SyncService } from '../adapters/local/imports/sync/service';
-import { syncScopeId } from '../adapters/local/imports/sync/contract';
+import { SyncService } from '../sync/ledger';
+import { syncScopeId } from '../sync/wire';
 import { hash } from '../adapters/local/imports/identity';
 it('Harness multiframe capture receipts append idempotently despite an invalid line', async () => {
   const home=mkdtempSync(join(tmpdir(),'harness-capture-')),dir=join(home,'.dsh','sessions','fixture'),path=join(dir,'session.v4.jsonl.zstd');

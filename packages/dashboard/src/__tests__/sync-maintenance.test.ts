@@ -3,7 +3,7 @@ import {existsSync,mkdtempSync,mkdirSync,rmSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {DatabaseSync} from 'node:sqlite';
-import {CompatibleSyncService} from '../adapters/local/imports/sync/legacy';
+import {CompatibleSyncService} from '../sync/ledger';
 import {fromEvents} from './phase1/fixtures';
 import {readSyncView} from '../adapters/local/imports/sync/read';
 vi.mock('server-only',()=>({}));

@@ -1,2 +1,2 @@
-export { RpcVerifier, rpcCall, rpcHeaders, RpcError } from './rpc';
-export { readRpcSecret } from './secrets';
+export { RpcVerifier, rpcCall, rpcHeaders, RpcError, readRpcSecret } from './rpc';
+export { readGatewayRuntimeConfig, type GatewayRuntimeConfig } from './config';

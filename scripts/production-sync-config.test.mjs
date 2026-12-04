@@ -12,6 +12,7 @@ test('sync defaults are disabled/v1 and activation requires a separate database 
   const env={INCEPT_SYNC_ENABLED:'1',INCEPT_SYNC_DATABASE_FILE:process.cwd()+'/v2.db',INCEPT_DASHBOARD_IMPORTS_FILE:process.cwd()+'/v1.db'};
   assert.throws(()=>validateSyncConfiguration(env),/CANARY/);
   assert.doesNotThrow(()=>validateSyncConfiguration({...env,INCEPT_SYNC_DEVICE_ALLOWLIST:'00000000-0000-4000-8000-000000000001'}));
+  assert.doesNotThrow(()=>validateSyncConfiguration({...env,INCEPT_SYNC_DEVICE_ALLOWLIST:'00000000-0000-4000-8000-000000000001,00000000-0000-4000-8000-000000000002'}));
   assert.throws(()=>validateSyncConfiguration({...env,INCEPT_SYNC_DATABASE_FILE:env.INCEPT_DASHBOARD_IMPORTS_FILE}),/DISTINCT/);
   assert.throws(()=>validateSyncConfiguration({...env,INCEPT_SYNC_READ_MODE:'other'}),/READ_MODE/);
 });

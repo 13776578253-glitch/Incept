@@ -1,5 +1,5 @@
 import { hash } from '../../adapters/local/imports/identity';
-import { makeManifest, merkleRoot, sequenceHash, syncEnvelope, usageKeyRoot } from '../../adapters/local/imports/sync/contract';
+import { makeManifest, merkleRoot, sequenceHash, syncEnvelope, usageKeyRoot } from '../../sync/wire';
 import type { SyncHeader, SyncRange, SyncRecord, SyncScope } from '../../domain/sync';
 import type { TransferEvent } from '../../domain';
 
