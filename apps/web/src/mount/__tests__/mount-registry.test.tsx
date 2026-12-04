@@ -104,7 +104,6 @@ describe('mount manifest type level', () => {
 });
 
 describe('mount registry', () => {
-  // history: 原「registers nothing in production」断言随 music 挂载收编改为验证生产清单
   it('registers the music contributions in production', () => {
     expect(mountManifest.contributions).toHaveLength(3);
     expect(mountManifest.settingsSections).toHaveLength(1);

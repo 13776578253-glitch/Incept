@@ -101,7 +101,6 @@ export function reportUnsupportedMarkdownLikeInlineSyntax(
   }
 
   // 检查是否使用了斜体：下划线 _text_ 或 单星号 *text*
-  // history: OWNER_ACCESS_SECRET 误判
   if (
     /(^|[^*_])_[^_\s][^_]*_([^*_]|$)/.test(textOutsideSupportedTokens) ||
     /(^|[^*])\*[^*\s][^*]*\*([^*]|$)/.test(textOutsideSupportedTokens)

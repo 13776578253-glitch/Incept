@@ -4,7 +4,6 @@ import path from 'node:path';
 import { musicAudioFormats } from '../domain/media';
 
 // 音频扩展名白名单：由 domain/media 导出派生
-// history: 原各自维护白名单以避免类型耦合，同包后统一由 domain/media 派生
 export const MUSIC_AUDIO_EXTENSIONS: string[] = Object.keys(musicAudioFormats);
 
 async function collect(root: string, directory: string): Promise<string[]> {

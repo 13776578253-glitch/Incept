@@ -85,8 +85,8 @@
 - 是否将轻量时间戳活动流升级为独立 `RoadmapEntryActivity` 审计表，延后至真正需要协作审计时。
 
 ### B-31 Pricing Adapter Consolidation
-- Sources: `packages/dashboard/src/adapters/local/pricing-temporary.ts`, `pricing-commandcode.ts`, `pricing-schedule.ts`
-- 在不改变版本化计价恢复契约的前提下，收敛静态兜底费率、CommandCode 目录发现与峰谷策略。
+- Sources: `packages/dashboard/src/adapters/local/pricing-commandcode.ts`, `pricing-schedule.ts`
+- 在不改变版本化计价恢复契约的前提下，收敛 CommandCode 目录发现与峰谷策略（`pricing-temporary.ts` 已随服务端权威计价收口移除）。
 
 ### B-32 Model Quota Reset Cycle And Safe Probe Boundary
 - Source: `apps/web/src/features/operations/`, Dashboard settings/domain

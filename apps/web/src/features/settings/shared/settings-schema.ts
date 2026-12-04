@@ -31,7 +31,6 @@ export function getSettingsPageData(locale: AppLocale, includeProjects = false):
         rows: [],
       }] : []),
       // 注册表贡献分区按 order 追加
-      // history: 原 music 硬编码已由注册面持有，贡献分区按 order 排列
       ...collectSettingsSectionContributions(mountManifest).map((contribution) => ({
         id: contribution.id,
         label: contribution.label(locale),

@@ -11,7 +11,6 @@ import type {
 } from './types';
 
 // 静态注册表：负责汇集全站插件贡献；示例贡献只存在于测试
-// history: music 模块化后作为首个贡献项在此注册
 import { musicMountContributions, musicSettingsSectionContribution } from './music';
 
 export const mountManifest: MountManifest = {
@@ -20,7 +19,6 @@ export const mountManifest: MountManifest = {
 };
 
 // 保留字分区 id：贡献注册不得复用，防劫持基础设置分区
-// history: music 原为硬编码保留字，模块化后归注册面持有并从保留字移除
 export const RESERVED_SETTINGS_SECTION_IDS = [
   'appearance',
   'language',

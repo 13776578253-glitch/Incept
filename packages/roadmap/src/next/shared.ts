@@ -166,7 +166,6 @@ export function parseEntryPatch(body: Record<string, unknown>): RoadmapEntryPatc
 }
 
 // 导入清单结构校验：严格解析人工 JSON 请求体，不扫描或派生本地文件。
-// history: 支持当前页面上下文自动绑定与强校验，缺省时自动对齐目标看板，冲突时阻断。
 export function parseImportManifest(
   body: Record<string, unknown>,
   context?: {

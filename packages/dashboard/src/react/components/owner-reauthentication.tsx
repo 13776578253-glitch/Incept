@@ -18,7 +18,7 @@ export function OwnerReauthentication({
   cancelReauthentication,
   labels,
 }: OwnerReauthenticationProps) {
-  const t = useTranslations('dashboard.imports');
+  const t = useTranslations('dashboard.reauth');
   const inputId = useId();
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');

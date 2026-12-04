@@ -79,7 +79,6 @@ export async function getDocsArticlePage({
 }
 
 // Reads an internal Docs article without attaching it to the Docs route.
-// history: About page content
 export async function getUnlistedDocsArticlePage({
   locale,
   documentKey,

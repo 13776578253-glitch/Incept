@@ -1,4 +1,3 @@
-// history: image blocks and local media publishing are implemented; B-05 added tables and equations.
 
 import type { DbDocsInlineContent, DbDocsSectionBlock } from '@incept/db/docs';
 

@@ -13,7 +13,6 @@ import type {
 } from '../domain';
 
 // 用例端口：11 个方法覆盖 music 的完整数据用例契约
-// history: 最初 adapters/prisma 裸函数直调，Phase 5 统一接线至 PrismaMusicRepository
 export type MusicRepository = {
   listActiveCatalog: () => Promise<MusicCatalogRecord>;
   listAllTracks: () => Promise<MusicTrackRecord[]>;

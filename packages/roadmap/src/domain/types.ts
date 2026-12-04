@@ -70,7 +70,6 @@ export type RoadmapEntry = {
 };
 
 // 导入条目：仅收录人工清单数据，key 缺省时由写入层根据英文标题自动生成防碰撞标识。
-// history: 导入模式由初期覆盖更新改为严格追加（append-only）。
 export type RoadmapEntryImportItem = {
   roadmapKey: string;
   key?: string;

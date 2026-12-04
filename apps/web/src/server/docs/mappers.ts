@@ -20,8 +20,6 @@ import { buildDocsOutline } from '@/features/docs/shared/outline';
 
 // 将数据库中的文章记录转换为前端使用的页面模型
 
-// history: Docs Home no longer renders per-year descriptions; the obsolete static description map was removed.
-// history: Single-article and collection mappers remain separate because their route and sidebar contracts differ.
 
 export const docsHomeIntro: DocsHomeIntroModel = {
   eyebrow: 'Docs',

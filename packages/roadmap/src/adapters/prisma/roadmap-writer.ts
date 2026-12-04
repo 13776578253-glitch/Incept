@@ -71,7 +71,6 @@ export function createPrismaRoadmapWriter(client: RoadmapPrismaWriteClient): Roa
   }
 
   // 批量导入顺序递增：计划阶段未实际入库前按看板维护递增计数器，显式指定 order 时同步提升下限。
-  // history: 解决同批次未指定 order 的多条目批量导入时位置重叠的问题。
   async function takeNextOrder(
     tx: RoadmapPrismaTx,
     roadmapKey: string,
@@ -183,7 +182,6 @@ export function createPrismaRoadmapWriter(client: RoadmapPrismaWriteClient): Roa
         });
 
         // 默认初始化路线图与规划图看板及列结构。
-        // history: 解决新建空项目缺失默认看板的问题，默认开启路线图与规划图双板。
         const roadmapBoard = await tx.roadmap.create({
           data: {
             key: `${key}-roadmap`,
@@ -268,7 +266,6 @@ export function createPrismaRoadmapWriter(client: RoadmapPrismaWriteClient): Roa
     },
 
     // 删除项目：看板下仍有条目时阻断删除以保护数据；无条目时安全清理默认看板。
-    // history: 配合默认初始化看板，允许空项目连带清理默认看板，非空项目强制保护。
     async deleteProject({ key }) {
       await client.$transaction(async (tx) => {
         const project = await tx.roadmapProject.findUnique({ where: { key } });
@@ -392,7 +389,6 @@ export function createPrismaRoadmapWriter(client: RoadmapPrismaWriteClient): Roa
 
     // 批量导入：人工 JSON 清单单事务全量写入，全校验通过后统一落库，任何单项失败全量回滚。
     // 仅消费上传的数据体，不依赖或解析仓库任何文件。
-    // history: 彻底移除更新旧卡片分支，改为严格追加模式（append-only），遇到已有 key 直接抛错阻断。
     async importEntries({ entries }) {
       if (entries.length === 0) {
         fail('the import manifest carries no entries');

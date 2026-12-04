@@ -1,5 +1,4 @@
 // 目录读取的纯形状与选择常量
-// history: 原位于 packages/db/src/music/queries/list.ts，纯字段选择与目录类型剥离入 domain
 import type { MusicLibraryRecord, MusicTrackRecord } from './types';
 
 export const musicTrackSelection = {

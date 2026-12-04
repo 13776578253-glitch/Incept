@@ -4,34 +4,11 @@ import { randomUUID } from 'node:crypto';
 import { hash } from '../adapters/local/imports/identity';
 import { readUsageRates } from '../adapters/local/usage-rate-catalog';
 import { usageRanges } from '../domain/window';
-import type { BillingReadWindow } from '../domain/usage-billing-read';
+import type { BillingCandidate, BillingPublication } from '../domain/usage-billing-read';
 import type { SyncActor } from '../domain/sync';
 import { billingMappingDigest } from '../usage/pricing';
 
-type BillingCandidate = {
-  version: 2;
-  pricingBasis: 'official-api-usd/1';
-  run: string;
-  input: string;
-  revision: number;
-  ledger: string;
-  catalog: string;
-  mappings?: string;
-  identity?: number;
-  asOf: string;
-  windows: (BillingReadWindow & { baselineCost: number })[];
-};
-
-export type BillingPublication = BillingCandidate & {
-  approval: {
-    actor: string;
-    reason: string;
-    publishedAt: string;
-    baselineEvidence: string;
-    pricingEvidence: string;
-    pricingReviewDigest: string;
-  };
-};
+export type { BillingPublication };
 
 const isEvidence = (value: unknown): value is string =>
   typeof value === 'string' && !!value.trim() && value.length <= 2_000;

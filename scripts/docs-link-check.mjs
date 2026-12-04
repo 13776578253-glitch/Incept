@@ -26,8 +26,7 @@ let linkCount = 0;
 function isScopedDoc(relativePath) {
   if (relativePath === 'README.md' || relativePath === 'AGENTS.md') return true;
   if (relativePath.startsWith('docs/') && relativePath.endsWith('.md')) return true;
-  if (/^(?:apps|packages)\/.+\/CONTRACT\.md$/.test(relativePath)) return true;
-  if (/^(?:apps|packages)\/[^/]+\/README\.md$/.test(relativePath)) return true;
+  if (/^(?:apps|packages|deployment)\/.+\/(?:AGENTS|CONTRACT|README)\.md$/.test(relativePath)) return true;
   return false;
 }
 
@@ -54,7 +53,7 @@ function workspaceMarkdownFiles() {
     const fullPath = path.join(projectRoot, rootDoc);
     if (existsSync(fullPath)) results.push(fullPath);
   }
-  for (const dir of ['docs', 'apps', 'packages']) {
+  for (const dir of ['docs', 'apps', 'packages', 'deployment']) {
     results.push(...walkWorkspaceDocs(path.join(projectRoot, dir)));
   }
   return results.sort();

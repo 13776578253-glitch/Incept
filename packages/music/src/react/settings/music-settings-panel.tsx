@@ -19,7 +19,6 @@ export function getMusicSettingsSectionDescription(locale: MusicLocale): string 
 }
 
 // 分区文案
-// history: 原 host 侧 music-schema 的文案已迁移至包内内聚管理
 const SECTION_COPY: Record<
   MusicLocale,
   {

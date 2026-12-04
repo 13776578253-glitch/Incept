@@ -49,3 +49,28 @@ export type BillingReadResponse = BillingReadWindow & {
   liveRevision?: number;
   breakdown?: BillingReadBreakdown;
 };
+
+export type BillingCandidate = {
+  version: 2;
+  pricingBasis: 'official-api-usd/1';
+  run: string;
+  input: string;
+  revision: number;
+  ledger: string;
+  catalog: string;
+  mappings?: string;
+  identity?: number;
+  asOf: string;
+  windows: (BillingReadWindow & { baselineCost: number })[];
+};
+
+export type BillingPublication = BillingCandidate & {
+  approval: {
+    actor: string;
+    reason: string;
+    publishedAt: string;
+    baselineEvidence: string;
+    pricingEvidence: string;
+    pricingReviewDigest: string;
+  };
+};

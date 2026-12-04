@@ -1,7 +1,6 @@
 import type { Roadmap, RoadmapEntry, RoadmapProject } from '../domain';
 
 // 测试固定样本：提供包含长文本截断、空泳道与全双语的测试数据，不包含计数元数据。
-// history: 第二表面名称统一修正为「规划图 / Planning Board」。
 
 export const fixtureProjects: readonly RoadmapProject[] = [
   { key: 'project-one', name: { en: 'Project One', zh: '项目一' }, roadmapEnabled: true, atlasEnabled: true },

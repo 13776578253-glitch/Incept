@@ -39,6 +39,5 @@ export type RoadmapWriter = {
   updateEntry: (input: { key: string; patch: RoadmapEntryPatch }) => Promise<RoadmapEntry>;
   deleteEntry: (input: { key: string }) => Promise<{ key: string }>;
   // 导入：纯追加（append-only），遇已存在 key 事务回滚报错。
-  // history: 由早期覆盖更新改为严格追加，杜绝静默覆盖现有看板数据。
   importEntries: (input: { entries: RoadmapEntryImportItem[] }) => Promise<RoadmapEntry[]>;
 };

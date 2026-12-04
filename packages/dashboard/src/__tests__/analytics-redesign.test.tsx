@@ -458,7 +458,7 @@ describe('dashboard analytics derivation & workbench redesign', () => {
     expect(screen.queryByText(/项采集警告/)).toBeNull();
 
     // Toolbar shows circular progressbar + hover freshness info + compact refresh button, without Import button
-    expect(screen.queryByRole('button', { name: zh.imports.open })).toBeNull();
+    expect(screen.queryByRole('button', { name: '导入' })).toBeNull();
     expect(screen.getByRole('progressbar', { name: zh.page.autoRefresh })).toBeDefined();
     expect(screen.getByRole('button', { name: zh.page.refresh })).toBeDefined();
 

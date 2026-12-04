@@ -11,7 +11,6 @@ import { RoadmapSurface, SurfaceNavigation } from '@/features/roadmap';
 
 // 路线图与规划图页面：由 ?project= 选定项目，?surface= 选定表面（roadmap | atlas），兼容 ?rd= 参数。
 // 列结构与显示名称由看板自身持有。非 Owner 用户隐藏全部写操作控件。
-// history: 统一多项目表面路由与状态锁定，规划图表面固定使用 PLANNING eyebrow 与独立标题。
 export default async function RoadmapMapPage({
   params,
   searchParams,

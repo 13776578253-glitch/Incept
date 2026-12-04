@@ -38,6 +38,7 @@ node apps/sync-agent/dist/agent.mjs sync-now
 ## 持久性、审阅与托盘契约
 
 - `state.db`（WAL + FULL 同步）保存不可变 outbox、分页记录（每页 ≤ 500 条 / 512 KiB）、`scope_anchor`（合并原 lineage/heads/tokens）与自增 `seq` committed receipt；仅经云端 GET 二次核验 committed receipt 后才推进锚点并清理 outbox。Agent 仅上传纯用量事实，不在本机加载定价目录。
+- **旧版升级与回滚**：从旧版升级至 C1 表结构前必须先运行 `Stop.ps1` 停止旧 daemon 与托盘；`status` 保持纯只读不触发迁移，`run-once`/`Start.ps1` 持有实例锁后自动校验独占连接、`VACUUM INTO state.db.pre-c1-<timestamp>.bak` 备份、全表 SHA-256 内容比对并原子切换（需回滚时停 Agent 并用 `.bak` 还原）。
 - 网络/5xx/429/401 均保留原批次与 outbox，绝不静默丢弃。历史删减、父版冲突、歧义修订或 v1 重叠进入 `review` 并阻止后继推进；需人工走 `export-review` → 服务端维护认领 → `resume-reviewed --confirm-reviewed` 恢复（完整运维流程见 [Sync 与参考计价运维](../../docs/runbooks/sync-operations.md)，会话完整性规则见 [Dashboard 契约](../../packages/dashboard/CONTRACT.md)）。
 - 退出码：`0` 成功或重复启动，`1` 命令/配置失败，`2` 单轮结束仍有待传或审阅批次。
 - 独立 Windows 托盘仅读取有界原子投影 `status.json` 并调用固定命令（`pause` / `resume` 持久化跳过定时与远程采集，显式 `sync-now` 仍可用），绝不读取账本或凭据。

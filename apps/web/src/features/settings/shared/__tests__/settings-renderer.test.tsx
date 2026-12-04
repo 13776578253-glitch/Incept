@@ -33,7 +33,6 @@ function makeInteractions(overrides: Partial<Interactions> = {}): Interactions {
   };
 }
 
-// history: music 用例已迁入 @incept/music 的 music-settings-panel.test.tsx（断言逐字等价保留）
 
 it('renders ungrouped rows without a group heading', () => {
   const section: SettingsSection = {

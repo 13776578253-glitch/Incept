@@ -48,9 +48,13 @@ sh deployment/compose.sh --profile sync stop sync-gateway
 sh deployment/compose.sh up -d --force-recreate --wait app proxy
 sh deployment/compose.sh exec -T proxy caddy validate --config /etc/caddy/Caddyfile
 sh deployment/compose.sh exec -T proxy caddy reload --config /etc/caddy/Caddyfile
+# 恢复正常 V2 写入（纯 V2 运维恢复，无需旧 v1 库或比对报告；先自动校验 v2 账本完整性与水位）
+docker run --rm --user 0 -v /srv/incept:/ops --entrypoint node "$RELEASE_IMAGE" \
+  scripts/sync-stage.mjs --env-file=/ops/.env.production --stage=v2 --apply --owner-confirm
+sh deployment/compose.sh --profile sync up -d --force-recreate --wait app sync-gateway proxy
 ```
 
-如需彻底关闭 Sync 读路径（退回 `v1`），将上述命令中的 `--stage=write-stop` 替换为 `--stage=disabled`。随后停止 Windows Agent；仅回退批准的镜像与上述开关，禁止整份旧 env 覆盖生产配置。
+`write-stop` 期间 `app` 仍保持只读 V2 投影通道开启（对账本零写入），容器重启、缓存缺失或跨 UTC+8 午夜均可自动重算四窗口快照。如需彻底关闭 Sync 读路径（退回 `v1`），将上述命令中的 `--stage=write-stop` 替换为 `--stage=disabled`。随后停止 Windows Agent；仅回退批准的镜像与上述开关，禁止整份旧 env 覆盖生产配置。
 
 **多设备授权与副机一次性增量补传**：`INCEPT_SYNC_DEVICE_ALLOWLIST` 支持逗号分隔的多个设备 UUID（如副机注册后追加其 UUID）。副机仅需补传某时间点之后的用量时，可使用 `Bind.ps1 -Since 2026-12-01` 或 `node dist/agent.mjs run-once --since 2026-12-01`，传完即退出而无需常驻后台。
 
@@ -63,6 +67,14 @@ sh deployment/compose.sh exec -T proxy caddy reload --config /etc/caddy/Caddyfil
 3. 使用 SQLite backup API 恢复最近一份 schema-2 备份（含一致 WAL/SHM 状态）。
 4. 锁定上一兼容镜像、切回对应 release 后启动服务，验证 `/api/health/ready`、`sync-maintenance status` 与 `/api/dashboard/usage?range=7d`。
 5. 未来 schema 演进遵循 expand/contract，不与破坏性变更同版发布。
+
+### Windows Agent C1 状态库升级与回滚
+
+旧版 Agent（含 `lineage` / `heads` / `scope_tokens`）升级至 C1（`scope_anchor` + `receipts.seq`）时：
+
+1. **先停旧进程**：运行 `Stop.ps1` 并退出系统托盘，确认旧 daemon 已释放 `state.db`（否则迁移将以 `C1_MIGRATION_BUSY_STOP_AGENT` 拒绝，绝不在有并发写者时改库；`status` / `pause` 等只读或控制命令也不会隐式触发迁移）。
+2. **启动新版单实例**：运行 `run-once` 或 `Start.ps1`。Agent 持实例锁与 `state.db.c1.lock` 后自动执行 `PRAGMA locking_mode=EXCLUSIVE` → `wal_checkpoint(TRUNCATE)` → `VACUUM INTO state.db.pre-c1-<timestamp>.bak` → 全表内容 SHA-256 校验 → 原子替换。
+3. **回滚**：停止新版 Agent，用同目录的 `state.db.pre-c1-<timestamp>.bak` 覆盖 `state.db`（清理残留 `-wal`/`-shm`），切回旧版发布包并验证 `status`。
 
 ## 5. 版本化参考计价运维与空目录重建
 

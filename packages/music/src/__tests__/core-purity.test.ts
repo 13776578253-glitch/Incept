@@ -4,7 +4,6 @@ import path from 'node:path';
 import { expect, it } from 'vitest';
 
 // core 纯度守卫：core 是纯逻辑状态机，源文件只允许本目录相对导入，测试文件仅额外允许 node: 内置模块。
-// history: 原独立包 @incept/music-player-core 靠空 dependencies + types: [] 在解析层阻断外部依赖，折叠入本包后改由本守卫强制执行
 const coreDir = path.join(import.meta.dirname, '..', 'core');
 
 function importSpecifiers(source: string): string[] {

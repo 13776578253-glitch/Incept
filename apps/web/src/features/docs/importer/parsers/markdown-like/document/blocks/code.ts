@@ -4,7 +4,6 @@ import { parseMarkdownLikeAttributes } from '../attributes';
 import { ensureMarkdownLikeSection, makeMarkdownLikeBlockId } from '../state';
 import type { MarkdownLikeParseState } from '../types';
 
-// history: Code fences parse language, caption, and variants; Shiki owns highlighting and theme rendering.
 
 
 

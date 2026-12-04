@@ -35,7 +35,6 @@ export type DbDocsInlineContent =
       tex: string;
     };
 
-// history: The current block union matches the implemented renderer and importer contract.
 // Future block additions require an explicit schema, importer, renderer, and database contract change.
 export type DbDocsSectionBlock =
   | {

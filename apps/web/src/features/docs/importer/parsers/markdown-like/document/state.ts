@@ -2,7 +2,6 @@ import { addMarkdownLikeIssue } from '../errors';
 import { createMarkdownLikeBlockId } from './ids';
 import type { MarkdownLikeParseState, MarkdownLikeSection } from './types';
 
-// history: # creates a section and ## through #### already parse as body heading blocks.
 // TODO: 未来可能支持多篇文章的导入源对象，届时需要修改此处的 ID 生成逻辑
 
 /**

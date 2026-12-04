@@ -4,7 +4,6 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 import { MusicSettingsPanel } from '../music-settings-panel';
 
-// history: 原 settings-renderer 的 4 个 music 用例在偏好内移后随迁至本套件，保持断言等价
 const preferences = vi.hoisted(() => ({
   playerEnabled: true,
   setPlayerEnabled: vi.fn(),

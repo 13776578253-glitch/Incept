@@ -14,7 +14,6 @@ export { parseMarkdownLikeChecklist, parseMarkdownLikeList } from './lists';
 export { parseMarkdownLikeParagraph } from './paragraph';
 export { isMarkdownLikeTableRow, parseMarkdownLikeTable } from './table';
 
-// history: # creates a section and ## through #### already parse as body heading blocks.
 // TODO: When nested On this page navigation is added, map heading blocks into the outline without changing section IDs or article-writing syntax.
 
 /**

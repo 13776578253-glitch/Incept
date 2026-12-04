@@ -33,7 +33,6 @@ export type DocsBlockCatalogItem = {
 
 // 定义文档内容块目录，包含每种类型块的基本信息、支持的选项、默认示例和AI使用提示，方便在文档编辑器中展示和选择不同类型的内容块
 
-// history: Real image validation now uses Markdown-like imports and the external content-root media pipeline.
 // Catalog data-image payloads remain local fixtures for the retained Style Lab.
 export const docsBlockCatalog: DocsBlockCatalogItem[] = [
   {

@@ -9,7 +9,6 @@ import { useLanguage } from '@/hooks/use-language';
 import { localeConfig } from '@/i18n/config/locales';
 
 // 挂载配置：隐藏路由清单由注册面持有
-// history: 原逐布局 JSX 传参已统一收敛至本配置
 export const MUSIC_HIDDEN_ROUTE_PREFIXES = [
   '/settings',
   '/docs/import-preview',
