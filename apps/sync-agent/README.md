@@ -19,7 +19,7 @@ node apps/sync-agent/tools/package-windows.mjs  # 打包纯净发布 ZIP 并打�
 # 绑定（按需附加 -EnableRemote / -EnablePerformance / -HomeDirectory / -Since）
 & .\apps\sync-agent\windows\Bind.ps1 -Endpoint 'https://your-domain' -EnableRemote
 
-# 单次运行与状态查看（副机可传 --since 仅补传指定时间之后的增量，传完即退出）
+# 单次运行与状态查看（副机可传 --since 按会话最后活跃时间过滤，跳过切点之前已结束的历史会话；跨越切点的活跃会话会完整上传以保持序列与 RangeProof 完整性）
 node apps/sync-agent/dist/agent.mjs run-once
 node apps/sync-agent/dist/agent.mjs run-once --since 2026-12-01
 node apps/sync-agent/dist/agent.mjs status

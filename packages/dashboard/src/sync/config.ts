@@ -1,8 +1,6 @@
 import { isAbsolute, resolve } from 'node:path';
 import { DEFAULT_CAPACITY, SyncTransportError, type CapacityPolicy } from './protocol';
 
-const UUID_PATTERN = /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i;
-
 export type SyncRuntimeConfig = {
   enabled: boolean;
   remoteEnabled: boolean;
@@ -25,19 +23,6 @@ export type GatewayRuntimeConfig = {
 
 function numericEnv(env: NodeJS.ProcessEnv, name: string, fallback: number): number {
   return env[name] === undefined ? fallback : Number(env[name]);
-}
-
-export function parseDeviceAllowlist(raw?: string): string[] {
-  if (!raw || !raw.trim()) return [];
-  const entries = raw.split(',').map(value => value.trim()).filter(Boolean);
-  const unique = new Set<string>();
-  for (const id of entries) {
-    if (!UUID_PATTERN.test(id)) {
-      throw new Error('SYNC_CANARY_ALLOWLIST_INVALID');
-    }
-    unique.add(id);
-  }
-  return [...unique];
 }
 
 export function parseIndependentUsageDevices(env: NodeJS.ProcessEnv = process.env): Set<string> {

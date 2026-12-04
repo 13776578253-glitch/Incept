@@ -361,9 +361,33 @@ export async function reconcileHeadLag(state: AgentState, http: AgentHttp) {
   return { reconciled, skipped };
 }
 
+function buildCaptureOptions(
+  state: AgentState,
+  config: Config,
+  overrides: Partial<CaptureOptions> = {},
+): CaptureOptions {
+  const independentRequestsAfterMs = parseOptionalTimestamp(config.independentRequestsFrom);
+  const independentRequests = config.independentRequests === true && independentRequestsAfterMs !== undefined;
+  return {
+    tolerantIncomplete: false,
+    recoveryRanges: state.recoveryRanges(),
+    autoReviewSessions: config.autoReviewSessions,
+    independentRequests,
+    independentRequestsAfterMs,
+    minObservedAtMs: parseOptionalTimestamp(config.since),
+    ...overrides,
+  };
+}
+
 // Owner adoption must happen before this runs. The held/review candidate is
 // superseded only after the server exposes a committed head for the same scope.
-export async function resumeHeld(state: AgentState, http: AgentHttp, config: Config, batch: string) {
+export async function resumeHeld(
+  state: AgentState,
+  http: AgentHttp,
+  config: Config,
+  batch: string,
+  options: { collector?: Collector; signal?: AbortSignal } = {},
+) {
   const row = state.db.prepare("SELECT header_json FROM outbox WHERE batch=? AND state IN ('review','held')").get(batch);
   if (!row) throw new Error('REVIEW_BATCH_REQUIRED');
 
@@ -397,34 +421,39 @@ export async function resumeHeld(state: AgentState, http: AgentHttp, config: Con
     })),
   };
 
-  const snapshot = mkdtempSync(join(tmpdir(), 'incept-resume-'));
-  try {
-    const independentRequestsAfterMs = Date.parse(config.independentRequestsFrom ?? '');
-    if (
-      stream
-      && (!config.independentRequests || !Number.isSafeInteger(independentRequestsAfterMs) || independentRequestsAfterMs <= 0)
-    ) {
-      throw new Error('INDEPENDENT_REQUESTS_DISABLED');
-    }
-
-    const captured = await captureHome(config.home, snapshot, [source], [parent], {
-      independentRequests: !!stream,
-      independentRequestsAfterMs,
-    });
-    const capture = captured.captures.find(item => localScopeKey(item) === localScopeKey(scope));
-    if (!capture) throw new Error('REVIEW_SOURCE_UNAVAILABLE');
-
-    const candidate = buildCandidate(capture, scope, parent, randomUUID());
-    const signature = hash([
-      capture.reader,
-      capture.records,
-      capture.proofs.map(proof => [proof.range.locatorHash, proof.range.identityHash, proof.range.root]),
-    ]);
-    const superseded = state.resumeWith(localScopeKey(scope), candidate, signature, parent);
-    return { resumed: true, batch: candidate.header.batchId, superseded, dataRevision: null };
-  } finally {
-    rmSync(snapshot, { recursive: true, force: true });
+  const independentRequestsAfterMs = parseOptionalTimestamp(config.independentRequestsFrom);
+  if (stream && (!config.independentRequests || independentRequestsAfterMs === undefined)) {
+    throw new Error('INDEPENDENT_REQUESTS_DISABLED');
   }
+
+  const captureOptions = buildCaptureOptions(state, config, {
+    independentRequests: !!stream,
+    independentRequestsAfterMs: stream ? independentRequestsAfterMs : undefined,
+  });
+
+  let captured: CaptureResult;
+  if (options.collector) {
+    captured = await options.collector(config.home, [source], [parent], options.signal, captureOptions);
+  } else {
+    const snapshot = mkdtempSync(join(tmpdir(), 'incept-resume-'));
+    try {
+      captured = await captureHome(config.home, snapshot, [source], [parent], captureOptions);
+    } finally {
+      rmSync(snapshot, { recursive: true, force: true });
+    }
+  }
+
+  const capture = captured.captures.find(item => localScopeKey(item) === localScopeKey(scope));
+  if (!capture) throw new Error('REVIEW_SOURCE_UNAVAILABLE');
+
+  const candidate = buildCandidate(capture, scope, parent, randomUUID());
+  const signature = hash([
+    capture.reader,
+    capture.records,
+    capture.proofs.map(proof => [proof.range.locatorHash, proof.range.identityHash, proof.range.root]),
+  ]);
+  const superseded = state.resumeWith(localScopeKey(scope), candidate, signature, parent);
+  return { resumed: true, batch: candidate.header.batchId, superseded, dataRevision: null };
 }
 
 // ---------------------------------------------------------------------------
@@ -470,7 +499,7 @@ export class SyncEngine {
   async flush(signal?: AbortSignal) {
     if (this.running) return this.running;
     this.running = (async () => {
-      await this.reconcileScope();
+      await this.reconcileScope(signal);
       return this.advanceBatch(signal);
     })().finally(() => {
       this.running = undefined;
@@ -488,7 +517,7 @@ export class SyncEngine {
 
     // 2. Reconcile scopes ONCE per cycle (head lag, reviews, held candidates).
     if (!signal?.aborted) {
-      await this.reconcileScope();
+      await this.reconcileScope(signal);
     }
 
     // 3. Negotiate optional server capabilities & advance pending batches.
@@ -560,7 +589,6 @@ export class SyncEngine {
     const requestUsageGapAfterMs = collectStartedAt - 30 * 24 * 60 * 60 * 1000;
     const independentRequestsAfterMs = parseOptionalTimestamp(this.config.independentRequestsFrom);
     const independentRequests = this.config.independentRequests === true && independentRequestsAfterMs !== undefined;
-    const minObservedAtMs = parseOptionalTimestamp(this.config.since);
 
     const trackTimestamp = (ts: number | undefined) => {
       if (typeof ts === 'number' && Number.isFinite(ts) && (latestObservedAtMs === undefined || ts > latestObservedAtMs)) {
@@ -585,15 +613,13 @@ export class SyncEngine {
       const oldParents = this.state.parents();
 
       try {
-        const part = await this.collect(this.config.home, [source], oldParents, signal, {
-          tolerantIncomplete: false,
-          recoveryRanges: this.state.recoveryRanges(),
-          autoReviewSessions: this.config.autoReviewSessions,
-          independentRequests,
-          independentRequestsAfterMs,
-          requestUsageGapAfterMs,
-          minObservedAtMs,
-        });
+        const part = await this.collect(
+          this.config.home,
+          [source],
+          oldParents,
+          signal,
+          buildCaptureOptions(this.state, this.config, { requestUsageGapAfterMs }),
+        );
 
         const restricted = (sessionId: string) => !!policyFor(source, sessionId) || !!supersededFor(source, sessionId);
         const healthy = part.captures.filter(capture => !restricted(capture.sessionId));
@@ -921,7 +947,7 @@ export class SyncEngine {
   }
 
   // Stage 3: Single reconciliation pass per cycle (head lag + reviewed + held).
-  private async reconcileScope(): Promise<void> {
+  private async reconcileScope(signal?: AbortSignal): Promise<void> {
     try {
       const recovered = await reconcileHeadLag(this.state, this.http);
       if (recovered.reconciled.length) this.state.set('lastErrorCode', null);
@@ -930,6 +956,7 @@ export class SyncEngine {
     }
 
     for (const batch of this.state.reviewBatches()) {
+      if (signal?.aborted) return;
       try {
         await resumeReviewed(this.state, this.http, batch);
         this.state.set('lastErrorCode', null);
@@ -942,12 +969,16 @@ export class SyncEngine {
       .prepare("SELECT batch, scope FROM outbox WHERE state='held'")
       .all() as Array<{ batch: string; scope: string }>;
     for (const row of heldRows) {
+      if (signal?.aborted) return;
       const hasReview = this.state.db
         .prepare("SELECT 1 FROM outbox WHERE scope=? AND state='review' LIMIT 1")
         .get(row.scope);
       if (!hasReview) {
         try {
-          await resumeHeld(this.state, this.http, this.config, row.batch);
+          await resumeHeld(this.state, this.http, this.config, row.batch, {
+            collector: this.collect,
+            signal,
+          });
         } catch {
           // Keep held candidate until server exposes a committed head.
         }

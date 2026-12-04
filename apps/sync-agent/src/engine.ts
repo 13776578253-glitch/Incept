@@ -10,7 +10,7 @@ export {
   type ScanCoverage,
   type SourceReport,
 } from './sync';
-export { AgentState, scopeKey, localScopeKey, migrateStateDbToC1, type C1MigrationSummary } from './state';
+export { AgentState, scopeKey, localScopeKey, migrateStateDbToC1, ensureC1MigratedInPlace, type C1MigrationSummary } from './state';
 export { AgentHttp, RemoteError, validateEndpoint } from './transport';
 export { storeToken, loadToken, protectDirectory, atomicJson } from './credentials';
 export { RemoteLink } from './remote';

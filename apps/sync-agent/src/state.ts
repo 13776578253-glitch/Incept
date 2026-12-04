@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
-import { existsSync, mkdirSync, renameSync, rmSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   SYNC_LIMITS,
   hash,
@@ -48,6 +48,12 @@ export type C1MigrationSummary = {
   historicalSeals: number;
   sessionIsolations: number;
   purgedSupersededRecords: number;
+  contentDigest?: string;
+};
+
+export type AgentStateOptions = {
+  readOnly?: boolean;
+  allowMigration?: boolean;
 };
 
 const MAX_CANDIDATE_BYTES = 128 * 1024 ** 2;
@@ -163,6 +169,142 @@ function needsC1Migration(dbPath: string): boolean {
  * historical_seals, session_isolations, remote_jobs, commands, and meta while
  * purging leftover records from terminal 'superseded' outbox batches.
  */
+function digestRows(rows: Iterable<unknown[]>): string {
+  const hasher = createHash('sha256');
+  for (const row of rows) {
+    hasher.update(JSON.stringify(row));
+    hasher.update('\n');
+  }
+  return hasher.digest('hex');
+}
+
+function computeC1ContentDigest(db: DatabaseSync): string {
+  const sections = {
+    meta: digestRows(
+      (db.prepare('SELECT key, value FROM meta ORDER BY key').all() as Array<Record<string, unknown>>)
+        .map(r => [r.key, r.value]),
+    ),
+    scopeAnchor: digestRows(
+      (db.prepare('SELECT scope, kind, parent_json, signature, receipt_json, token_total FROM scope_anchor ORDER BY scope').all() as Array<Record<string, unknown>>)
+        .map(r => [r.scope, r.kind, r.parent_json, r.signature, r.receipt_json ?? null, r.token_total ?? null]),
+    ),
+    outbox: digestRows(
+      (db.prepare('SELECT serial, batch, scope, header_json, proof_json, signature, state, attempts, next_retry, error, admitted FROM outbox ORDER BY serial').all() as Array<Record<string, unknown>>)
+        .map(r => [r.serial, r.batch, r.scope, r.header_json, r.proof_json, r.signature, r.state, r.attempts, r.next_retry, r.error ?? null, r.admitted]),
+    ),
+    records: digestRows(
+      (db.prepare('SELECT batch, position, json FROM records ORDER BY batch, position').all() as Array<Record<string, unknown>>)
+        .map(r => [r.batch, r.position, r.json]),
+    ),
+    receipts: digestRows(
+      (db.prepare('SELECT seq, batch, json FROM receipts ORDER BY seq').all() as Array<Record<string, unknown>>)
+        .map(r => [r.seq, r.batch, r.json]),
+    ),
+    commands: digestRows(
+      (db.prepare('SELECT id, kind, state, at FROM commands ORDER BY id').all() as Array<Record<string, unknown>>)
+        .map(r => [r.id, r.kind, r.state, r.at]),
+    ),
+    remoteJobs: digestRows(
+      (db.prepare('SELECT id, expires_at, state, cursor, result_json, attempts, next_retry FROM remote_jobs ORDER BY id').all() as Array<Record<string, unknown>>)
+        .map(r => [r.id, r.expires_at, r.state, r.cursor ?? null, r.result_json ?? null, r.attempts, r.next_retry]),
+    ),
+    isolations: digestRows(
+      (db.prepare('SELECT id, source, session_id, reason, detail_json, first_seen, last_seen, occurrences, active FROM session_isolations ORDER BY id').all() as Array<Record<string, unknown>>)
+        .map(r => [r.id, r.source, r.session_id, r.reason, r.detail_json, r.first_seen, r.last_seen, r.occurrences, r.active]),
+    ),
+    seals: digestRows(
+      (db.prepare('SELECT scope, seal_json, created_at FROM historical_seals ORDER BY scope').all() as Array<Record<string, unknown>>)
+        .map(r => [r.scope, r.seal_json, r.created_at]),
+    ),
+  };
+  return createHash('sha256').update(JSON.stringify(sections)).digest('hex');
+}
+
+function computeSourceExpectedDigest(src: DatabaseSync): string {
+  const has = (name: string) => tableExists(src, name);
+  const tokenMap = new Map<string, number>();
+  if (has('lineage_tokens')) {
+    for (const row of src.prepare('SELECT scope, token_total FROM lineage_tokens').iterate()) {
+      tokenMap.set(String(row.scope), Number(row.token_total));
+    }
+  }
+  const anchors = new Map<string, unknown[]>();
+  if (has('lineage')) {
+    for (const row of src.prepare('SELECT scope, parent_json, signature, receipt_json FROM lineage').iterate()) {
+      const scope = String(row.scope);
+      anchors.set(scope, [scope, 'lineage', row.parent_json, row.signature, row.receipt_json ?? null, tokenMap.has(scope) ? tokenMap.get(scope)! : null]);
+    }
+  }
+  if (has('heads')) {
+    for (const row of src.prepare('SELECT scope, parent_json, signature FROM heads').iterate()) {
+      const scope = String(row.scope);
+      if (!anchors.has(scope)) {
+        anchors.set(scope, [scope, 'head', row.parent_json, row.signature, null, null]);
+      }
+    }
+  }
+  const supersededBatches = new Set<string>();
+  const outboxRows: unknown[][] = [];
+  if (has('outbox')) {
+    for (const r of src.prepare('SELECT serial, batch, scope, header_json, proof_json, signature, state, attempts, next_retry, error, admitted FROM outbox ORDER BY serial').iterate()) {
+      if (String(r.state) === 'superseded') supersededBatches.add(String(r.batch));
+      outboxRows.push([r.serial, r.batch, r.scope, r.header_json, r.proof_json, r.signature, r.state, r.attempts, r.next_retry, r.error ?? null, r.admitted]);
+    }
+  }
+  const recordRows: unknown[][] = [];
+  if (has('records')) {
+    for (const r of src.prepare('SELECT batch, position, json FROM records ORDER BY batch, position').iterate()) {
+      if (!supersededBatches.has(String(r.batch))) {
+        recordRows.push([r.batch, r.position, r.json]);
+      }
+    }
+  }
+  const receiptRows: unknown[][] = [];
+  if (has('receipts')) {
+    const q = receiptsHasSeqColumn(src)
+      ? 'SELECT seq, batch, json FROM receipts ORDER BY seq'
+      : 'SELECT rowid AS seq, batch, json FROM receipts ORDER BY rowid';
+    for (const r of src.prepare(q).iterate()) {
+      receiptRows.push([r.seq, r.batch, r.json]);
+    }
+  }
+  const sections = {
+    meta: digestRows(
+      has('meta')
+        ? (src.prepare('SELECT key, value FROM meta ORDER BY key').all() as Array<Record<string, unknown>>).map(r => [r.key, r.value])
+        : [],
+    ),
+    scopeAnchor: digestRows([...anchors.keys()].sort().map(key => anchors.get(key)!)),
+    outbox: digestRows(outboxRows),
+    records: digestRows(recordRows),
+    receipts: digestRows(receiptRows),
+    commands: digestRows(
+      has('commands')
+        ? (src.prepare('SELECT id, kind, state, at FROM commands ORDER BY id').all() as Array<Record<string, unknown>>).map(r => [r.id, r.kind, r.state, r.at])
+        : [],
+    ),
+    remoteJobs: digestRows(
+      has('remote_jobs')
+        ? (src.prepare('SELECT id, expires_at, state, cursor, result_json, attempts, next_retry FROM remote_jobs ORDER BY id').all() as Array<Record<string, unknown>>)
+            .map(r => [r.id, r.expires_at, r.state, r.cursor ?? null, r.result_json ?? null, r.attempts, r.next_retry])
+        : [],
+    ),
+    isolations: digestRows(
+      has('session_isolations')
+        ? (src.prepare('SELECT id, source, session_id, reason, detail_json, first_seen, last_seen, occurrences, active FROM session_isolations ORDER BY id').all() as Array<Record<string, unknown>>)
+            .map(r => [r.id, r.source, r.session_id, r.reason, r.detail_json, r.first_seen, r.last_seen, r.occurrences, r.active])
+        : [],
+    ),
+    seals: digestRows(
+      has('historical_seals')
+        ? (src.prepare('SELECT scope, seal_json, created_at FROM historical_seals ORDER BY scope').all() as Array<Record<string, unknown>>)
+            .map(r => [r.scope, r.seal_json, r.created_at])
+        : [],
+    ),
+  };
+  return createHash('sha256').update(JSON.stringify(sections)).digest('hex');
+}
+
 export function migrateStateDbToC1(sourcePath: string, targetPath: string): Omit<C1MigrationSummary, 'backupPath'> {
   const src = new DatabaseSync(sourcePath, { readOnly: true });
   const dst = new DatabaseSync(targetPath);
@@ -331,9 +473,11 @@ export function migrateStateDbToC1(sourcePath: string, targetPath: string): Omit
 
     dst.exec('COMMIT');
 
-    // Strict parity verification before returning.
+    // Strict count + content-level SHA-256 parity verification before finalizing.
     const countOf = (table: string) => Number(dst.prepare(`SELECT COUNT(*) n FROM ${table}`).get()!.n);
     const integrity = dst.prepare('PRAGMA quick_check').get() as { quick_check?: string } | undefined;
+    const expectedDigest = computeSourceExpectedDigest(src);
+    const actualDigest = computeC1ContentDigest(dst);
     if (
       integrity?.quick_check !== 'ok'
       || countOf('meta') !== expectedMeta
@@ -343,9 +487,13 @@ export function migrateStateDbToC1(sourcePath: string, targetPath: string): Omit
       || countOf('remote_jobs') !== expectedJobs
       || countOf('session_isolations') !== expectedIsolations
       || countOf('historical_seals') !== expectedSeals
+      || actualDigest !== expectedDigest
     ) {
       throw new Error('C1_MIGRATION_VERIFICATION_FAILED');
     }
+
+    // Flush WAL and switch target to rollback journal so the migrated temp DB is a single self-contained file.
+    dst.exec('PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode=DELETE;');
 
     return {
       migrated: true,
@@ -354,6 +502,7 @@ export function migrateStateDbToC1(sourcePath: string, targetPath: string): Omit
       historicalSeals: expectedSeals,
       sessionIsolations: expectedIsolations,
       purgedSupersededRecords,
+      contentDigest: actualDigest,
     };
   } catch (error) {
     if (dst.isTransaction) {
@@ -370,7 +519,11 @@ export function migrateStateDbToC1(sourcePath: string, targetPath: string): Omit
   }
 }
 
-function ensureC1MigratedInPlace(directory: string, dbPath: string): C1MigrationSummary {
+export function ensureC1MigratedInPlace(
+  directory: string,
+  dbPath: string,
+  hooks?: { rename?: typeof renameSync },
+): C1MigrationSummary {
   if (!needsC1Migration(dbPath)) {
     return {
       migrated: false,
@@ -383,50 +536,143 @@ function ensureC1MigratedInPlace(directory: string, dbPath: string): C1Migration
     };
   }
 
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const backupPath = join(directory, `state.db.pre-c1-${stamp}.bak`);
-  const tempPath = join(directory, `state.db.c1-${randomUUID()}.tmp`);
-
-  // Step 1: Create a self-contained SQLite backup in place before modifying anything.
-  const backupSrc = new DatabaseSync(dbPath);
+  const lockFile = `${dbPath}.c1.lock`;
+  let lockFd: number;
   try {
-    backupSrc.exec('PRAGMA busy_timeout=5000;');
-    backupSrc.exec(`VACUUM INTO '${backupPath.replaceAll("'", "''")}'`);
-  } finally {
-    backupSrc.close();
-  }
-
-  // Step 2: Migrate from the clean backup snapshot into tempPath and verify parity.
-  let summary: Omit<C1MigrationSummary, 'backupPath'>;
-  try {
-    summary = migrateStateDbToC1(backupPath, tempPath);
+    lockFd = openSync(lockFile, 'wx', 0o600);
   } catch (error) {
-    rmSync(tempPath, { force: true });
-    rmSync(`${tempPath}-wal`, { force: true });
-    rmSync(`${tempPath}-shm`, { force: true });
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+      throw new Error('C1_MIGRATION_IN_PROGRESS');
+    }
     throw error;
   }
 
-  // Step 3: Swap migrated DB into place and clear stale pre-C1 WAL/SHM sidecars.
-  rmSync(`${dbPath}-wal`, { force: true });
-  rmSync(`${dbPath}-shm`, { force: true });
-  renameSync(tempPath, dbPath);
-  rmSync(`${tempPath}-wal`, { force: true });
-  rmSync(`${tempPath}-shm`, { force: true });
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const backupPath = join(directory, `state.db.pre-c1-${stamp}.bak`);
+  const tempPath = join(directory, `state.db.c1-${randomUUID()}.tmp`);
+  const doRename = hooks?.rename ?? renameSync;
 
-  return { ...summary, backupPath };
+  try {
+    // Re-check inside exclusive lock in case another process just completed migration.
+    if (!needsC1Migration(dbPath)) {
+      return {
+        migrated: false,
+        backupPath: null,
+        anchors: 0,
+        receipts: 0,
+        historicalSeals: 0,
+        sessionIsolations: 0,
+        purgedSupersededRecords: 0,
+      };
+    }
+
+    // Step 1: Acquire exclusive SQLite access (fails fast if an old daemon holds state.db),
+    // checkpoint all WAL frames into state.db, and take a verified self-contained backup.
+    const backupSrc = new DatabaseSync(dbPath);
+    try {
+      try {
+        backupSrc.exec('PRAGMA busy_timeout=0; PRAGMA locking_mode=EXCLUSIVE; BEGIN EXCLUSIVE; COMMIT;');
+      } catch {
+        throw new Error('C1_MIGRATION_BUSY_STOP_AGENT');
+      }
+      backupSrc.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+      backupSrc.exec(`VACUUM INTO '${backupPath.replaceAll("'", "''")}'`);
+    } finally {
+      backupSrc.close();
+    }
+
+    const verifyBackup = new DatabaseSync(backupPath, { readOnly: true });
+    try {
+      const check = verifyBackup.prepare('PRAGMA quick_check').get() as { quick_check?: string } | undefined;
+      if (check?.quick_check !== 'ok') {
+        throw new Error('C1_MIGRATION_BACKUP_CORRUPT');
+      }
+    } finally {
+      verifyBackup.close();
+    }
+
+    // Step 2: Migrate from the verified backup into a self-contained tempPath and verify content digest parity.
+    let summary: Omit<C1MigrationSummary, 'backupPath'>;
+    try {
+      summary = migrateStateDbToC1(backupPath, tempPath);
+    } catch (error) {
+      rmSync(tempPath, { force: true });
+      rmSync(`${tempPath}-wal`, { force: true });
+      rmSync(`${tempPath}-shm`, { force: true });
+      throw error;
+    }
+
+    // Step 3: Atomically swap migrated DB into place BEFORE clearing pre-C1 sidecars.
+    // If rename fails (e.g. Windows file handle lock), original state.db + WAL + backup remain intact.
+    try {
+      doRename(tempPath, dbPath);
+    } catch (error) {
+      rmSync(tempPath, { force: true });
+      rmSync(`${tempPath}-wal`, { force: true });
+      rmSync(`${tempPath}-shm`, { force: true });
+      throw error;
+    }
+
+    rmSync(`${dbPath}-wal`, { force: true });
+    rmSync(`${dbPath}-shm`, { force: true });
+    rmSync(`${tempPath}-wal`, { force: true });
+    rmSync(`${tempPath}-shm`, { force: true });
+
+    return { ...summary, backupPath };
+  } finally {
+    closeSync(lockFd);
+    rmSync(lockFile, { force: true });
+  }
 }
 
 export class AgentState {
   readonly db: DatabaseSync;
   readonly migration: C1MigrationSummary;
+  readonly readOnly: boolean;
 
-  constructor(readonly directory: string) {
-    mkdirSync(directory, { recursive: true, mode: 0o700 });
+  constructor(readonly directory: string, options: AgentStateOptions = {}) {
+    this.readOnly = options.readOnly === true;
     const dbPath = join(directory, 'state.db');
-    this.migration = ensureC1MigratedInPlace(directory, dbPath);
+
+    if (this.readOnly) {
+      this.migration = {
+        migrated: false,
+        backupPath: null,
+        anchors: 0,
+        receipts: 0,
+        historicalSeals: 0,
+        sessionIsolations: 0,
+        purgedSupersededRecords: 0,
+      };
+      this.db = new DatabaseSync(dbPath, { readOnly: true });
+      this.db.exec('PRAGMA query_only=ON; PRAGMA busy_timeout=500;');
+      return;
+    }
+
+    mkdirSync(directory, { recursive: true, mode: 0o700 });
+    const allowMigration = options.allowMigration !== false;
+    this.migration = allowMigration
+      ? ensureC1MigratedInPlace(directory, dbPath)
+      : {
+          migrated: false,
+          backupPath: null,
+          anchors: 0,
+          receipts: 0,
+          historicalSeals: 0,
+          sessionIsolations: 0,
+          purgedSupersededRecords: 0,
+        };
     this.db = new DatabaseSync(dbPath);
-    this.db.exec(C1_STATE_SCHEMA);
+    if (allowMigration || !needsC1Migration(dbPath)) {
+      this.db.exec(C1_STATE_SCHEMA);
+    } else {
+      // Non-migrating control commands (pause/resume/sync-now/stop) preserve pre-C1 schema while an old daemon runs.
+      this.db.exec(`
+        PRAGMA busy_timeout=1000;
+        CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS commands(id TEXT PRIMARY KEY, kind TEXT NOT NULL, state TEXT NOT NULL, at INTEGER NOT NULL);
+      `);
+    }
   }
 
   close(): void {
@@ -1110,23 +1356,37 @@ export class AgentState {
   }
 
   status() {
+    const hasOutbox = tableExists(this.db, 'outbox');
+    const hasScopeAnchor = tableExists(this.db, 'scope_anchor');
+    const hasLegacyLineage = !hasScopeAnchor && tableExists(this.db, 'lineage');
+    const hasReceipts = tableExists(this.db, 'receipts');
+    const hasSeals = tableExists(this.db, 'historical_seals');
+    const hasIsolations = tableExists(this.db, 'session_isolations');
     return {
-      outbox: this.db.prepare('SELECT state, COUNT(*) count FROM outbox GROUP BY state').all(),
-      confirmedScopes: Number(
-        this.db.prepare("SELECT COUNT(*) n FROM scope_anchor WHERE kind='lineage'").get()!.n,
-      ),
-      receiptCount: Number(this.db.prepare('SELECT COUNT(*) n FROM receipts').get()!.n),
-      historicalSealedScopes: Number(
-        this.db
-          .prepare("SELECT COUNT(*) n FROM historical_seals WHERE COALESCE(json_extract(seal_json,'$.disposition'),'sealed')='sealed'")
-          .get()!.n,
-      ),
-      historicalHeldScopes: Number(
-        this.db
-          .prepare("SELECT COUNT(*) n FROM historical_seals WHERE json_extract(seal_json,'$.disposition')='isolated'")
-          .get()!.n,
-      ),
-      quarantineActive: Number(this.db.prepare('SELECT COUNT(*) n FROM session_isolations WHERE active=1').get()!.n),
+      outbox: hasOutbox ? this.db.prepare('SELECT state, COUNT(*) count FROM outbox GROUP BY state').all() : [],
+      confirmedScopes: hasScopeAnchor
+        ? Number(this.db.prepare("SELECT COUNT(*) n FROM scope_anchor WHERE kind='lineage'").get()!.n)
+        : hasLegacyLineage
+          ? Number(this.db.prepare('SELECT COUNT(*) n FROM lineage').get()!.n)
+          : 0,
+      receiptCount: hasReceipts ? Number(this.db.prepare('SELECT COUNT(*) n FROM receipts').get()!.n) : 0,
+      historicalSealedScopes: hasSeals
+        ? Number(
+            this.db
+              .prepare("SELECT COUNT(*) n FROM historical_seals WHERE COALESCE(json_extract(seal_json,'$.disposition'),'sealed')='sealed'")
+              .get()!.n,
+          )
+        : 0,
+      historicalHeldScopes: hasSeals
+        ? Number(
+            this.db
+              .prepare("SELECT COUNT(*) n FROM historical_seals WHERE json_extract(seal_json,'$.disposition')='isolated'")
+              .get()!.n,
+          )
+        : 0,
+      quarantineActive: hasIsolations
+        ? Number(this.db.prepare('SELECT COUNT(*) n FROM session_isolations WHERE active=1').get()!.n)
+        : 0,
       lastCollectionReport: this.get('lastCollectionReport'),
       performanceStatus: this.get('performanceStatus'),
       lastCollectedAt: this.get('lastCollectedAt'),

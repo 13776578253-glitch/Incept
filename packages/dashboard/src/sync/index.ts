@@ -5,7 +5,6 @@ export { SyncTransportError, isSyncTransportError, DEFAULT_CAPACITY } from './pr
 export { importStorePath } from '../adapters/local/imports/store';
 export { readRpcSecret } from './rpc';
 export {
-  parseDeviceAllowlist,
   parseIndependentUsageDevices,
   readSyncCapacityPolicy,
   readSyncRuntimeConfig,

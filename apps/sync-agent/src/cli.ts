@@ -26,6 +26,7 @@ import {
   resumeReviewed,
   scopeKey,
   validateEndpoint,
+  workerCollector,
   type Config,
 } from './engine';
 import { SYNC_LIMITS, hash } from '@incept/dashboard/sync/wire';
@@ -80,6 +81,16 @@ async function stdinToken(): Promise<string> {
   return value.trim();
 }
 
+async function withInstanceLock<T>(dir: string, fn: () => Promise<T>): Promise<T> {
+  const lock = await acquireInstance(dir);
+  lock.unref();
+  try {
+    return await fn();
+  } finally {
+    await new Promise<void>(resolveClose => lock.close(() => resolveClose()));
+  }
+}
+
 async function main(): Promise<void> {
   if (command === 'version') {
     output({ version, node: process.version });
@@ -91,9 +102,13 @@ async function main(): Promise<void> {
       output({ configured: false, running: false, paused: false });
       return;
     }
-    const state = new AgentState(directory);
+    const running = await isRunning(directory);
+    if (!existsSync(join(directory, 'state.db'))) {
+      output({ configured: true, running, paused: false, remoteOnline: false, outbox: [], confirmedScopes: 0, receiptCount: 0 });
+      return;
+    }
+    const state = new AgentState(directory, { readOnly: true });
     try {
-      const running = await isRunning(directory);
       output({
         configured: true,
         ...state.status(),
@@ -109,7 +124,7 @@ async function main(): Promise<void> {
 
   if (command === 'pause' || command === 'resume') {
     if (!existsSync(join(directory, 'config.json'))) throw new Error('AGENT_NOT_CONFIGURED');
-    const state = new AgentState(directory);
+    const state = new AgentState(directory, { allowMigration: false });
     try {
       const paused = command === 'pause';
       state.set('paused', paused);
@@ -132,12 +147,14 @@ async function main(): Promise<void> {
 
   if (command === 'quarantine-status') {
     if (await isRunning(directory)) throw new Error('STOP_AGENT_FOR_MAINTENANCE');
-    const state = new AgentState(directory);
-    try {
-      output({ isolations: state.sessionIsolations() });
-    } finally {
-      state.close();
-    }
+    await withInstanceLock(directory, async () => {
+      const state = new AgentState(directory, { allowMigration: true });
+      try {
+        output({ isolations: state.sessionIsolations() });
+      } finally {
+        state.close();
+      }
+    });
     return;
   }
 
@@ -151,31 +168,33 @@ async function main(): Promise<void> {
     }
     const config = readConfig<Config>(directory);
     if (!config.allowedSources.includes(source)) throw new Error('SOURCE_NOT_AUTHORIZED');
-    const state = new AgentState(directory);
-    try {
-      const problems = state
-        .sessionIsolations()
-        .filter(item => item.active && item.source === source && item.sessionId === sessionId);
-      const validOpening = problems.length > 0 && problems.every(
-        item =>
-          (item.reason === 'OPENING_PREFIX_MISSING' || item.reason === 'OPENING_USAGE_UNCERTAIN')
-          && item.recoveryAfterTimestampMs !== undefined
-          && afterTimestampMs >= item.recoveryAfterTimestampMs,
-      );
-      if (!validOpening) throw new Error('RECOVERY_ANCHOR_NOT_VERIFIED');
+    await withInstanceLock(directory, async () => {
+      const state = new AgentState(directory, { allowMigration: true });
+      try {
+        const problems = state
+          .sessionIsolations()
+          .filter(item => item.active && item.source === source && item.sessionId === sessionId);
+        const validOpening = problems.length > 0 && problems.every(
+          item =>
+            (item.reason === 'OPENING_PREFIX_MISSING' || item.reason === 'OPENING_USAGE_UNCERTAIN')
+            && item.recoveryAfterTimestampMs !== undefined
+            && afterTimestampMs >= item.recoveryAfterTimestampMs,
+        );
+        if (!validOpening) throw new Error('RECOVERY_ANCHOR_NOT_VERIFIED');
 
-      const parent = state.tail(scopeKey(source, sessionId))?.parent;
-      if (parent && !parent.proofs.every(proof => proof.recoveryAfterTimestampMs === afterTimestampMs)) {
-        throw new Error('EXISTING_LINEAGE_RECOVERY_REQUIRES_REVIEW');
+        const parent = state.tail(scopeKey(source, sessionId))?.parent;
+        if (parent && !parent.proofs.every(proof => proof.recoveryAfterTimestampMs === afterTimestampMs)) {
+          throw new Error('EXISTING_LINEAGE_RECOVERY_REQUIRES_REVIEW');
+        }
+        state.set('recoveryRanges', [
+          ...state.recoveryRanges().filter(item => item.source !== source || item.sessionId !== sessionId),
+          { source, sessionId, afterTimestampMs },
+        ]);
+        output({ recoveryConfigured: true, source, sessionId, afterTimestampMs, historicalGapRetained: true });
+      } finally {
+        state.close();
       }
-      state.set('recoveryRanges', [
-        ...state.recoveryRanges().filter(item => item.source !== source || item.sessionId !== sessionId),
-        { source, sessionId, afterTimestampMs },
-      ]);
-      output({ recoveryConfigured: true, source, sessionId, afterTimestampMs, historicalGapRetained: true });
-    } finally {
-      state.close();
-    }
+    });
     return;
   }
 
@@ -184,14 +203,16 @@ async function main(): Promise<void> {
     if (await isRunning(directory)) throw new Error('STOP_AGENT_FOR_MAINTENANCE');
     const batch = option('batch');
     if (!batch || !/^[a-zA-Z0-9_-]{1,128}$/.test(batch)) throw new Error('BATCH_REQUIRED');
-    const state = new AgentState(directory);
-    const config = readConfig<Config>(directory);
-    try {
-      const http = new AgentHttp(config.endpoint, loadToken(directory), { allowLoopbackHttp: config.allowLoopbackHttp });
-      output(await resumeReviewed(state, http, batch));
-    } finally {
-      state.close();
-    }
+    await withInstanceLock(directory, async () => {
+      const state = new AgentState(directory, { allowMigration: true });
+      const config = readConfig<Config>(directory);
+      try {
+        const http = new AgentHttp(config.endpoint, loadToken(directory), { allowLoopbackHttp: config.allowLoopbackHttp });
+        output(await resumeReviewed(state, http, batch));
+      } finally {
+        state.close();
+      }
+    });
     return;
   }
 
@@ -200,28 +221,32 @@ async function main(): Promise<void> {
     if (await isRunning(directory)) throw new Error('STOP_AGENT_FOR_MAINTENANCE');
     const batch = option('batch');
     if (!batch || !/^[a-zA-Z0-9_-]{1,128}$/.test(batch)) throw new Error('BATCH_REQUIRED');
-    const state = new AgentState(directory);
-    const config = readConfig<Config>(directory);
-    try {
-      const http = new AgentHttp(config.endpoint, loadToken(directory), { allowLoopbackHttp: config.allowLoopbackHttp });
-      output(await resumeHeld(state, http, config, batch));
-    } finally {
-      state.close();
-    }
+    await withInstanceLock(directory, async () => {
+      const state = new AgentState(directory, { allowMigration: true });
+      const config = readConfig<Config>(directory);
+      try {
+        const http = new AgentHttp(config.endpoint, loadToken(directory), { allowLoopbackHttp: config.allowLoopbackHttp });
+        output(await resumeHeld(state, http, config, batch, { collector: workerCollector(directory) }));
+      } finally {
+        state.close();
+      }
+    });
     return;
   }
 
   if (command === 'reconcile-heads') {
     if (!argv.includes('--confirm-reviewed')) throw new Error('OWNER_REVIEW_CONFIRMATION_REQUIRED');
     if (await isRunning(directory)) throw new Error('STOP_AGENT_FOR_MAINTENANCE');
-    const state = new AgentState(directory);
-    const config = readConfig<Config>(directory);
-    try {
-      const http = new AgentHttp(config.endpoint, loadToken(directory), { allowLoopbackHttp: config.allowLoopbackHttp });
-      output(await reconcileHeads(state, http, { session: option('session') }));
-    } finally {
-      state.close();
-    }
+    await withInstanceLock(directory, async () => {
+      const state = new AgentState(directory, { allowMigration: true });
+      const config = readConfig<Config>(directory);
+      try {
+        const http = new AgentHttp(config.endpoint, loadToken(directory), { allowLoopbackHttp: config.allowLoopbackHttp });
+        output(await reconcileHeads(state, http, { session: option('session') }));
+      } finally {
+        state.close();
+      }
+    });
     return;
   }
 
@@ -229,24 +254,26 @@ async function main(): Promise<void> {
     if (await isRunning(directory)) throw new Error('STOP_AGENT_FOR_MAINTENANCE');
     const batch = option('batch');
     if (!batch || !/^[a-zA-Z0-9_-]{1,128}$/.test(batch)) throw new Error('BATCH_REQUIRED');
-    const state = new AgentState(directory);
-    try {
-      const row = state.db.prepare("SELECT header_json FROM outbox WHERE batch=? AND state='review'").get(batch);
-      if (!row) throw new Error('REVIEW_BATCH_REQUIRED');
-      const header = JSON.parse(String(row.header_json));
-      const records = [];
-      if (header.manifest.recordCount > SYNC_LIMITS.largeBatchRecords) throw new Error('REVIEW_EXPORT_LIMIT');
-      for (let offset = 0; offset < header.manifest.recordCount;) {
-        const page = state.page(batch, offset);
-        if (!page.length) throw new Error('REVIEW_RECORDS_MISSING');
-        records.push(...page);
-        offset += page.length;
+    await withInstanceLock(directory, async () => {
+      const state = new AgentState(directory, { allowMigration: true });
+      try {
+        const row = state.db.prepare("SELECT header_json FROM outbox WHERE batch=? AND state='review'").get(batch);
+        if (!row) throw new Error('REVIEW_BATCH_REQUIRED');
+        const header = JSON.parse(String(row.header_json));
+        const records = [];
+        if (header.manifest.recordCount > SYNC_LIMITS.largeBatchRecords) throw new Error('REVIEW_EXPORT_LIMIT');
+        for (let offset = 0; offset < header.manifest.recordCount;) {
+          const page = state.page(batch, offset);
+          if (!page.length) throw new Error('REVIEW_RECORDS_MISSING');
+          records.push(...page);
+          offset += page.length;
+        }
+        atomicJson(join(directory, `review-${batch}.json`), { header, records });
+        output({ exported: true, manifest: header.manifest.manifestHash });
+      } finally {
+        state.close();
       }
-      atomicJson(join(directory, `review-${batch}.json`), { header, records });
-      output({ exported: true, manifest: header.manifest.manifestHash });
-    } finally {
-      state.close();
-    }
+    });
     return;
   }
 
@@ -305,7 +332,7 @@ async function main(): Promise<void> {
 
   if (command === 'sync-now' || command === 'stop') {
     if (!(await isRunning(directory))) throw new Error('AGENT_NOT_RUNNING');
-    const state = new AgentState(directory);
+    const state = new AgentState(directory, { allowMigration: false });
     try {
       const id = randomUUID();
       state.db
@@ -356,8 +383,12 @@ async function main(): Promise<void> {
     }
 
     atomicJson(join(directory, 'config.json'), config);
-    const state = new AgentState(directory);
-    state.close();
+    if (!(await isRunning(directory))) {
+      await withInstanceLock(directory, async () => {
+        const state = new AgentState(directory, { allowMigration: true });
+        state.close();
+      });
+    }
     output({
       bound: true,
       deviceId: config.deviceId,
@@ -374,7 +405,7 @@ async function main(): Promise<void> {
     const stopSupervisor = () => {
       stopped = true;
       try {
-        const state = new AgentState(directory);
+        const state = new AgentState(directory, { allowMigration: false });
         try {
           state.db.prepare("INSERT INTO commands VALUES(?, ?, 'pending', ?)").run(randomUUID(), 'stop', Date.now());
         } finally {

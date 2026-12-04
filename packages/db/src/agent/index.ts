@@ -288,12 +288,32 @@ export async function authenticateAgent(authorization: string | null): Promise<A
   });
 }
 
-export function requireCanaryDevice(deviceId: string): void {
-  const allowed = (process.env.INCEPT_SYNC_DEVICE_ALLOWLIST ?? '')
+export function parseDeviceAllowlist(raw?: string): string[] {
+  const entries = (raw ?? '')
     .split(',')
     .map(value => value.trim())
     .filter(Boolean);
-  if (allowed.length && !allowed.includes(deviceId)) {
+  if (!entries.length) return [];
+  const unique = new Set<string>();
+  for (const id of entries) {
+    if (!LEGACY_UUID_PATTERN.test(id)) {
+      throw new AgentAuthError(500, 'SYNC_ALLOWLIST_INVALID');
+    }
+    unique.add(id.toLowerCase());
+  }
+  return [...unique];
+}
+
+export function requireCanaryDevice(deviceId: string, env: NodeJS.ProcessEnv = process.env): void {
+  const allowed = parseDeviceAllowlist(env.INCEPT_SYNC_DEVICE_ALLOWLIST);
+  if (!allowed.length) {
+    // Production fails closed when sync allowlist is unset; dev/test allows DB-registered devices.
+    if (env.NODE_ENV === 'production') {
+      throw new AgentAuthError(403, 'DEVICE_NOT_IN_CANARY');
+    }
+    return;
+  }
+  if (!allowed.includes(deviceId.trim().toLowerCase())) {
     throw new AgentAuthError(403, 'DEVICE_NOT_IN_CANARY');
   }
 }

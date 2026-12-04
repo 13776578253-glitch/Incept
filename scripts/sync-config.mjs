@@ -10,7 +10,7 @@ export function parseSyncDeviceAllowlist(raw) {
   const unique = new Set();
   for (const id of entries) {
     if (!UUID_PATTERN.test(id)) throw Error('SYNC_CANARY_ALLOWLIST_INVALID');
-    unique.add(id);
+    unique.add(id.toLowerCase());
   }
   return [...unique];
 }
