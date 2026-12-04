@@ -3,6 +3,7 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import channelMappings from './pricing/channel-mappings.json';
 import {
+  dashboardDate,
   emptyDashboard,
   isExcludedBillingModelName,
   publicDashboardSummary,
@@ -317,7 +318,8 @@ function applyPeriodCosts<T extends DailyUsagePoint | MonthlyUsagePoint>(
 
 /**
  * Server-side authoritative USD cost attachment. Never runs on the client and
- * refuses to join Usage and Billing across mismatched V2 ledger revisions.
+ * requires complete ViewStamp proof (v2 dataset, valid matching revision,
+ * matching logical ledger digest when present, and matching UTC+8 day window).
  */
 export function applyOfficialBillingToDashboard(
   data: TokenDashboardData,
@@ -331,8 +333,28 @@ export function applyOfficialBillingToDashboard(
     return { data, excludedModels: baseExcluded, aligned: false };
   }
 
-  // Unified ViewStamp guard: never stitch Usage at revision X with Billing at revision Y.
-  if (typeof data.sync?.dataRevision === 'number' && billing.revision !== data.sync.dataRevision) {
+  // Closed ViewStamp guard: Usage must prove V2 ledger provenance with a valid non-negative integer revision.
+  if (
+    data.sync?.readMode !== 'v2'
+    || typeof data.sync.dataRevision !== 'number'
+    || !Number.isSafeInteger(data.sync.dataRevision)
+    || data.sync.dataRevision < 0
+    || typeof billing.revision !== 'number'
+    || !Number.isSafeInteger(billing.revision)
+    || billing.revision < 0
+    || billing.revision !== data.sync.dataRevision
+  ) {
+    return { data, excludedModels: baseExcluded, aligned: false };
+  }
+
+  // Dataset identity guard: refuse to stitch distinct ledgers that happen to share the same revision.
+  if ((data.sync.ledger || billing.ledger) && data.sync.ledger !== billing.ledger) {
+    return { data, excludedModels: baseExcluded, aligned: false };
+  }
+
+  // Calendar day boundary guard (Asia/Singapore UTC+8): refuse to stitch Usage and Billing anchored to different days.
+  const billingAsOfMs = Date.parse(billing.asOf);
+  if (!Number.isFinite(billingAsOfMs) || !data.dateRange?.to || dashboardDate(billingAsOfMs) !== data.dateRange.to) {
     return { data, excludedModels: baseExcluded, aligned: false };
   }
 
@@ -425,9 +447,13 @@ export function buildViewStamp(
   pricingRelease?: string | number | null,
   presentationConfig = 'official-usd/v1',
 ): ViewStamp {
+  const isV2 = data.sync?.readMode === 'v2';
+  const revision = isV2 && typeof data.sync?.dataRevision === 'number' && Number.isSafeInteger(data.sync.dataRevision) && data.sync.dataRevision >= 0
+    ? data.sync.dataRevision
+    : 0;
   return {
-    dataset: data.sync?.readMode === 'v2' ? 'ledger-v2' : 'local',
-    ledgerRevision: data.sync?.dataRevision ?? 0,
+    dataset: isV2 ? (data.sync?.ledger ? `ledger-v2:${data.sync.ledger.slice(0, 16)}` : 'ledger-v2') : 'local',
+    ledgerRevision: revision,
     day: data.dateRange.to,
     pricingRelease: pricingRelease === undefined || pricingRelease === null ? null : String(pricingRelease),
     presentationConfig,
@@ -439,12 +465,13 @@ export function dashboardViewRepresentation(
   data: TokenDashboardData,
   canViewDetails: boolean,
   pricingGeneration?: number,
+  explicitStamp?: ViewStamp,
 ) {
   const body = JSON.stringify(data);
-  const stamp = buildViewStamp(data, pricingGeneration);
+  const stamp = explicitStamp ?? buildViewStamp(data, pricingGeneration);
   const digest = createHash('sha256')
     .update(canViewDetails ? 'pro:' : 'public:')
-    .update(`pricing:${pricingGeneration ?? 'legacy'}:`)
+    .update(`pricing:${stamp.pricingRelease ?? pricingGeneration ?? 'legacy'}:`)
     .update(`stamp:${JSON.stringify(stamp)}:`)
     .update(body)
     .digest('base64url');
@@ -453,11 +480,12 @@ export function dashboardViewRepresentation(
 
 /**
  * Attach published official USD billing to a snapshot on the server.
- * Refuses to join Usage and Billing across mismatched V2 ledger revisions.
+ * Refuses to join Usage and Billing across mismatched V2 ViewStamps.
  */
 export async function attachPublishedBilling(data: TokenDashboardData): Promise<{
   data: TokenDashboardData;
   pricingGeneration?: number;
+  pricingRelease?: string;
   excludedModels: ReadonlySet<string>;
 }> {
   const baseExcluded: ReadonlySet<string> = new Set(
@@ -479,6 +507,7 @@ export async function attachPublishedBilling(data: TokenDashboardData): Promise<
     return {
       data: applied.data,
       pricingGeneration: billing.pricingGeneration,
+      pricingRelease: billing.pricingRelease,
       excludedModels: applied.excludedModels,
     };
   } catch {
@@ -493,11 +522,16 @@ export async function attachPublishedBilling(data: TokenDashboardData): Promise<
 export async function publicDashboardWithBilling(
   data: TokenDashboardData,
   canViewDetails = false,
-): Promise<{ data: TokenDashboardData; pricingGeneration?: number }> {
+): Promise<{ data: TokenDashboardData; pricingGeneration?: number; stamp: ViewStamp }> {
   const attached = await attachPublishedBilling(data);
+  const pricingTag = attached.pricingGeneration !== undefined
+    ? (attached.pricingRelease ? `${attached.pricingGeneration}:${attached.pricingRelease}` : String(attached.pricingGeneration))
+    : attached.pricingRelease ?? null;
+  const stamp = buildViewStamp(attached.data, pricingTag);
   return {
     data: publicDashboardSummary(attached.data, canViewDetails),
     pricingGeneration: attached.pricingGeneration,
+    stamp,
   };
 }
 
@@ -514,12 +548,16 @@ export async function loadDashboardView(options: {
   const history = await readDashboardSnapshot(range, { waitForFresh: options.waitForFresh ?? false });
   const base = history ?? emptyDashboard(range);
   const attached = await attachPublishedBilling(base);
+  const pricingTag = attached.pricingGeneration !== undefined
+    ? (attached.pricingRelease ? `${attached.pricingGeneration}:${attached.pricingRelease}` : String(attached.pricingGeneration))
+    : attached.pricingRelease ?? null;
 
+  // Compute ViewStamp before publicDashboardSummary strips internal sync provenance.
+  const stamp = buildViewStamp(attached.data, pricingTag);
   const visibleData = options.role === 'owner'
     ? attached.data
     : publicDashboardSummary(attached.data, options.role === 'pro');
 
-  const stamp = buildViewStamp(visibleData, attached.pricingGeneration);
   return {
     data: visibleData,
     hasSnapshot: history !== null,

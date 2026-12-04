@@ -219,7 +219,7 @@ it('retains all member references, publishes exact new rates, and pins previous 
       writeFileSync(unaudited, JSON.stringify({ ...artifact, version: 1 }));
       await expect(readPublishedBilling('all', source, unaudited)).rejects.toThrow('INVALID_BILLING_PUBLICATION');
       const result = await readPublishedBilling('all', source, publication);
-      expect(result).toEqual({ run: 'reviewed', revision: report.publication.revision, catalog: report.publication.catalog,
+      expect(result).toEqual({ run: 'reviewed', revision: report.publication.revision, ledger: report.publication.ledger, catalog: report.publication.catalog,
         asOf: new Date(time).toISOString(), range: 'all', members: 4, tokens: 400, estimatedTokens: 200,
         unpricedTokens: 200, excludedTokens: 0, recordedUnknownCurrency: 1, estimatedCostUsd: '0.000025' });
       const managed = managedInput(source, artifact, {

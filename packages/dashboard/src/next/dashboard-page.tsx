@@ -25,7 +25,7 @@ export async function TokenDashboardPage({
       }
     : view.data;
   const initialValidator = view.hasSnapshot && !canImport
-    ? dashboardViewRepresentation(visibleData, canViewDetails, view.pricingGeneration).validator
+    ? dashboardViewRepresentation(visibleData, canViewDetails, view.pricingGeneration, view.stamp).validator
     : undefined;
   const billingPreviewEnabled = canImport
     && process.env.INCEPT_BILLING_READ_MODE === 'owner'

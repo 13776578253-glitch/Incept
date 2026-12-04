@@ -23,6 +23,7 @@ import { canonicalTransferId, hasWeakIdentity, identityIndex } from '../adapters
 import { hash, nativeEventId, recordHash } from '../adapters/local/imports/identity';
 import { capturedPricing } from '../adapters/local/imports/pricing';
 import type { CompatibleSyncService } from '../sync/ledger';
+import { billingLedgerVersion } from '../sync/billing-ledger-version';
 import { requireSync } from '../sync/wire';
 
 export const LEGACY_READ_SQL = `
@@ -89,6 +90,27 @@ type DecodedScopeContext = {
   modelCache: Map<string, { canonicalName: string; price: UnitPricing | undefined; autoReview: boolean }>;
 };
 
+/**
+ * Single canonical rate-map normalizer for historical SyncBasis and fallback catalogs.
+ * Lowercases every key once so lookupPricing matches mixed-case historical basis rates,
+ * while letting stored basis rates override receiver fallback rates case-insensitively.
+ */
+export function normalizeRateMap(
+  rates: Record<string, UnitPricing>,
+  fallback?: ReadonlyMap<string, UnitPricing>,
+): Map<string, UnitPricing> {
+  const normalized = new Map<string, UnitPricing>();
+  if (fallback) {
+    for (const [model, rate] of fallback) {
+      normalized.set(model.toLowerCase(), rate);
+    }
+  }
+  for (const [model, rate] of Object.entries(rates)) {
+    normalized.set(model.toLowerCase(), rate);
+  }
+  return normalized;
+}
+
 export function priceSyncRecord(
   scope: SyncScope,
   record: SyncRecord,
@@ -106,10 +128,11 @@ export function priceSyncRecord(
     const canonicalName = canonicalModelName(event.modelName, basis.aliases);
     const autoReview = scope.source === 'codex'
       && (isCodexAutoReviewModel(event.modelName) || isCodexAutoReviewModel(canonicalName));
-    const rateMap = precomputed?.rateMap ?? new Map(Object.entries(basis.rates));
+    const modelName = autoReview ? CODEX_AUTO_REVIEW_MODEL : canonicalName;
+    const rateMap = precomputed?.rateMap ?? normalizeRateMap(basis.rates);
     const price = autoReview
       ? undefined
-      : (lookupPricing(rateMap, event.modelName) ?? lookupPricing(rateMap, canonicalName));
+      : (lookupPricing(rateMap, modelName) ?? lookupPricing(rateMap, event.modelName));
     resolved = { canonicalName, price, autoReview };
     precomputed?.modelCache?.set(event.modelName, resolved);
   }
@@ -145,18 +168,34 @@ export function visitEffectiveMembers(
     native?: RawUsageEvent[];
     receiver?: Map<string, UnitPricing>;
     aliases?: Record<string, string>;
+    includeLegacyOrder?: boolean;
     onMember?: (member: LedgerUsageMember, visible: RawUsageEvent) => void;
   } = {},
 ) {
   const native = options.native ?? [];
   const receiver = options.receiver ?? new Map<string, UnitPricing>();
   const aliases = options.aliases ?? {};
+  const includeLegacyOrder = options.includeLegacyOrder ?? false;
   const onMember = options.onMember;
 
   const db = service.db;
   db.exec('BEGIN');
+  let committed = false;
   try {
     const dataRevision = service.revision();
+    let ledger: string | undefined;
+    try {
+      ledger = billingLedgerVersion(db).ledger;
+    } catch {
+      // Partial test fixtures without full sync_meta schema omit logical ledger digest.
+    }
+    const lastCommitted = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sync_receipt_clock'").get()
+      ? Number(db.prepare('SELECT MAX(committed_at) at FROM sync_receipt_clock').get()?.at ?? 0)
+      : 0;
+    const legacyImportedRaw = db
+      .prepare("SELECT MAX(json_extract(receipt_json, '$.importedAt')) at FROM sync_legacy_batches WHERE status='active'")
+      .get()?.at;
+    const legacyImported = legacyImportedRaw ? String(legacyImportedRaw) : undefined;
     const resolveModel = (model: string) => canonicalModelName(model, aliases);
     const pricing = new Map(receiver);
     let updatedAt = 0;
@@ -318,19 +357,16 @@ export function visitEffectiveMembers(
     }
 
     // Decode each visible scope's metadata ONCE instead of once per record.
-    const baseRatesObj = Object.fromEntries(pricing);
     const scopeContexts = new Map<string, DecodedScopeContext>();
     for (const row of db.prepare(SCOPE_CONTEXT_SQL).iterate()) {
       const scopeId = String(row.scope_id);
       const scope = JSON.parse(String(row.scope_json)) as SyncScope;
       const storedBasis = JSON.parse(String(row.basis_json)) as SyncBasis;
-      const mergedRates = { ...baseRatesObj, ...storedBasis.rates };
-      const basis: SyncBasis = { ...storedBasis, rates: mergedRates };
-      const rateMap = new Map<string, UnitPricing>(Object.entries(mergedRates));
+      const rateMap = normalizeRateMap(storedBasis.rates, pricing);
       const mappings = JSON.parse(String(row.mappings_json)) as Record<string, string | null>;
       scopeContexts.set(scopeId, {
         scope,
-        basis,
+        basis: storedBasis,
         rateMap,
         mappings,
         label: String(row.label),
@@ -399,6 +435,30 @@ export function visitEffectiveMembers(
       issues.push('LEGACY_OVERLAP_REVIEW_REQUIRED');
     }
 
+    let legacyPositions: Map<string, [number, number]> | undefined;
+    let legacySessionPositions: Map<string, [number, number]> | undefined;
+    if (
+      includeLegacyOrder
+      && !onMember
+      && db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sync_legacy_members'").get()
+      && db.prepare('SELECT 1 FROM sync_legacy_members LIMIT 1').get()
+    ) {
+      legacyPositions = new Map();
+      legacySessionPositions = new Map();
+      for (const row of db.prepare(`
+        SELECT m.batch_id, b.source_order, m.position, o.source, o.session_id, json_extract(o.record_json, '$.event.eventId') event_id
+        FROM sync_legacy_members m
+        JOIN sync_legacy_batches b ON b.id = m.batch_id
+        JOIN sync_observations o ON o.id = m.observation_id
+        ORDER BY b.source_order, m.position
+      `).iterate()) {
+        const ord: [number, number] = [Number(row.source_order), Number(row.position)];
+        legacyPositions.set(JSON.stringify([row.batch_id, row.event_id]), ord);
+        const key = JSON.stringify([row.batch_id, row.source, row.session_id]);
+        if (!legacySessionPositions.has(key)) legacySessionPositions.set(key, ord);
+      }
+    }
+
     const combined = native.length ? [...native.filter(row => !replacedIndexed.has(row)), ...events] : events;
     let tokens = 0;
     for (const row of combined) {
@@ -406,16 +466,30 @@ export function visitEffectiveMembers(
       requireSync(Number.isSafeInteger(tokens), 'TOKEN_TOTAL_OVERFLOW');
     }
 
+    db.exec('COMMIT');
+    committed = true;
+
     return {
       events: combined,
       pricing,
       updatedAt,
       dataRevision,
+      ledger,
+      lastCommitted,
+      legacyImported,
+      legacyPositions,
+      legacySessionPositions,
       issues: [...new Set(issues)],
       replacedIndexed,
     };
   } finally {
-    db.exec('COMMIT');
+    if (!committed) {
+      try {
+        db.exec('ROLLBACK');
+      } catch {
+        // Preserve the original error if SQLite already rolled back.
+      }
+    }
   }
 }
 
@@ -485,28 +559,19 @@ export function projectionAllRanges(
         ...agents.events.filter(row => row.sourceId !== 'commandcode' || !row.sourceFile || !covered.has(normalizeFile(row.sourceFile))),
       ];
 
-  // Single read transaction + single pass over V2/V4 events to build all requested windows.
-  const view = readSyncView(service, native, pricing, overrides.aliases);
+  // Single atomic read transaction + single pass over V2/V4 events & generational metadata.
+  const view = visitEffectiveMembers(service, {
+    native,
+    receiver: pricing,
+    aliases: overrides.aliases,
+    includeLegacyOrder: !trusted,
+  });
   requireSync(view.dataRevision >= minimumRevision, 'REVISION_NOT_VISIBLE');
 
-  const hasLegacyMembers = !trusted
-    && !!service.db.prepare('SELECT 1 FROM sync_legacy_members LIMIT 1').get();
   let eligible: RawUsageEvent[];
-  if (hasLegacyMembers) {
-    const positions = new Map<string, [number, number]>();
-    const sessionPositions = new Map<string, [number, number]>();
-    for (const row of service.db.prepare(`
-      SELECT m.batch_id, b.source_order, m.position, o.source, o.session_id, json_extract(o.record_json, '$.event.eventId') event_id
-      FROM sync_legacy_members m
-      JOIN sync_legacy_batches b ON b.id = m.batch_id
-      JOIN sync_observations o ON o.id = m.observation_id
-      ORDER BY b.source_order, m.position
-    `).iterate()) {
-      const ord: [number, number] = [Number(row.source_order), Number(row.position)];
-      positions.set(JSON.stringify([row.batch_id, row.event_id]), ord);
-      const key = JSON.stringify([row.batch_id, row.source, row.session_id]);
-      if (!sessionPositions.has(key)) sessionPositions.set(key, ord);
-    }
+  if (view.legacyPositions && view.legacySessionPositions) {
+    const positions = view.legacyPositions;
+    const sessionPositions = view.legacySessionPositions;
     const orderFor = (event: RawUsageEvent, index: number): [number, number] =>
       event.importBatchId
         ? (positions.get(JSON.stringify([event.importBatchId, event.eventId]))
@@ -528,10 +593,8 @@ export function projectionAllRanges(
     if (first === undefined || row.dateKey < first) first = row.dateKey;
   }
 
-  const lastCommitted = Number(service.db.prepare('SELECT MAX(committed_at) at FROM sync_receipt_clock').get()?.at ?? 0);
-  const legacyImported = service.db
-    .prepare("SELECT MAX(json_extract(receipt_json, '$.importedAt')) at FROM sync_legacy_batches WHERE status='active'")
-    .get()?.at;
+  const lastCommitted = view.lastCommitted;
+  const legacyImported = view.legacyImported;
 
   let updatedAt = lastCommitted || Math.max(view.updatedAt, cc.latestMtimeMs, agents.latestMtimeMs);
   if (!lastCommitted) {
@@ -554,8 +617,9 @@ export function projectionAllRanges(
   const syncMeta = {
     readMode: 'v2' as const,
     dataRevision: view.dataRevision,
+    ...(view.ledger ? { ledger: view.ledger } : {}),
     ...(lastCommitted ? { lastCommittedAt: new Date(lastCommitted).toISOString() } : {}),
-    ...(legacyImported ? { legacyImportedAt: new Date(String(legacyImported)).toISOString() } : {}),
+    ...(legacyImported ? { legacyImportedAt: new Date(legacyImported).toISOString() } : {}),
   };
 
   const fallbackSet = new Set(agents.fallbackEvents);

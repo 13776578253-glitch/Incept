@@ -1211,6 +1211,7 @@ export class SyncLedger {
     );
 
     this.db.exec('BEGIN');
+    let committed = false;
     try {
       const dataRevision = this.revision();
       requireSync(expectedRevision === undefined || expectedRevision === dataRevision, 'READ_REVISION_CHANGED');
@@ -1234,9 +1235,17 @@ export class SyncLedger {
         bytes += size;
       }
 
+      this.db.exec('COMMIT');
+      committed = true;
       return { records, nextOffset: offset + records.length, dataRevision };
     } finally {
-      this.db.exec('COMMIT');
+      if (!committed) {
+        try {
+          this.db.exec('ROLLBACK');
+        } catch {
+          // Preserve the original error if SQLite already rolled back.
+        }
+      }
     }
   }
 

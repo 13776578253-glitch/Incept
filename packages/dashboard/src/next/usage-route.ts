@@ -19,7 +19,7 @@ export async function dashboardUsageGet(request: Request, ownerSessionId?: strin
       role: canViewDetails ? 'pro' : 'guest',
       waitForFresh: false,
     });
-    const { body, validator } = dashboardViewRepresentation(view.data, canViewDetails, view.pricingGeneration);
+    const { body, validator } = dashboardViewRepresentation(view.data, canViewDetails, view.pricingGeneration, view.stamp);
     const headers = { 'Cache-Control': 'no-store', Vary: 'Cookie', ETag: validator };
     if (request.headers.get('if-none-match') === validator) {
       return new Response(null, { status: 304, headers });

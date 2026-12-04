@@ -379,11 +379,12 @@ export function readManagedBillingCheckpoint(input: ManagedBillingInput, range: 
   try {
     state.exec('PRAGMA query_only=ON; PRAGMA busy_timeout=25; BEGIN');
     if (!state.prepare("SELECT 1 FROM sqlite_schema WHERE name='billing_checkpoint'").get()) return undefined;
-    const row = state.prepare('SELECT approval, identity, revision, result FROM billing_checkpoint WHERE id=1').get();
+    const row = state.prepare('SELECT approval, identity, revision, ledger, result FROM billing_checkpoint WHERE id=1').get();
     if (!row || row.approval !== managedBillingApproval(input)
       || row.identity !== syncDatabaseFileIdentity(input.source)) return undefined;
     const window = (JSON.parse(String(row.result)) as BillingReadResponse[]).find(item => item.range === range);
     if (!window) return undefined;
+    window.ledger = String(row.ledger);
     if (state.prepare("SELECT 1 FROM sqlite_schema WHERE name='billing_breakdown'").get()) {
       const details = state.prepare('SELECT result FROM billing_breakdown WHERE range=?').get(range);
       if (details) window.breakdown = JSON.parse(String(details.result)) as BillingReadBreakdown;

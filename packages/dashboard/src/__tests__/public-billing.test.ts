@@ -32,6 +32,7 @@ function snapshot(): TokenDashboardData {
     missingPricing: true,
   };
   data.updatedAt = '2026-11-01T12:00:00Z';
+  data.sync = { readMode: 'v2', dataRevision: 10 };
   data.dateRange = { from: '2026-11-01', to: '2026-11-01', activeDays: 1, calendarDays: 1 };
   data.totals = tokens;
   data.models = [{

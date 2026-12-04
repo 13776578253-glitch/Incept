@@ -357,6 +357,8 @@ it('fills continuous calendar dates for all-range reference cost trend and prese
 
 it('reconciles managed billing prices onto model ranking, models table, sources, and drops Unpriced on codex-auto-review', async () => {
   const data = emptyDashboard('30d');
+  data.sync = { readMode: 'v2', dataRevision: 3336 };
+  data.dateRange = { from: '2026-09-29', to: '2026-10-28', activeDays: 1, calendarDays: 30 };
   data.daily = [{
     date: '2026-10-28',
     inputTokens: 1000,

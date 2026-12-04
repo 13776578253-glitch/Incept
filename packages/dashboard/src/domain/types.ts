@@ -175,6 +175,7 @@ export type TokenDashboardData = {
     remote?: boolean;
     readMode: 'v1' | 'v2';
     dataRevision?: number;
+    ledger?: string;
     intervalMs?: number;
     lastCommittedAt?: string;
     legacyImportedAt?: string;

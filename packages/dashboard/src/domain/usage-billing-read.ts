@@ -39,6 +39,7 @@ export type BillingReadWindow = {
 export type BillingReadResponse = BillingReadWindow & {
   run: string;
   revision: number;
+  ledger?: string;
   catalog: string;
   asOf: string;
   pricingRelease?: string;

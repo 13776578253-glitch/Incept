@@ -211,9 +211,12 @@ describe('CommandCode unstructured subagent reported-usage overlay', () => {
   });
 
   it('does not dilute Managed Billing day cost allocation when unstructured subagent tokens are present', () => {
-    const overlaid = applyReportedUsageOverlay(sampleDashboard(), [
-      { source: 'commandcode', date: '2026-11-29', hour: 23, model: 'deepseek/deepseek-v4.1-flash', records: 12, reportedTokens: 14_629_523 },
-    ]);
+    const overlaid = {
+      ...applyReportedUsageOverlay(sampleDashboard(), [
+        { source: 'commandcode', date: '2026-11-29', hour: 23, model: 'deepseek/deepseek-v4.1-flash', records: 12, reportedTokens: 14_629_523 },
+      ]),
+      sync: { readMode: 'v2' as const, dataRevision: 4895 },
+    };
     const reconciled = applyOfficialBillingToDashboard(overlaid, {
       range: '30d',
       run: 'test-run',
@@ -275,9 +278,12 @@ describe('CommandCode unstructured subagent reported-usage overlay', () => {
   });
 
   it('renders ~ prefixed approximate metrics on input, output, cache read, cache hit, and cost, and keeps — on empty columns', () => {
-    const overlaid = applyReportedUsageOverlay(sampleDashboard(), [
-      { source: 'commandcode', date: '2026-11-29', hour: 23, model: 'deepseek/deepseek-v4.1-flash', records: 12, reportedTokens: 14_629_523 },
-    ]);
+    const overlaid = {
+      ...applyReportedUsageOverlay(sampleDashboard(), [
+        { source: 'commandcode', date: '2026-11-29', hour: 23, model: 'deepseek/deepseek-v4.1-flash', records: 12, reportedTokens: 14_629_523 },
+      ]),
+      sync: { readMode: 'v2' as const, dataRevision: 4895 },
+    };
 
     render(
       <NextIntlClientProvider locale="zh" messages={{ dashboard: zh }}>

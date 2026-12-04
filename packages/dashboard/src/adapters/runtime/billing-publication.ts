@@ -97,7 +97,7 @@ export async function readPublishedBilling(range: UsageRange, database: string, 
   const live = readBillingLedgerVersion(database);
   if (live.revision !== data.revision || live.ledger !== data.ledger) throw Error('BILLING_PUBLICATION_STALE');
   const window = data.windows.find(row => row.range === range)!;
-  return { run: data.run, revision: data.revision, catalog: data.catalog, asOf: data.asOf,
+  return { run: data.run, revision: data.revision, ledger: data.ledger, catalog: data.catalog, asOf: data.asOf,
     range, members: window.members, tokens: window.tokens, estimatedCostUsd: window.estimatedCostUsd,
     estimatedTokens: window.estimatedTokens, excludedTokens: window.excludedTokens,
     recordedUnknownCurrency: window.recordedUnknownCurrency, unpricedTokens: window.unpricedTokens };
