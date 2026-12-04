@@ -14,7 +14,7 @@ async function scan(home,dir,parents=[],allowed=['claudeCode']){const path=join(
 
 test('a reviewed scope records a durable held successor and does not duplicate it',()=>sandbox(async dir=>{
   const home=join(dir,'home');f.writePhase0Home(home,1);const first=(await scan(home,dir)).captures.find(c=>c.source==='claudeCode');assert(first);
-  let state=new AgentState(join(dir,'state'));const review=buildCandidate(first,scope(first),undefined,'review-seed');state.enqueue(review,'seed-signature');state.fail(review.header.batchId,'V1_ADOPTION_REVIEW_REQUIRED',true);
+  let state=new AgentState(join(dir,'state'));const review=buildCandidate(first,scope(first),undefined,'review-seed');state.enqueue(review,'seed-signature');state.markAdmissionReview(review.header.batchId,'V1_ADOPTION_REVIEW_REQUIRED');
   f.writePhase0Home(home,2);
   const config={version:1,endpoint:'https://synthetic.invalid',deviceId,home,allowedSources:['claudeCode']};
   const offline={request:async()=>{throw new RemoteError('NETWORK_UNAVAILABLE',503);}};

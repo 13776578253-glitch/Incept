@@ -36,10 +36,10 @@ test('PARENT_MISMATCH isolates failed batch without rewriting later pending batc
     assert.equal(pending.length, 1);
     assert.equal(pending[0].batch, 'batch-1');
 
-    agentState.fail('batch-1', 'PARENT_MISMATCH', true);
+    agentState.markLineageRecovery('batch-1', 'PARENT_MISMATCH');
 
     const row1 = agentState.db.prepare('SELECT state, error FROM outbox WHERE batch=?').get('batch-1');
-    assert.equal(row1.state, 'review');
+    assert.equal(row1.state, 'lineage');
     assert.equal(row1.error, 'PARENT_MISMATCH');
 
     const row2 = agentState.db.prepare('SELECT state, error FROM outbox WHERE batch=?').get('batch-2');

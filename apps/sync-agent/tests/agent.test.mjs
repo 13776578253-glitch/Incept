@@ -64,7 +64,7 @@ test('local status never calls a stopped Agent online based on a persisted old h
 
 test('review recovery confirms the exact committed receipt without requiring the current head',()=>sandbox(async dir=>{
   const home=join(dir,'home');f.writePhase0Home(home,1);const capture=(await scan(home,dir)).captures.find(c=>c.source==='claudeCode'),candidate=buildCandidate(capture,scope(capture),undefined,'review-recovery'),state=new AgentState(join(dir,'state')),service=new f.CompatibleSyncService(join(dir,'cloud.db'));
-  try{state.enqueue(candidate,'signature');state.fail(candidate.header.batchId,'V1_ADOPTION_REVIEW_REQUIRED',true);
+  try{state.enqueue(candidate,'signature');state.markAdmissionReview(candidate.header.batchId,'V1_ADOPTION_REVIEW_REQUIRED');
     service.register(candidate.header.manifest.scope,'Synthetic',{role:'owner',subject:'owner',reason:'fixture'});const receipt=service.ingest(candidate.header,candidate.records,actor);
     const missing={request:async path=>path==='/scopes/resolve'?{scope:candidate.header.manifest.scope,headManifest:'different'}:{}};await assert.rejects(()=>resumeReviewed(state,missing,candidate.header.batchId),/REVIEW_RECEIPT_REQUIRED/);assert.equal(state.status().confirmedScopes,0);assert.equal(state.status().outbox[0].count,1);
     const approved={request:async path=>path==='/scopes/resolve'?{scope:candidate.header.manifest.scope,headManifest:'later-head'}:{receipt}};
@@ -73,7 +73,7 @@ test('review recovery confirms the exact committed receipt without requiring the
 }));
 test('a review-required receipt becomes a durable review state and never returns to pending',()=>sandbox(async dir=>{
   const home=join(dir,'home');f.writePhase0Home(home,1);const capture=(await scan(home,dir)).captures.find(c=>c.source==='claudeCode'),candidate=buildCandidate(capture,scope(capture),undefined,'review-required'),state=new AgentState(join(dir,'state'));
-  try{state.enqueue(candidate,'signature');state.fail(candidate.header.batchId,'V1_ADOPTION_REVIEW_REQUIRED',true);
+  try{state.enqueue(candidate,'signature');state.markAdmissionReview(candidate.header.batchId,'V1_ADOPTION_REVIEW_REQUIRED');
     const receipt={batchId:candidate.header.batchId,payloadHash:f.hash(candidate.header),generationId:candidate.header.manifest.generationId,
       manifestHash:candidate.header.manifest.manifestHash,dataRevision:7,status:'review-required',outcome:'conflict',code:'PREFIX_LOST'};
     const http={request:async path=>path==='/scopes/resolve'?{scope:candidate.header.manifest.scope,headManifest:candidate.header.manifest.parent?.manifestHash??null}:{receipt}};
@@ -84,7 +84,7 @@ test('a review-required receipt becomes a durable review state and never returns
 }));
 test('a resolved review marks its local batch superseded',()=>sandbox(async dir=>{
   const home=join(dir,'home');f.writePhase0Home(home,1);const capture=(await scan(home,dir)).captures.find(c=>c.source==='claudeCode'),candidate=buildCandidate(capture,scope(capture),undefined,'review-resolved'),state=new AgentState(join(dir,'state'));
-  try{state.enqueue(candidate,'signature');state.fail(candidate.header.batchId,'V1_ADOPTION_REVIEW_REQUIRED',true);
+  try{state.enqueue(candidate,'signature');state.markAdmissionReview(candidate.header.batchId,'V1_ADOPTION_REVIEW_REQUIRED');
     const receipt={batchId:candidate.header.batchId,payloadHash:f.hash(candidate.header),generationId:candidate.header.manifest.generationId,
       manifestHash:candidate.header.manifest.manifestHash,dataRevision:7,status:'review-required',outcome:'conflict',code:'PREFIX_LOST'};
     const http={request:async path=>path==='/scopes/resolve'?{scope:candidate.header.manifest.scope,headManifest:'successor-head'}:{receipt,review:{id:1,resolution:{disposition:'accepted-successor',committedSuccessor:'successor-head'}}}};
@@ -94,7 +94,7 @@ test('a resolved review marks its local batch superseded',()=>sandbox(async dir=
 }));
 test('owner rebase reconciliation adopts the server head and supersedes stale candidates',()=>sandbox(async dir=>{
   const home=join(dir,'home');f.writePhase0Home(home,1);const capture=(await scan(home,dir)).captures.find(c=>c.source==='claudeCode'),scopeValue=scope(capture),old=buildCandidate(capture,scopeValue,undefined,'reconcile-old'),fresh=buildCandidate(capture,scopeValue,old,'reconcile-new'),state=new AgentState(join(dir,'state'));
-  try{state.enqueue(old,'signature');state.fail(old.header.batchId,'LOCAL_PARENT_MISMATCH',true);
+  try{state.enqueue(old,'signature');state.markAdmissionReview(old.header.batchId,'LOCAL_PARENT_MISMATCH');
     const http={request:async path=>path==='/scopes/resolve'?{scope:old.header.manifest.scope,headManifest:fresh.header.manifest.manifestHash,head:fresh.header}:{}};
     const result=await reconcileHeads(state,http);
     assert.equal(result.reconciled.length,1);assert.equal(result.reconciled[0].superseded,1);assert.equal(state.reviewCount(),0);
@@ -113,7 +113,7 @@ test('safe head lag recovery keeps only a newer candidate already parented to th
     assert.equal(state.pending().length,1);assert.equal(state.pending()[0].batch,latest.header.batchId);
     assert.equal(state.db.prepare("SELECT state FROM outbox WHERE batch=?").get(stale.header.batchId).state,'superseded');
     assert.equal(state.status().lastHeadLagRecovery.keptBatch,latest.header.batchId);
-    const adopted=state.db.prepare('SELECT parent_json FROM heads WHERE scope=?').get(f.hash([capture.source,capture.sessionId]));
+    const adopted=state.db.prepare("SELECT parent_json FROM scope_anchor WHERE scope=? AND kind='head'").get(f.hash([capture.source,capture.sessionId]));
     assert.equal(JSON.parse(String(adopted.parent_json)).header.manifest.manifestHash,serverHead.header.manifest.manifestHash);
   }finally{state.close();}
 }));
@@ -197,7 +197,7 @@ test('offline captures form durable planned parents; only matching committed rec
   f.writePhase0Home(home,2);await new SyncEngine(state,config,offline,collect).run();assert.equal(state.db.prepare('SELECT COUNT(*) n FROM outbox').get().n,14);state.close();state=new AgentState(join(dir,'state'));
   try{assert.equal(state.parents().length,7);const row=state.db.prepare('SELECT * FROM outbox ORDER BY serial LIMIT 1').get(),header=JSON.parse(row.header_json);const fake={batchId:row.batch,payloadHash:f.hash(header),generationId:header.manifest.generationId,manifestHash:header.manifest.manifestHash,dataRevision:1,status:'committed'};
     assert.throws(()=>state.acknowledge(row.batch,{...fake,payloadHash:'f'.repeat(64)}),/RECEIPT_MISMATCH/);assert.equal(state.status().confirmedScopes,0);state.acknowledge(row.batch,fake);assert.equal(state.status().confirmedScopes,1);assert.equal(state.db.prepare('SELECT COUNT(*) n FROM outbox').get().n,13);
-    state.fail(state.pending()[0].batch,'PREFIX_LOST',true);assert(state.status().outbox.some(r=>r.state==='review'));
+    state.markAdmissionReview(state.pending()[0].batch,'PREFIX_LOST');assert(state.status().outbox.some(r=>r.state==='review'));
   }finally{state.close();}
 }));
 test('fallback has weak generation identity and real SQLite snapshot append',()=>sandbox(async dir=>{
@@ -230,7 +230,7 @@ test('agent HTTP retries transient TLS/socket resets',()=>sandbox(async()=>{
 test('a new weak session namespace cannot bypass migrated v1 history',()=>sandbox(async dir=>{
   const home=join(dir,'home');f.writePhase0Source(home,'commandcode',{withoutId:true});const legacy=join(dir,'legacy.db'),bundle=f.phase0Export(home);f.phase0Import(bundle,legacy);
   const service=new f.CompatibleSyncService(join(dir,'cloud.db')),owner={role:'owner',subject:'owner',reason:'synthetic migration'};
-  try{service.migrateV1(legacy,owner);const before=service.beforeVisible;service.beforeVisible=(h,a)=>{before(h,a);f.guardExternalLegacy(service,undefined,h);};
+  try{service.migrateV1(legacy,owner);const before=service.beforeVisible;service.beforeVisible=(h,a)=>{before?.(h,a);f.guardExternalLegacy(service,undefined,h);};
     const fresh=join(dir,'fresh');f.writePhase0Source(fresh,'commandcode',{withoutId:true,session:'changed-name'});const capture=(await scan(fresh,dir)).captures[0];assert(capture);f.resolveScope(service,capture,actor);const c=buildCandidate(capture,scope(capture),undefined,randomUUID());const receipt=service.ingest(c.header,c.records,actor);
     assert.equal(receipt.status,'review-required');assert.equal(receipt.code,'V1_ADOPTION_REVIEW_REQUIRED');assert.equal(f.readSyncView(service).events.length,1);
   }finally{service.close();}

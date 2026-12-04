@@ -176,7 +176,7 @@ test('healthy-session append reports only the new token delta while uploadedToke
 
 test('legacy state without confirmed token totals reports unknown delta instead of attributing the full observation',()=>sandbox(async dir=>{
   const home=join(dir,'home');f.writePhase0Pricing(home);const file=session(home,'legacy',[point(at,10)]),state=new AgentState(join(dir,'state')),service=new f.CompatibleSyncService(join(dir,'cloud.db')),config={version:1,endpoint:'https://synthetic.invalid',deviceId,home,allowedSources:['codex']},engine=new SyncEngine(state,config,localHttp(service),(h,_a,parents)=>scan(h,dir,parents));
-  try{assert.equal((await engine.run()).newTokens,10);state.db.exec('DELETE FROM lineage_tokens');appendFileSync(file,JSON.stringify(point(at+1000,17,7))+'\n');const result=await engine.run();assert.equal(result.sent,1);assert.equal(result.newTokens,null);assert.equal(result.tokenDeltaKnown,false);assert.equal(result.uploadedTokens,17);assert.equal(f.readSyncView(service).events.reduce((sum,e)=>sum+e.inputTokens,0),17);appendFileSync(file,JSON.stringify(point(at+2000,20,3))+'\n');const knownAgain=await engine.run();assert.equal(knownAgain.newTokens,3);assert.equal(knownAgain.tokenDeltaKnown,true);assert.equal(f.readSyncView(service).events.reduce((sum,e)=>sum+e.inputTokens,0),20);
+  try{assert.equal((await engine.run()).newTokens,10);state.db.exec('UPDATE scope_anchor SET token_total=NULL');appendFileSync(file,JSON.stringify(point(at+1000,17,7))+'\n');const result=await engine.run();assert.equal(result.sent,1);assert.equal(result.newTokens,null);assert.equal(result.tokenDeltaKnown,false);assert.equal(result.uploadedTokens,17);assert.equal(f.readSyncView(service).events.reduce((sum,e)=>sum+e.inputTokens,0),17);appendFileSync(file,JSON.stringify(point(at+2000,20,3))+'\n');const knownAgain=await engine.run();assert.equal(knownAgain.newTokens,3);assert.equal(knownAgain.tokenDeltaKnown,true);assert.equal(f.readSyncView(service).events.reduce((sum,e)=>sum+e.inputTokens,0),20);
   }finally{state.close();service.close();}
 }));
 
@@ -239,7 +239,7 @@ test('same-path Codex identity drift with intact byte prefix and matching sessio
     rmSync(file);
     writeFileSync(file,Buffer.concat([original,Buffer.from(JSON.stringify(point(at+1000,17,7))+'\n')]));
     // Also perturb stored identityHash to guarantee drift regardless of filesystem inode reuse
-    const row=state.db.prepare('SELECT scope,parent_json FROM lineage').get();
+    const row=state.db.prepare("SELECT scope,parent_json FROM scope_anchor WHERE kind='lineage'").get();
     const stored=JSON.parse(String(row.parent_json));
     stored.header.manifest.ranges[0].identityHash=stored.proofs[0].range.identityHash='0'.repeat(64);
     // Keep server head consistent with the simulated old identityHash so both client and server qualifyRanges verify same-path rotation
@@ -250,7 +250,7 @@ test('same-path Codex identity drift with intact byte prefix and matching sessio
     const updatedManifest=f.makeManifest(body);
     headHeader.manifest=updatedManifest;
     stored.header=headHeader;
-    state.db.prepare('UPDATE lineage SET parent_json=? WHERE scope=?').run(JSON.stringify(stored),row.scope);
+    state.db.prepare('UPDATE scope_anchor SET parent_json=? WHERE scope=?').run(JSON.stringify(stored),row.scope);
     service.db.prepare('UPDATE sync_manifests SET id=?,generation_id=?,header_json=? WHERE id=?').run(updatedManifest.manifestHash,updatedManifest.generationId,JSON.stringify(headHeader),headRow.id);
     service.db.prepare('UPDATE sync_scopes SET head_manifest=?,head_generation=? WHERE scope_id=?').run(updatedManifest.manifestHash,updatedManifest.generationId,headRow.scope_id);
     const res=await engine.run();
@@ -274,10 +274,10 @@ test('same-path Codex identity drift with altered prefix is still quarantined',(
     assert.equal((await engine.run()).sent,1);
     // Alter prefix bytes AND change identityHash -> must still fail with ROTATION_UNVERIFIED
     writeFileSync(file,JSON.stringify({type:'session_meta',payload:{id:'tampered-drift'}})+'\n'+JSON.stringify(point(at,12))+'\n');
-    const row=state.db.prepare('SELECT scope,parent_json FROM lineage').get();
+    const row=state.db.prepare("SELECT scope,parent_json FROM scope_anchor WHERE kind='lineage'").get();
     const stored=JSON.parse(String(row.parent_json));
     stored.header.manifest.ranges[0].identityHash=stored.proofs[0].range.identityHash='f'.repeat(64);
-    state.db.prepare('UPDATE lineage SET parent_json=? WHERE scope=?').run(JSON.stringify(stored),row.scope);
+    state.db.prepare('UPDATE scope_anchor SET parent_json=? WHERE scope=?').run(JSON.stringify(stored),row.scope);
     const res=await engine.run();
     assert.equal(res.sent,0);
     assert.equal(res.quarantineActive,1);

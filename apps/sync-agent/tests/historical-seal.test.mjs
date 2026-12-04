@@ -25,21 +25,21 @@ async function setup(action){const dir=mkdtempSync(join(tmpdir(),'incept-histori
   const restart=()=>{state.close();state=new AgentState(join(dir,'state'));return state;};
   try{assert.equal((await engine().run()).sent,1);await action({dir,home,get state(){return state;},service,engine,restart});}finally{state.close();service.close();rmSync(dir,{recursive:true,force:true});}
 }
-function decision(state){const row=state.db.prepare('SELECT parent_json,receipt_json FROM lineage WHERE scope=?').get(key),manifest=JSON.parse(row.parent_json).header.manifest;
+function decision(state){const row=state.db.prepare("SELECT parent_json,receipt_json FROM scope_anchor WHERE scope=? AND kind='lineage'").get(key),manifest=JSON.parse(row.parent_json).header.manifest;
   return {deviceId,manifestHash:manifest.manifestHash,generationId:manifest.generationId,receipt:JSON.parse(row.receipt_json),reason:'Owner reviewed inactive historical scope with trusted receipt',owner:{subject:'fixture-owner',decisionId:'fixture-explicit-seal'}};
 }
 
 test('seals only matching confirmed evidence, persists owner decision, and is idempotent',()=>setup(async ctx=>{
-  const input=decision(ctx.state),before=ctx.state.db.prepare('SELECT * FROM lineage WHERE scope=?').get(key);
+  const input=decision(ctx.state),before=ctx.state.db.prepare('SELECT * FROM scope_anchor WHERE scope=?').get(key);
   assert.throws(()=>ctx.state.sealHistorical(key,{...input,owner:{subject:'',decisionId:''}}),/HISTORICAL_OWNER_DECISION_REQUIRED/);
   assert.throws(()=>ctx.state.sealHistorical(key,{...input,deviceId:randomUUID()}),/HISTORICAL_EVIDENCE_MISMATCH/);
   assert.throws(()=>ctx.state.sealHistorical(key,{...input,receipt:{...input.receipt,dataRevision:999}}),/HISTORICAL_EVIDENCE_MISMATCH/);
   const seal=ctx.state.sealHistorical(key,input);assert.equal(seal.proofHash,f.hash(ctx.state.parents()[0].proofs));
-  assert.deepEqual(ctx.state.sealHistorical(key,input),seal);assert.equal(ctx.state.historicalSeals().length,1);
+  assert.deepEqual(ctx.state.sealHistorical(key,input),seal);assert.equal(ctx.state.historicalPolicies().filter(p=>p.disposition!=='isolated').length,1);
   assert.throws(()=>ctx.state.sealHistorical(key,{...input,reason:'different decision'}),/HISTORICAL_SEAL_CONFLICT/);
-  ctx.restart();assert.deepEqual(ctx.state.historicalSeals(),[seal]);assert(ctx.state.isHistoricalSealCurrent(ctx.state.parents()[0],deviceId));
-  assert.equal(ctx.state.isHistoricalSealCurrent(ctx.state.parents()[0],randomUUID()),false);
-  assert.deepEqual(ctx.state.db.prepare('SELECT * FROM lineage WHERE scope=?').get(key),before);
+  ctx.restart();assert.deepEqual(ctx.state.historicalPolicies(),[seal]);assert(ctx.state.isHistoricalPolicyCurrent(ctx.state.parents()[0],deviceId));
+  assert.equal(ctx.state.isHistoricalPolicyCurrent(ctx.state.parents()[0],randomUUID()),false);
+  assert.deepEqual(ctx.state.db.prepare('SELECT * FROM scope_anchor WHERE scope=?').get(key),before);
   const capture=(await scan(ctx.home,ctx.dir,ctx.state.parents())).captures[0],parent=ctx.state.parents()[0];
   assert.throws(()=>ctx.state.enqueue(buildCandidate(capture,parent.header.manifest.scope,parent,'seal-enqueue-bypass'),'signature'),/HISTORICAL_SCOPE_SEALED/);
   assert.equal(ctx.state.status().historicalSealedScopes,1);
@@ -85,27 +85,27 @@ test('sealing rejects pending, review, held, and unconfirmed local heads',()=>se
   const candidate=buildCandidate(capture,parent.header.manifest.scope,parent,'pending-history');ctx.state.enqueue(candidate,'signature');
   for(const status of ['pending','review','held']){ctx.state.db.prepare('UPDATE outbox SET state=?').run(status);assert.throws(()=>ctx.state.sealHistorical(key,input),/HISTORICAL_SCOPE_HAS_UNRESOLVED_WORK/);}
   ctx.state.db.exec('DELETE FROM records; DELETE FROM outbox;');
-  ctx.state.db.prepare('INSERT INTO heads VALUES(?,?,?)').run(key,JSON.stringify(parent),'unconfirmed');
-  assert.throws(()=>ctx.state.sealHistorical(key,input),/HISTORICAL_SCOPE_HAS_UNRESOLVED_WORK/);assert.equal(ctx.state.historicalSeals().length,0);
+  ctx.state.db.prepare("UPDATE scope_anchor SET kind='head', receipt_json=NULL, token_total=NULL, signature='unconfirmed' WHERE scope=?").run(key);
+  assert.throws(()=>ctx.state.sealHistorical(key,input),/HISTORICAL_SCOPE_HAS_UNRESOLVED_WORK/);assert.equal(ctx.state.historicalPolicies().length,0);
 }));
 
 test('proof tampering invalidates a seal exemption instead of trusting its existence',()=>setup(async ctx=>{
   ctx.state.sealHistorical(key,decision(ctx.state));const parent=structuredClone(ctx.state.parents()[0]);parent.proofs[0].range.root='f'.repeat(64);
-  ctx.state.db.prepare('UPDATE lineage SET parent_json=? WHERE scope=?').run(JSON.stringify(parent),key);
-  assert.equal(ctx.state.isHistoricalSealCurrent(parent,deviceId),false);rmSync(historicalFile(ctx.home));f.writePhase0Source(ctx.home,source,{session:'new-unverified'});
+  ctx.state.db.prepare('UPDATE scope_anchor SET parent_json=? WHERE scope=?').run(JSON.stringify(parent),key);
+  assert.equal(ctx.state.isHistoricalPolicyCurrent(parent,deviceId),false);rmSync(historicalFile(ctx.home));f.writePhase0Source(ctx.home,source,{session:'new-unverified'});
   const result=await ctx.engine().run();assert.equal(result.sent,0);assert(result.issues.includes(source+':ROTATION_UNVERIFIED'));
 }));
 
 test('sealing rejects a receipt ledger mismatch and leaves the scope unsealed',()=>setup(async ctx=>{
   const input=decision(ctx.state);ctx.state.db.prepare('UPDATE receipts SET json=? WHERE batch=?').run(JSON.stringify({...input.receipt,payloadHash:'f'.repeat(64)}),input.receipt.batchId);
-  assert.throws(()=>ctx.state.sealHistorical(key,input),/HISTORICAL_EVIDENCE_MISMATCH/);assert.equal(ctx.state.historicalSeals().length,0);
+  assert.throws(()=>ctx.state.sealHistorical(key,input),/HISTORICAL_EVIDENCE_MISMATCH/);assert.equal(ctx.state.historicalPolicies().length,0);
 }));
 
 test('a persistent historical hold isolates reappearing usage while independent scopes continue without repeated alerts',()=>setup(async ctx=>{
   const parent=structuredClone(ctx.state.parents()[0]),input=decision(ctx.state);
-  const hold=ctx.state.quarantineHistorical(key,input);assert.equal(hold.disposition,'isolated');
-  assert.deepEqual(ctx.state.quarantineHistorical(key,input),hold);assert.equal(ctx.state.historicalSeals().length,0);assert.equal(ctx.state.historicalHolds().length,1);
-  assert.equal(ctx.state.isHistoricalSealCurrent(parent,deviceId),false);assert.equal(ctx.state.isHistoricalPolicyCurrent(parent,deviceId),true);
+  const hold=ctx.state.sealHistorical(key,{...input,disposition:'isolated'});assert.equal(hold.disposition,'isolated');
+  assert.deepEqual(ctx.state.sealHistorical(key,{...input,disposition:'isolated'}),hold);assert.equal(ctx.state.historicalPolicies().filter(p=>p.disposition!=='isolated').length,0);assert.equal(ctx.state.historicalPolicies().filter(p=>p.disposition==='isolated').length,1);
+  assert.equal(ctx.state.isHistoricalPolicyCurrent(parent,deviceId),true);
   f.writePhase0Source(ctx.home,source,{session:'historical',count:2});
   f.writePhase0Source(ctx.home,source,{session:'new-alongside-held',id:'new',at:f.PHASE0_AT+10000});
   const first=await ctx.engine().run();assert.equal(first.sent,1);assert.equal(first.newTokens,130);assert.equal(first.quarantineNew,1);assert.equal(first.blockingIssues,0);
@@ -120,7 +120,7 @@ test('a persistent historical hold isolates reappearing usage while independent 
 }));
 
 test('an absent held origin is retained without blocking an independent new session',()=>setup(async ctx=>{
-  ctx.state.quarantineHistorical(key,decision(ctx.state));rmSync(historicalFile(ctx.home));
+  ctx.state.sealHistorical(key,{...decision(ctx.state),disposition:'isolated'});rmSync(historicalFile(ctx.home));
   const empty=await ctx.engine().run();assert.equal(empty.outcome,'partial_success');assert.equal(empty.sourceReports[source].failed,false);assert.equal(empty.blockingIssues,0);
   assert(empty.issues.includes(source+':HELD_ORIGIN_RETAINED'));
   f.writePhase0Source(ctx.home,source,{session:'independent-after-hold',id:'new',at:f.PHASE0_AT+10000});
@@ -129,7 +129,7 @@ test('an absent held origin is retained without blocking an independent new sess
 
 test('historical hold rejects an unverified receipt and invalid disposition',()=>setup(async ctx=>{
   const input=decision(ctx.state);
-  assert.throws(()=>ctx.state.quarantineHistorical(key,{...input,receipt:{...input.receipt,generationId:'f'.repeat(64)}}),/HISTORICAL_EVIDENCE_MISMATCH/);
+  assert.throws(()=>ctx.state.sealHistorical(key,{...input,disposition:'isolated',receipt:{...input.receipt,generationId:'f'.repeat(64)}}),/HISTORICAL_EVIDENCE_MISMATCH/);
   assert.throws(()=>ctx.state.sealHistorical(key,{...input,disposition:'ignore'}),/HISTORICAL_DISPOSITION_INVALID/);
   assert.equal(ctx.state.historicalPolicies().length,0);
 }));
