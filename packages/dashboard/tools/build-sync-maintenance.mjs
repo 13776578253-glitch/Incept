@@ -6,7 +6,7 @@ import { join } from 'node:path';
 const root = fileURLToPath(new URL('../', import.meta.url));
 await mkdir(join(root, 'dist'), { recursive: true });
 await build({
-  entryPoints: [join(root, 'src/sync/maintenance-cli.ts')],
+  entryPoints: [join(root, 'src/maintenance/cli.ts')],
   outfile: join(root, 'dist/sync-maintenance.mjs'),
   bundle: true,
   platform: 'node',

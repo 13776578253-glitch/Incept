@@ -9,3 +9,4 @@ export { applyReportedUsageOverlay, mergeReportedUsageBuckets } from './reported
 export { INFORMATIONAL_REQUEST_USAGE_GAP_REASONS, isInformationalRequestUsageGap } from './sync';
 export type { ReportedUsageBucket } from './sync';
 export { resolveModelIdentity, resolvePersistedModelProvider, type ResolvedModelIdentity, type ReasoningEffort } from './model-registry';
+export { isExcludedBillingModelName } from './billing-exclusions';

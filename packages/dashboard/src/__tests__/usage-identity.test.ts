@@ -7,9 +7,9 @@ import { UsageIdentityIndex } from '../adapters/local/usage-identity-index';
 import { hash } from '../adapters/local/imports/identity';
 import { makeManifest, syncScopeId } from '../sync/wire';
 import { CompatibleSyncService } from '../sync/ledger';
-import { coverageFromV2 } from '../sync/usage-coverage';
-import { backfillUsageIdentity } from '../sync/usage-identity-backfill';
-import { runMaintenance } from '../sync/maintenance';
+import { coverageFromV2 } from '../maintenance/usage-coverage';
+import { backfillUsageIdentity } from '../maintenance/usage-identity-backfill';
+import { runMaintenance } from '../maintenance/index';
 import type { TransferEvent } from '../domain';
 import { fromEvents } from './fixtures/events';
 

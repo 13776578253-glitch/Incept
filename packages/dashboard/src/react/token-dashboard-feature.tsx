@@ -15,7 +15,6 @@ import {
 import { useDashboardWindow } from './hooks/use-dashboard-window';
 import { useBillingPreview } from './hooks/use-billing-preview';
 import { useModelPerformance } from './hooks/use-model-performance';
-import { reconcileDashboardWithBilling } from './reconcile-billing-models';
 import { DashboardToolbar } from './components/dashboard-toolbar';
 import { KpiStrip, KpiStripPlaceholder } from './sections/workbench/kpi-strip';
 import {
@@ -81,7 +80,6 @@ export function TokenDashboardFeature({
     rangePreset,
     setRangePreset,
     setSelectedTrendIndex,
-    filteredDaily,
     data,
     isRefreshing,
     isRemoteSyncing,
@@ -129,10 +127,7 @@ export function TokenDashboardFeature({
     pricingMaintenanceEnabled,
   );
 
-  const { data: displayData } = useMemo(
-    () => reconcileDashboardWithBilling(data, billingPreview, filteredDaily),
-    [data, billingPreview, filteredDaily],
-  );
+  const displayData = data;
 
   useEffect(() => {
     if (displayData.models.length > 0) {

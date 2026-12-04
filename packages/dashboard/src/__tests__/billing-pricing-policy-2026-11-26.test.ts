@@ -11,10 +11,10 @@ import { usageEvent } from '../adapters/local/collectors/common';
 import { hash } from '../adapters/local/imports/identity';
 import { loadLocalPricingMap, lookupPricing } from '../adapters/local/pricing';
 import { initializeUsageRateCatalog, publishUsageRates, readUsageRates } from '../adapters/local/usage-rate-catalog';
-import { estimateLedgerUsage } from '../sync/billing-usage-estimate';
-import { readBillingChannelMappings } from '../sync/usage-billing-channel-mappings';
+import { estimateLedgerUsage } from '../usage/pricing';
+import { readBillingChannelMappings } from '../usage/pricing';
 
-const PACKAGE_CATALOG_PATH = resolve(import.meta.dirname, '../sync/usage-billing-reference-catalog.json');
+const PACKAGE_CATALOG_PATH = resolve(import.meta.dirname, '../usage/pricing/reference-catalog.json');
 
 function loadApprovedRates() {
   const db = new DatabaseSync(':memory:');

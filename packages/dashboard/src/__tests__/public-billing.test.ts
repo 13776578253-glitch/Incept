@@ -6,7 +6,7 @@ vi.mock('../adapters', () => ({ readDashboardSnapshot: mocks.read, refreshDashbo
 vi.mock('../adapters/runtime/billing-publication', () => ({ readPublishedBilling: mocks.billing }));
 
 import { TokenDashboardPage } from '../next/dashboard-page';
-import { publicDashboardWithBilling } from '../next/public-dashboard';
+import { publicDashboardWithBilling } from '../usage/publication';
 import { dashboardUsageGet } from '../next/usage-route';
 
 function snapshot(): TokenDashboardData {

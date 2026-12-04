@@ -12,7 +12,7 @@ import {
   type LocalOverrides,
 } from './overrides';
 import { resolveModelIdentity } from '../../domain/index';
-import referenceCatalog from '../../sync/usage-billing-reference-catalog.json';
+import referenceCatalog from '../../usage/pricing/reference-catalog.json';
 
 type ReferenceCatalogRate = {
   model: string;

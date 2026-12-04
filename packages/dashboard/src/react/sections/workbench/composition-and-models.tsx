@@ -2,7 +2,7 @@
 
 import { useTranslations } from 'next-intl';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { resolveModelIdentity, resolvePersistedModelProvider, type DailyUsagePoint, type ModelUsageSummary, type TokenDashboardData } from '../../../domain';
+import { isExcludedBillingModelName, resolveModelIdentity, resolvePersistedModelProvider, type DailyUsagePoint, type ModelUsageSummary, type TokenDashboardData } from '../../../domain';
 import type { MetricSummary, ModelPerformance, PerformanceView } from '../../../performance/types';
 import {
   buildStableModelColorMap,
@@ -18,7 +18,6 @@ import {
   formatUsd,
 } from '../../formatters';
 import type { BillingPreview } from '../../hooks/use-billing-preview';
-import { isExcludedBillingModelName } from '../../reconcile-billing-models';
 import {
   IconArrowDown,
   IconChevronDown,

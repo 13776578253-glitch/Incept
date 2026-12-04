@@ -171,7 +171,14 @@ export type SessionUsageItem = TokenBreakdown & {
 };
 
 export type TokenDashboardData = {
-  sync?:{remote?:boolean;readMode:'v1'|'shadow'|'v2';dataRevision?:number;intervalMs?:number;shadowEqual?:boolean;lastCommittedAt?:string;legacyImportedAt?:string};
+  sync?: {
+    remote?: boolean;
+    readMode: 'v1' | 'v2';
+    dataRevision?: number;
+    intervalMs?: number;
+    lastCommittedAt?: string;
+    legacyImportedAt?: string;
+  };
   collectionIssues?: string[];
   updatedAt: string;
   checkedAt?: string;

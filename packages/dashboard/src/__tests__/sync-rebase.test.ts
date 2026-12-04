@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { CompatibleSyncService } from '../sync/ledger';
 import { syncScopeId } from '../sync/wire';
 import { hash } from '../adapters/local/imports/identity';
-import { runMaintenance } from '../sync/maintenance';
+import { runMaintenance } from '../maintenance/index';
 import { fromEvents } from './phase1/fixtures';
 import type { SyncHeader, SyncScope } from '../domain/sync';
 import type { TransferEvent } from '../domain';

@@ -2,10 +2,22 @@
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {emptyDashboard,type TokenDashboardData} from '@incept/dashboard/domain';
 
-const mocks=vi.hoisted(()=>({readSnapshot:vi.fn(),trusted:vi.fn(()=>true),overlay:vi.fn((data:TokenDashboardData)=>data),requireOwner:vi.fn(async()=>true),legacy:vi.fn()}));
-vi.mock('@incept/dashboard/adapters',()=>({readDashboardSnapshot:mocks.readSnapshot,trustedDashboardEnabled:mocks.trusted,overlayDeviceReportedUsage:mocks.overlay}));
-vi.mock('@incept/dashboard/next',()=>({dashboardUsageGet:mocks.legacy}));
-vi.mock('@incept/db/agent',()=>({requireSyncOwner:mocks.requireOwner}));
+const mocks = vi.hoisted(() => ({
+  readSnapshot: vi.fn(),
+  trusted: vi.fn(() => true),
+  overlay: vi.fn((data: TokenDashboardData) => data),
+  attachBilling: vi.fn(async (data: TokenDashboardData) => ({ data, excludedModels: new Set<string>() })),
+  requireOwner: vi.fn(async () => true),
+  legacy: vi.fn(),
+}));
+vi.mock('@incept/dashboard/adapters', () => ({
+  readDashboardSnapshot: mocks.readSnapshot,
+  trustedDashboardEnabled: mocks.trusted,
+  overlayDeviceReportedUsage: mocks.overlay,
+}));
+vi.mock('@incept/dashboard/usage', () => ({ attachPublishedBilling: mocks.attachBilling }));
+vi.mock('@incept/dashboard/next', () => ({ dashboardUsageGet: mocks.legacy }));
+vi.mock('@incept/db/agent', () => ({ requireSyncOwner: mocks.requireOwner }));
 import {syncUsageGet} from '../usage';
 
 const execute=vi.fn();
@@ -61,16 +73,12 @@ it('refuses a snapshot below the requested minimum revision with retryable SNAPS
   expect(mocks.readSnapshot).toHaveBeenCalledWith('30d',{waitForFresh:false});
 });
 
-it('keeps shadow mode on the live projection path for comparison',async()=>{
-  const data=snapshot(7);
-  mocks.legacy.mockResolvedValue(Response.json(data));
-  execute.mockResolvedValue(data);
-  const response=await syncUsageGet(request(),'session',executor,'shadow');
-  expect(response.status).toBe(200);
-  expect(execute).toHaveBeenCalledWith(expect.objectContaining({op:'projection'}));
-  expect(mocks.legacy).toHaveBeenCalledWith(expect.any(Request),'session',true);
-  expect(mocks.readSnapshot).not.toHaveBeenCalled();
-  expect(await response.json()).toMatchObject({sync:{readMode:'shadow',shadowEqual:true}});
+it('rejects retired shadow read mode with 400 INVALID_SYNC_READ', async () => {
+  const response = await syncUsageGet(request(), 'session', executor, 'shadow');
+  expect(response.status).toBe(400);
+  expect(await response.json()).toEqual({ error: 'INVALID_SYNC_READ' });
+  expect(execute).not.toHaveBeenCalled();
+  expect(mocks.legacy).not.toHaveBeenCalled();
 });
 
 it('keeps the live projection path when trusted snapshots are not configured',async()=>{

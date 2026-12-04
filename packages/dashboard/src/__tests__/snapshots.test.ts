@@ -110,7 +110,7 @@ describe('non-blocking dashboard history', () => {
     await vi.waitFor(async () => expect((await cache.readDashboardSnapshot('30d'))?.totals.totalTokens).toBe(77));
     expect(mocked.collect).toHaveBeenCalledTimes(2);
   });
-  it('single-flights cold misses and forces live projection in shadow mode', async () => {
+  it('single-flights cold misses and honors waitForFresh when refreshing stale history', async () => {
     let finish!: (value: TokenDashboardData) => void;
     mocked.collect.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
     const { refreshDashboardSnapshot } = await import('../adapters/runtime/refresh');
@@ -123,11 +123,9 @@ describe('non-blocking dashboard history', () => {
     expect(await second).toBe(cold);
     const cache = await import('../adapters/runtime/snapshot-store');
     await cache.saveDashboardSnapshot({ ...data(90_000), totals: { ...data().totals, totalTokens: 5 } });
-    vi.stubEnv('INCEPT_SYNC_ENABLED', '1');
-    vi.stubEnv('INCEPT_SYNC_READ_MODE', 'shadow');
     const live = data(); live.totals.totalTokens = 88;
     mocked.collect.mockResolvedValueOnce(live);
-    expect((await refreshDashboardSnapshot({ prewarmSiblings: false })).totals.totalTokens).toBe(88);
+    expect((await refreshDashboardSnapshot({ waitForFresh: true, prewarmSiblings: false })).totals.totalTokens).toBe(88);
   });
   it('pre-warms missing and stale sibling windows silently after collection without blocking primary response', async () => {
     const cache = await import('../adapters/runtime/snapshot-store');

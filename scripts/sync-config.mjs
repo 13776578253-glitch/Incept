@@ -15,11 +15,24 @@ export function parseSyncDeviceAllowlist(raw) {
   return [...unique];
 }
 
-export function validateSyncConfiguration(env=process.env) {
-  for(const name of ['INCEPT_SYNC_ENABLED','INCEPT_SYNC_REMOTE_ENABLED'])if(env[name]!==undefined&&!['0','1'].includes(env[name]))throw Error('SYNC_FLAG_INVALID');
-  if(!['v1','shadow','v2'].includes(env.INCEPT_SYNC_READ_MODE??'v1'))throw Error('SYNC_READ_MODE_INVALID');
-  const enabled=env.INCEPT_SYNC_ENABLED==='1',remote=env.INCEPT_SYNC_REMOTE_ENABLED==='1';
-  if(!enabled){if(remote||(env.INCEPT_SYNC_READ_MODE??'v1')!=='v1')throw Error('SYNC_DISABLED_CONFIG_CONFLICT');return;}
+export function validateSyncConfiguration(env = process.env) {
+  for (const name of ['INCEPT_SYNC_ENABLED', 'INCEPT_SYNC_REMOTE_ENABLED']) {
+    if (env[name] !== undefined && !['0', '1'].includes(env[name])) {
+      throw Error('SYNC_FLAG_INVALID');
+    }
+  }
+  const readMode = env.INCEPT_SYNC_READ_MODE ?? 'v1';
+  if (!['v1', 'v2'].includes(readMode)) {
+    throw Error('SYNC_READ_MODE_INVALID');
+  }
+  const enabled = env.INCEPT_SYNC_ENABLED === '1';
+  const remote = env.INCEPT_SYNC_REMOTE_ENABLED === '1';
+  if (!enabled) {
+    // Emergency write-stop (INCEPT_SYNC_ENABLED=0) disables remote uploads while still
+    // allowing INCEPT_SYNC_READ_MODE=v2 to serve published trusted V2 read-only snapshots.
+    if (remote) throw Error('SYNC_DISABLED_CONFIG_CONFLICT');
+    return;
+  }
   if(!env.INCEPT_SYNC_DATABASE_FILE||!isAbsolute(env.INCEPT_SYNC_DATABASE_FILE)||resolve(env.INCEPT_SYNC_DATABASE_FILE)===resolve(env.INCEPT_DASHBOARD_IMPORTS_FILE??''))throw Error('SYNC_DISTINCT_DATABASE_REQUIRED');
   const devices = parseSyncDeviceAllowlist(env.INCEPT_SYNC_DEVICE_ALLOWLIST);
   if (!devices.length) throw Error('SYNC_CANARY_ALLOWLIST_REQUIRED');

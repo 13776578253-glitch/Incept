@@ -1,7 +1,6 @@
 'use client';
 
 export { TokenDashboardFeature } from './token-dashboard-feature';
-export { ImportDialog } from './imports/import-dialog';
 export {
   DEFAULT_DASHBOARD_PREFERENCES,
   DEFAULT_WORKBENCH_MODULES,

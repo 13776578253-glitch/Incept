@@ -14,12 +14,14 @@ test('rollout dry run preserves existing secrets; apply requires Owner and v2 re
     assert.throws(()=>syncStage({...options,apply:true}),/OWNER/);
     syncStage({...options,apply:true,ownerConfirmed:true});assert.match(readFileSync(envFile,'utf8'),/INCEPT_SYNC_READ_MODE=v1/);assert.match(readFileSync(envFile,'utf8'),/EXISTING_SECRET=synthetic-private/);
     assert.throws(()=>syncStage({...options,stage:'v2'}),/COMPARISON/);
+    syncStage({envFile,stage:'write-stop',apply:true,ownerConfirmed:true});assert.match(readFileSync(envFile,'utf8'),/INCEPT_SYNC_ENABLED=0/);assert.match(readFileSync(envFile,'utf8'),/INCEPT_SYNC_READ_MODE=v2/);
+    assert.throws(()=>syncStage({...options,stage:'shadow'}),/STAGE_INVALID/);
     syncStage({envFile,stage:'disabled',apply:true,ownerConfirmed:true});assert.match(readFileSync(envFile,'utf8'),/INCEPT_SYNC_ENABLED=0/);
   }finally{rmSync(dir,{recursive:true,force:true});}
 });
 test('v2 gate accepts a fresh zero-difference report and refuses later v1 rollback or v2 commits',()=>{
   const dir=mkdtempSync(join(tmpdir(),'phase5-v2-gate-')),envFile=join(dir,'env'),v1=join(dir,'v1.db'),v2=join(dir,'v2.db'),report=join(dir,'report.json');
-  writeFileSync(envFile,`INCEPT_SYNC_READ_MODE=shadow\nINCEPT_DASHBOARD_IMPORTS_FILE=${v1}\nINCEPT_SYNC_DATABASE_FILE=${v2}\n`);
+  writeFileSync(envFile,`INCEPT_SYNC_READ_MODE=v1\nINCEPT_DASHBOARD_IMPORTS_FILE=${v1}\nINCEPT_SYNC_DATABASE_FILE=${v2}\n`);
   const a=new DatabaseSync(v1),b=new DatabaseSync(v2);a.exec(`CREATE TABLE batches(id TEXT,checksum TEXT,receipt TEXT);INSERT INTO batches VALUES('b','checksum','{"status":"committed"}')`);b.exec('CREATE TABLE sync_meta(data_revision INTEGER);INSERT INTO sync_meta VALUES(7)');
   const v1StateHash=createHash('sha256').update(JSON.stringify([['b','checksum','committed']])).digest('hex');
   writeFileSync(report,JSON.stringify({ok:true,revision:7,v1StateHash,generatedAt:new Date().toISOString(),ranges:['7d','30d','all'].map(range=>({range,equal:true,difference:null}))}));

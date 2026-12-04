@@ -37,10 +37,6 @@ function bumpEpoch(contextKey: string) {
   return next;
 }
 
-function isShadowMode() {
-  return process.env.INCEPT_SYNC_ENABLED === '1' && process.env.INCEPT_SYNC_READ_MODE === 'shadow';
-}
-
 function isFreshSnapshot(cached: TokenDashboardData | null, home: string): boolean {
   if (!cached?.checkedAt) return false;
   const checkedAt = Date.parse(cached.checkedAt);
@@ -103,7 +99,7 @@ function startRefreshJob(
 export async function refreshDashboardSnapshot({
   range = '30d',
   force = false,
-  waitForFresh = force || isShadowMode(),
+  waitForFresh = force,
   collect,
   prewarmSiblings,
 }: {
@@ -120,7 +116,7 @@ export async function refreshDashboardSnapshot({
   }
   const context = snapshotContext(), key = context.key + ':' + range;
   const runCollect: Collect = collect ?? collectInWorker;
-  const shouldPrewarm = prewarmSiblings ?? (!collect && !isShadowMode());
+  const shouldPrewarm = prewarmSiblings ?? !collect;
   const currentSignature = readImportSignature(context.home);
   if (force) {
     const active = pending.get(key);

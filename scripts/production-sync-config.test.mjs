@@ -15,6 +15,8 @@ test('sync defaults are disabled/v1 and activation requires a separate database 
   assert.doesNotThrow(()=>validateSyncConfiguration({...env,INCEPT_SYNC_DEVICE_ALLOWLIST:'00000000-0000-4000-8000-000000000001,00000000-0000-4000-8000-000000000002'}));
   assert.throws(()=>validateSyncConfiguration({...env,INCEPT_SYNC_DATABASE_FILE:env.INCEPT_DASHBOARD_IMPORTS_FILE}),/DISTINCT/);
   assert.throws(()=>validateSyncConfiguration({...env,INCEPT_SYNC_READ_MODE:'other'}),/READ_MODE/);
+  assert.throws(()=>validateSyncConfiguration({...env,INCEPT_SYNC_READ_MODE:'shadow'}),/READ_MODE/);
+  assert.doesNotThrow(()=>validateSyncConfiguration({INCEPT_SYNC_ENABLED:'0',INCEPT_SYNC_READ_MODE:'v2'}));
 });
 test('remote activation requires an injected secret file and the private Gateway identity',()=>{
   const directory=mkdtempSync(join(tmpdir(),'incept-sync-config-'));

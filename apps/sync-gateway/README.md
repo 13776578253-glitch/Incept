@@ -19,7 +19,7 @@ node apps/sync-gateway/tools/build.mjs
 | `INCEPT_SYNC_ENABLED` | 启用 Agent HTTPS 上传入口（`1`） |
 | `INCEPT_SYNC_REMOTE_ENABLED` | 启用 Owner 远程 Job、设备在线态与内部 HMAC RPC（`1`） |
 | `INCEPT_SYNC_DATABASE_FILE` | Sync v2 SQLite 绝对路径（默认 `/data/sync/v2.db`） |
-| `INCEPT_SYNC_READ_MODE` | `v1 \| shadow \| v2` |
+| `INCEPT_SYNC_READ_MODE` | `v1 \| v2`（`v2` 配合 `INCEPT_SYNC_TRUSTED_MODE=1` 在停写时仍可读已发布快照） |
 | `INCEPT_SYNC_RPC_KEY` | Web 与 Gateway 共享的只读随机密钥（≥ 32 字节 hex，与 Device Token 独立） |
 | `INCEPT_SYNC_GATEWAY_INTERNAL_URL` | Web 访问 Gateway 的容器内网地址 |
 | `INCEPT_SYNC_WEB_INTERNAL_URL` | Gateway 反向回调 Web 鉴权的内网地址 |

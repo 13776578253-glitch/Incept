@@ -36,20 +36,23 @@ sh deployment/compose.sh exec -T proxy caddy validate --config /etc/caddy/Caddyf
 sh deployment/compose.sh exec -T proxy caddy reload --config /etc/caddy/Caddyfile
 ```
 
-## 3. Sync 紧急降级与停用
+## 3. Sync 紧急停写与降级
 
-遇到 OOM、反复 `memory.events.max`、长期 `SQLITE_BUSY` 或磁盘告警时，优先**关同步、切回只读安全态**，保留 PG 表、SQLite、回执与 Windows 本地 outbox，不覆盖新提交：
+遇到 OOM、反复 `memory.events.max`、长期 `SQLITE_BUSY` 或磁盘告警时，优先**紧急停写（保留只读可信 v2 快照）**，保留 PG 表、SQLite、回执与 Windows 本地 outbox，不覆盖新提交：
 
 ```sh
+# 仅停写（INCEPT_SYNC_ENABLED=0, INCEPT_SYNC_REMOTE_ENABLED=0），保持 INCEPT_SYNC_READ_MODE=v2 继续展示已发布快照
 docker run --rm --user 0 -v /srv/incept:/ops --entrypoint node "$RELEASE_IMAGE" \
-  scripts/sync-stage.mjs --env-file=/ops/.env.production --stage=disabled --apply --owner-confirm
+  scripts/sync-stage.mjs --env-file=/ops/.env.production --stage=write-stop --apply --owner-confirm
 sh deployment/compose.sh --profile sync stop sync-gateway
 sh deployment/compose.sh up -d --force-recreate --wait app proxy
 sh deployment/compose.sh exec -T proxy caddy validate --config /etc/caddy/Caddyfile
 sh deployment/compose.sh exec -T proxy caddy reload --config /etc/caddy/Caddyfile
 ```
 
-随后停止 Windows Agent；仅回退批准的镜像与上述开关，禁止整份旧 env 覆盖生产配置。
+如需彻底关闭 Sync 读路径（退回 `v1`），将上述命令中的 `--stage=write-stop` 替换为 `--stage=disabled`。随后停止 Windows Agent；仅回退批准的镜像与上述开关，禁止整份旧 env 覆盖生产配置。
+
+**多设备授权与副机一次性增量补传**：`INCEPT_SYNC_DEVICE_ALLOWLIST` 支持逗号分隔的多个设备 UUID（如副机注册后追加其 UUID）。副机仅需补传某时间点之后的用量时，可使用 `Bind.ps1 -Since 2026-12-01` 或 `node dist/agent.mjs run-once --since 2026-12-01`，传完即退出而无需常驻后台。
 
 ## 4. Sync SQLite Schema 回退
 

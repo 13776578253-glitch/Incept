@@ -6,7 +6,7 @@ import { readUsageRates } from '../adapters/local/usage-rate-catalog';
 import { usageRanges } from '../domain/window';
 import type { BillingReadWindow } from '../domain/usage-billing-read';
 import type { SyncActor } from '../domain/sync';
-import { billingMappingDigest } from './usage-billing-channel-mappings';
+import { billingMappingDigest } from '../usage/pricing';
 
 type BillingCandidate = {
   version: 2;

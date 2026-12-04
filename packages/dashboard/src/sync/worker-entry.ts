@@ -5,7 +5,7 @@ import { SyncError, requireSync } from './wire';
 import { ImportError } from '../adapters/local/imports/validation';
 import { capacityState, checkpointWal, guardCapacity } from './capacity';
 import { DEFAULT_CAPACITY, SyncTransportError, type SyncWork } from './protocol';
-import { projection, projectionAllRanges } from './projection';
+import { projection, projectionAllRanges } from '../usage/read';
 import { hash } from '../adapters/local/imports/identity';
 import { readSyncDatabaseVersion, syncDatabaseFileIdentity } from './database-version';
 import { usageRanges } from '../domain';

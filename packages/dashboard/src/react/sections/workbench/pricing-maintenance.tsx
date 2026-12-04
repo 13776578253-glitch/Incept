@@ -4,7 +4,7 @@ import { useEffect, useId, useState, type FormEvent } from 'react';
 import { useTranslations } from 'next-intl';
 import { dashboardEndpoints } from '../../../endpoints';
 import { formatCompactTokens, formatDateTimeShort } from '../../formatters';
-import { ImportReauthentication } from '../../imports/import-reauthentication';
+import { OwnerReauthentication } from '../../components/owner-reauthentication';
 import { PricingDatePicker } from './pricing-date-picker';
 import { IconChevronRight } from './workbench-icons';
 
@@ -160,7 +160,7 @@ function PricingCandidate({ candidate }: { candidate: Candidate }) {
         </dl>
       </div>
       {state === 'reauth' ? (
-        <ImportReauthentication busy={busy} authError={authError}
+        <OwnerReauthentication busy={busy} authError={authError}
           reauthenticate={(password, code) => confirm({ password, code })}
           cancelReauthentication={() => setState('idle')}
           labels={{ hint: t('authHint'), action: t('reauth'), pending: t('saving') }} />

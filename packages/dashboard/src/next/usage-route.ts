@@ -1,8 +1,7 @@
 import 'server-only';
-import { refreshDashboardSnapshot, readDashboardSnapshot } from '../adapters';
-import { emptyDashboard, usageRanges, type UsageRange } from '../domain';
-import { publicDashboardWithBilling } from './public-dashboard';
-import { dashboardUsageRepresentation } from './usage-validator';
+import { refreshDashboardSnapshot } from '../adapters';
+import { usageRanges, type UsageRange } from '../domain';
+import { attachPublishedBilling, dashboardViewRepresentation, loadDashboardView } from '../usage/publication';
 
 const refreshes = new Map<string, number>();
 
@@ -15,9 +14,12 @@ export async function dashboardUsageGet(request: Request, ownerSessionId?: strin
   const force = query.get('refresh') === '1';
   if (!ownerSessionId) {
     if (force) return Response.json({ error: 'Owner access required.' }, { status: 403, headers: { 'Cache-Control': 'no-store' } });
-    const history = await readDashboardSnapshot(range as UsageRange, { waitForFresh: false });
-    const projection = await publicDashboardWithBilling(history ?? emptyDashboard(range as UsageRange), canViewDetails);
-    const { body, validator } = dashboardUsageRepresentation(projection.data, canViewDetails, projection.pricingGeneration);
+    const view = await loadDashboardView({
+      range: range as UsageRange,
+      role: canViewDetails ? 'pro' : 'guest',
+      waitForFresh: false,
+    });
+    const { body, validator } = dashboardViewRepresentation(view.data, canViewDetails, view.pricingGeneration);
     const headers = { 'Cache-Control': 'no-store', Vary: 'Cookie', ETag: validator };
     if (request.headers.get('if-none-match') === validator) {
       return new Response(null, { status: 304, headers });
@@ -33,7 +35,9 @@ export async function dashboardUsageGet(request: Request, ownerSessionId?: strin
     refreshes.set(ownerSessionId, now);
   }
   try {
-    return Response.json(await refreshDashboardSnapshot({ range: range as UsageRange, force }), {
+    const refreshed = await refreshDashboardSnapshot({ range: range as UsageRange, force });
+    const attached = await attachPublishedBilling(refreshed);
+    return Response.json(attached.data, {
       headers: { 'Cache-Control': 'no-store', Vary: 'Cookie' },
     });
   } catch {

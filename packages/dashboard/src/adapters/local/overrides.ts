@@ -1,7 +1,7 @@
 import 'server-only';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import channelMappings from '../../sync/usage-billing-channel-mappings.json';
+import channelMappings from '../../usage/pricing/channel-mappings.json';
 import type { UnitPricing } from './types';
 
 export type LocalOverrides = { aliases: Record<string, string>; prices: Record<string, UnitPricing>; updatedAt: number; error?: string };

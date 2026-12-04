@@ -8,8 +8,8 @@ import { overridesPath } from '../local/overrides';
 import { overlayDeviceReportedUsage } from './device-reported-usage';
 import { readSyncDatabaseVersion } from '../../sync/database-version';
 import type { SyncExecutor, SyncJobTiming } from '../../sync/executor';
-import referenceCatalog from '../../sync/usage-billing-reference-catalog.json';
-import channelMappings from '../../sync/usage-billing-channel-mappings.json';
+import referenceCatalog from '../../usage/pricing/reference-catalog.json';
+import channelMappings from '../../usage/pricing/channel-mappings.json';
 
 const PRICING_POLICY_SCOPE = createHash('sha256')
   .update(JSON.stringify(['pricing-policy-v2', 'model-registry-v2', referenceCatalog, channelMappings]))
@@ -73,7 +73,7 @@ function scheduleTrustedDashboardRefresh(context: Context) {
 }
 
 export function trustedDashboardEnabled() {
-  return process.env.INCEPT_SYNC_ENABLED === '1' && process.env.INCEPT_SYNC_TRUSTED_MODE === '1' && process.env.INCEPT_SYNC_READ_MODE === 'v2';
+  return process.env.INCEPT_SYNC_TRUSTED_MODE === '1' && process.env.INCEPT_SYNC_READ_MODE === 'v2';
 }
 export function snapshotContext() {
   const home = resolve(process.env.INCEPT_DASHBOARD_HOME ?? homedir());

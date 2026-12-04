@@ -9,8 +9,6 @@
     "esbuild@<0.28.1": "0.28.1"
   } },
   "scripts": {
-    "dashboard:build-tools": "pnpm --filter @incept/dashboard build:tools",
-    "dashboard:imports": "node packages/dashboard/dist/dashboard-data.mjs",
     "dev": "pnpm --filter web dev",
     "build": "pnpm --filter web build",
     "lint": "pnpm --filter web lint && node scripts/check-workspace-boundaries.mjs",

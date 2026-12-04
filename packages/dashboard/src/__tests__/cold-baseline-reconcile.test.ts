@@ -13,8 +13,8 @@ import {
   readColdBaselineArchive,
   type ProvenanceLayer,
   type ColdBaselineReport,
-} from '../sync/cold-baseline-reconcile';
-import { runMaintenance } from '../sync/maintenance';
+} from '../maintenance/cold-baseline-reconcile';
+import { runMaintenance } from '../maintenance/index';
 
 const tempDirs: string[] = [];
 

@@ -115,7 +115,7 @@ flowchart TB
 | `packages/roadmap` | `@incept/roadmap` | 路线图领域模型、双语校验与看板 React 组件 |
 | `deployment/` | 运维编排 | Caddy + Docker Compose 生产编排、systemd 定时任务（备份 / 离机 / 监控 / 计价） |
 | `scripts/` | 工程脚本 | 内容导入校验、鉴权 CLI、生产备份/监控工具及 Multi-AI Worktree 编排 |
-| `docs/` | 项目文档 | 双语运行手册（`runbooks/`）、架构决策（`decisions/`）与 AI 任务记录 |
+| `docs/` | 项目文档 | 单语中文运维手册（`runbooks/`）、跨包架构决策（`decisions/`）与未完成待办（`BACKLOG.md`） |
 
 ---
 
@@ -200,7 +200,7 @@ pnpm dev
 | `/:locale/roadmap` | 跨项目路线图看板 | Guest（只读）/ Owner（编辑） |
 | `/:locale/dashboard` | AI Token 消耗、参考计价与模型性能仪表盘 | Guest / Owner（完整管理与远程刷新） |
 | `/:locale/about` | 站点说明与 GitHub 活动热力图（`/about/activity`） | Guest / Owner |
-| `/:locale/settings` | 主题外观、语言、Pro 兑换、Owner 安全、同步设备与数据导入 | Guest / Pro / Owner |
+| `/:locale/settings` | 主题外观、语言、Pro 兑换、Owner 安全、同步设备与 Roadmap 导入 | Guest / Pro / Owner |
 
 ---
 

@@ -3,7 +3,7 @@
 import { useTranslations } from 'next-intl';
 import { formatCompactTokens, formatUsd } from '../../formatters';
 import { CredibilityPill } from '../../components/credibility-pill';
-import { isExcludedBillingModelName } from '../../reconcile-billing-models';
+import { isExcludedBillingModelName } from '../../../domain';
 import type { OverviewState } from './use-overview-state';
 
 export function PeriodSummary({ selectedPeriodItem: period, showLegacyCosts = true }:

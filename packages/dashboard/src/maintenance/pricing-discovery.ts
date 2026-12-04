@@ -4,9 +4,9 @@ import { DatabaseSync } from 'node:sqlite';
 import { hash } from '../adapters/local/imports/identity';
 import { TRANSFER_SOURCES, type TransferSource } from '../domain/imports';
 import type { BillingRate } from '../domain/usage-billing';
-import { atomicPricingFile, publishPricingRules, readPricingPointer, readPricingRuntime, rebuildPricingState, type PricingApproval } from './billing-release';
-import type { BillingRules } from './billing-rules';
-import { readManagedBillingCheckpoint } from './managed-billing';
+import { atomicPricingFile, publishPricingRules, readPricingPointer, readPricingRuntime, rebuildPricingState, type PricingApproval } from '../usage/pricing-release';
+import type { BillingRules } from '../usage/pricing';
+import { readManagedBillingCheckpoint } from '../sync/managed-billing';
 import { modelsDevUrl, pricingProviders } from './pricing-sources';
 
 export const pricingIntervalMs = 15 * 60_000;

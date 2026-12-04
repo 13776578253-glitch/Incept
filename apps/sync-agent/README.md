@@ -16,11 +16,12 @@ node apps/sync-agent/tools/package-windows.mjs  # 打包纯净发布 ZIP 并打�
 在仓库根目录执行（使用解压 ZIP 时去掉 `apps/sync-agent/` 前缀）。绑定需先在 Settings → Token 同步设备登记设备并勾选来源，Token 经隐藏 stdin 写入 CurrentUser DPAPI，绝不写入 URL、参数、日志或 `config.json`：
 
 ```powershell
-# 绑定（按需附加 -EnableRemote / -EnablePerformance / -HomeDirectory）
+# 绑定（按需附加 -EnableRemote / -EnablePerformance / -HomeDirectory / -Since）
 & .\apps\sync-agent\windows\Bind.ps1 -Endpoint 'https://your-domain' -EnableRemote
 
-# 单次运行与状态查看
+# 单次运行与状态查看（副机可传 --since 仅补传指定时间之后的增量，传完即退出）
 node apps/sync-agent/dist/agent.mjs run-once
+node apps/sync-agent/dist/agent.mjs run-once --since 2026-12-01
 node apps/sync-agent/dist/agent.mjs status
 
 # 常驻运行与手动触发
@@ -36,7 +37,7 @@ node apps/sync-agent/dist/agent.mjs sync-now
 
 ## 持久性、审阅与托盘契约
 
-- `state.db`（WAL + FULL 同步）保存不可变 outbox、分页记录（每页 ≤ 500 条 / 512 KiB）、lineage 与 committed receipt；仅经云端 GET 二次核验 committed receipt 后才推进 lineage 并清理 outbox。
+- `state.db`（WAL + FULL 同步）保存不可变 outbox、分页记录（每页 ≤ 500 条 / 512 KiB）、`scope_anchor`（合并原 lineage/heads/tokens）与自增 `seq` committed receipt；仅经云端 GET 二次核验 committed receipt 后才推进锚点并清理 outbox。Agent 仅上传纯用量事实，不在本机加载定价目录。
 - 网络/5xx/429/401 均保留原批次与 outbox，绝不静默丢弃。历史删减、父版冲突、歧义修订或 v1 重叠进入 `review` 并阻止后继推进；需人工走 `export-review` → 服务端维护认领 → `resume-reviewed --confirm-reviewed` 恢复（完整运维流程见 [Sync 与参考计价运维](../../docs/runbooks/sync-operations.md)，会话完整性规则见 [Dashboard 契约](../../packages/dashboard/CONTRACT.md)）。
 - 退出码：`0` 成功或重复启动，`1` 命令/配置失败，`2` 单轮结束仍有待传或审阅批次。
 - 独立 Windows 托盘仅读取有界原子投影 `status.json` 并调用固定命令（`pause` / `resume` 持久化跳过定时与远程采集，显式 `sync-now` 仍可用），绝不读取账本或凭据。

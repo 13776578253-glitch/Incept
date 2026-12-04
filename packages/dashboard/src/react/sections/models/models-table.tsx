@@ -4,12 +4,11 @@ import { ExpandRowsButton } from '../../components/expand-rows-button';
 import { useExpandableRows } from '../../hooks/use-expandable-rows';
 import { DashboardTableFrame } from '../../components/dashboard-table-frame';
 import { useTranslations } from 'next-intl';
-import type { TokenDashboardData } from '../../../domain/index';
+import { isExcludedBillingModelName, type TokenDashboardData } from '../../../domain/index';
 import { formatKnownCost, formatCompactTokens, formatUsd, formatPercent } from '../../formatters';
 import { ProviderBadge } from '../../components/provider-badge';
 import { CredibilityPill } from '../../components/credibility-pill';
 import type { ModelsState } from './use-models-state';
-import { isExcludedBillingModelName } from '../../reconcile-billing-models';
 
 type ModelsTableProps = {
   data: TokenDashboardData;

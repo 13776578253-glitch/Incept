@@ -2,12 +2,11 @@
 
 import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
-import { isInformationalRequestUsageGap, type TokenDashboardData } from '../../../domain';
+import { isExcludedBillingModelName, isInformationalRequestUsageGap, type TokenDashboardData } from '../../../domain';
 import { useScrollReveal } from '../../charts/use-scroll-reveal';
 import { formatCompactTokens, formatDateTimeShort } from '../../formatters';
 import type { RemoteStatus } from '../../hooks/remote-refresh';
 import type { BillingPreview } from '../../hooks/use-billing-preview';
-import { isExcludedBillingModelName } from '../../reconcile-billing-models';
 import { IconClose } from './workbench-icons';
 import { PricingMaintenance } from './pricing-maintenance';
 

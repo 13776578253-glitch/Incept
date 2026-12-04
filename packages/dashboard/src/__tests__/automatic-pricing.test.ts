@@ -7,9 +7,9 @@ import { hash } from '../adapters/local/imports/identity';
 import { estimateUsage, type BillingRate } from '../domain/usage-billing';
 import type { TransferEvent } from '../domain/imports';
 import { readPublishedBilling } from '../adapters/runtime/billing-publication';
-import { publishPricingRules, readPricingRuntime, rebuildPricingState, readPricingRelease, withPricingWriter } from '../sync/billing-release';
-import type { BillingRules } from '../sync/billing-rules';
-import { approvePricingCandidate, readPricingDiscovery, runPricingDiscovery, pricingIntervalMs } from '../sync/pricing-discovery';
+import { publishPricingRules, readPricingRuntime, rebuildPricingState, readPricingRelease, withPricingWriter } from '../usage/pricing-release';
+import type { BillingRules } from '../usage/pricing';
+import { approvePricingCandidate, readPricingDiscovery, runPricingDiscovery, pricingIntervalMs } from '../maintenance/pricing-discovery';
 import { readManagedBillingCheckpoint, updateManagedBilling } from '../sync/managed-billing';
 import { fromEvents } from './fixtures/events';
 

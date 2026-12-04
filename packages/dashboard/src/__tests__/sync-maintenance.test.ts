@@ -5,9 +5,9 @@ import {tmpdir} from 'node:os';
 import {DatabaseSync} from 'node:sqlite';
 import {CompatibleSyncService} from '../sync/ledger';
 import {fromEvents} from './phase1/fixtures';
-import {readSyncView} from '../adapters/local/imports/sync/read';
+import {readSyncView} from '../usage/read';
 vi.mock('server-only',()=>({}));
-import {backupSqlite,runMaintenance} from '../sync/maintenance';
+import {backupSqlite,runMaintenance} from '../maintenance/index';
 import {PHASE0_NOW,phase0Export,phase0Import,writePhase0Home} from './fixtures/sync-agent-phase0';
 
 let directory:string,home:string,legacy:string,sync:string;

@@ -1,6 +1,6 @@
 import { hash } from '../adapters/local/imports/identity';
 import { decimalUnits, formatDecimal, type BillingRate } from '../domain/usage-billing';
-import { kimiPricingIdentity, kimiPricingModels } from './billing-model-resolver';
+import { kimiPricingIdentity, kimiPricingModels } from '../usage/pricing';
 
 export const modelsDevUrl = 'https://models.dev/api.json';
 const moonshotUrl = 'https://www.kimi.ai/resources/kimi-k3-1-pro-pricing?trk=public_post_comment-text';

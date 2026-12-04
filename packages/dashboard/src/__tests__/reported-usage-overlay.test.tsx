@@ -16,7 +16,7 @@ import { overlayDeviceReportedUsage } from '../adapters/runtime/device-reported-
 import { commandCodeReportedUsage } from '../adapters/local/collectors/commandcode-requests';
 import { reconcileIndependentUsage } from '../adapters/local/collectors/independent-usage';
 import { deriveTokenComposition } from '../react/analytics/derive-analytics';
-import { reconcileDashboardWithBilling } from '../react/reconcile-billing-models';
+import { applyOfficialBillingToDashboard } from '../usage/publication';
 import { KpiStrip } from '../react/sections/workbench/kpi-strip';
 import { CompositionAndModels } from '../react/sections/workbench/composition-and-models';
 import zh from '../messages/zh.json';
@@ -214,35 +214,32 @@ describe('CommandCode unstructured subagent reported-usage overlay', () => {
     const overlaid = applyReportedUsageOverlay(sampleDashboard(), [
       { source: 'commandcode', date: '2026-11-29', hour: 23, model: 'deepseek/deepseek-v4.1-flash', records: 12, reportedTokens: 14_629_523 },
     ]);
-    const reconciled = reconcileDashboardWithBilling(overlaid, {
-      status: 'ready',
-      data: {
-        range: '30d',
-        run: 'test-run',
-        revision: 4895,
-        catalog: 'test-catalog',
-        asOf: '2026-11-29T15:55:00.000Z',
-        members: 2,
-        tokens: 3_927_196,
-        estimatedCostUsd: '0.12',
-        estimatedTokens: 3_927_196,
-        unpricedTokens: 0,
-        excludedTokens: 0,
-        recordedUnknownCurrency: 0,
-        unpricedGroups: 0,
-        conflicted: 0,
-        breakdown: {
-          days: [{ day: '2026-11-29', estimatedCostUsd: '0.12', estimatedTokens: 3_927_196, unpricedTokens: 0, excludedTokens: 0 }],
-          models: [{
-            model: 'deepseek-v4.1-flash',
-            estimatedCostUsd: '0.12',
-            estimatedTokens: 3_927_196,
-            unpricedTokens: 0,
-            excludedTokens: 0,
-            channels: [{ channel: 'commandcode', estimatedCostUsd: '0.12', estimatedTokens: 3_927_196, unpricedTokens: 0, excludedTokens: 0 }],
-          }],
-          unpriced: [],
-        },
+    const reconciled = applyOfficialBillingToDashboard(overlaid, {
+      range: '30d',
+      run: 'test-run',
+      revision: 4895,
+      catalog: 'test-catalog',
+      asOf: '2026-11-29T15:55:00.000Z',
+      members: 2,
+      tokens: 3_927_196,
+      estimatedCostUsd: '0.12',
+      estimatedTokens: 3_927_196,
+      unpricedTokens: 0,
+      excludedTokens: 0,
+      recordedUnknownCurrency: 0,
+      unpricedGroups: 0,
+      conflicted: 0,
+      breakdown: {
+        days: [{ day: '2026-11-29', estimatedCostUsd: '0.12', estimatedTokens: 3_927_196, unpricedTokens: 0, excludedTokens: 0 }],
+        models: [{
+          model: 'deepseek-v4.1-flash',
+          estimatedCostUsd: '0.12',
+          estimatedTokens: 3_927_196,
+          unpricedTokens: 0,
+          excludedTokens: 0,
+          channels: [{ channel: 'commandcode', estimatedCostUsd: '0.12', estimatedTokens: 3_927_196, unpricedTokens: 0, excludedTokens: 0 }],
+        }],
+        unpriced: [],
       },
     });
     expect(reconciled.data.models[0].cost).toBeCloseTo(0.12, 6);

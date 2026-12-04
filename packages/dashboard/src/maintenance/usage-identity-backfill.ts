@@ -5,7 +5,7 @@ import type { SyncHeader, SyncRecord } from '../domain/sync';
 import type { UsageAnchor } from '../domain/usage-identity';
 import type { CoverageReview } from '../domain/usage-coverage';
 import { UsageIdentityIndex } from '../adapters/local/usage-identity-index';
-import { syncDatabaseFileIdentity } from './database-version';
+import { syncDatabaseFileIdentity } from '../sync/database-version';
 import { coverageFromV2 } from './usage-coverage';
 import { identityHistorySummary, preserveIdentityHistory } from './usage-identity-history';
 

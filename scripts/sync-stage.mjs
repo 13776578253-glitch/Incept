@@ -10,14 +10,25 @@ function envValue(text,key){
   if(matches.length>1)throw Error('DUPLICATE_CONFIG_KEY');
   return matches[0];
 }
-export function syncStage(options){
-  const stages={disabled:['0','0','v1'],upload:['1','1','v1'],shadow:['1','1','shadow'],v2:['1','1','v2']};
-  const values=stages[options.stage];if(!values)throw Error('STAGE_INVALID');
-  if(!isAbsolute(options.envFile)||lstatSync(options.envFile).isSymbolicLink())throw Error('EXPLICIT_ENV_FILE_REQUIRED');
-  const envText=readFileSync(options.envFile,'utf8');
+export function syncStage(options) {
+  const stages = {
+    disabled: ['0', '0', 'v1'],
+    'write-stop': ['0', '0', 'v2'],
+    upload: ['1', '1', 'v1'],
+    v2: ['1', '1', 'v2'],
+  };
+  const values = stages[options.stage];
+  if (!values) throw Error('STAGE_INVALID');
+  if (!isAbsolute(options.envFile) || lstatSync(options.envFile).isSymbolicLink()) {
+    throw Error('EXPLICIT_ENV_FILE_REQUIRED');
+  }
+  const envText = readFileSync(options.envFile, 'utf8');
   const deviceList = (options.device ?? '').split(',').map(value => value.trim()).filter(Boolean);
-  const validDevices = deviceList.length > 0 && deviceList.every(id => /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i.test(id));
-  if (options.stage !== 'disabled' && !validDevices) throw Error('VALID_DEVICE_ALLOWLIST_REQUIRED');
+  const validDevices = deviceList.length > 0
+    && deviceList.every(id => /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i.test(id));
+  if (!['disabled', 'write-stop'].includes(options.stage) && !validDevices) {
+    throw Error('VALID_DEVICE_ALLOWLIST_REQUIRED');
+  }
   if(options.stage==='v2'){
     if(![options.report,options.v1,options.v2].every(p=>typeof p==='string'&&isAbsolute(p)))throw Error('COMPARISON_PATHS_REQUIRED');
     const v1=resolve(options.v1),v2=resolve(options.v2);if(v1===v2)throw Error('DISTINCT_COMPARISON_DATABASES_REQUIRED');

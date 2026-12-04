@@ -3,7 +3,6 @@
 import {
   deriveFamilyColorVariants,
   FAMILY_COLOR_PALETTES,
-  ImportDialog,
   normalizeModelColorKey,
   recordKnownDashboardModels,
   resolveColorSchemeForTheme,
@@ -21,7 +20,7 @@ import {
   type KnownDashboardModel,
 } from '@incept/dashboard/react';
 import { SegmentedControl, SettingsGroup, SettingsRow, Switch } from '@incept/ui';
-import { Check, ChevronDown, Moon, Palette, Pin, Plus, RotateCcw, Search, Sun, Upload } from 'lucide-react';
+import { Check, ChevronDown, Moon, Palette, Pin, Plus, RotateCcw, Search, Sun } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLanguage } from '@/hooks/use-language';
 
@@ -119,7 +118,7 @@ const CROSS_ACCENT_SWATCHES: Record<DashboardThemeMode, readonly string[]> = {
 
 const MAX_PINNED_MODELS = 8;
 
-export function DashboardSettingsPanel({ isOwner = false }: { isOwner?: boolean } = {}) {
+export function DashboardSettingsPanel() {
   const { language } = useLanguage();
   const isZh = language === 'zh';
   const { preferences, updatePreferences, resetPreferences } = useDashboardPreferences();
@@ -133,7 +132,6 @@ export function DashboardSettingsPanel({ isOwner = false }: { isOwner?: boolean 
   const [manualModelId, setManualModelId] = useState('');
   const [editingModelKey, setEditingModelKey] = useState<string | null>(null);
   const [hexDraft, setHexDraft] = useState('');
-  const [importOpen, setImportOpen] = useState(false);
 
   useEffect(() => {
     if (prevDocThemeRef.current !== activeDocumentTheme) {
@@ -925,39 +923,6 @@ export function DashboardSettingsPanel({ isOwner = false }: { isOwner?: boolean 
           }
         />
       </SettingsGroup>
-
-      {isOwner ? (
-        <SettingsGroup title={isZh ? '数据导入' : 'Data import'}>
-          <SettingsRow
-            id="dashboard-import"
-            title={isZh ? '跨机器数据导入' : 'Cross-device import'}
-            description={
-              isZh
-                ? '从其他设备导出文件校验并导入 Token 用量记录，支持按批次回退'
-                : 'Validate and import token usage exports from another device with batch rollback'
-            }
-            control={
-              <button
-                type="button"
-                onClick={() => setImportOpen(true)}
-                className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[var(--radius-md,10px)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[length:var(--text-xs)] font-medium text-[var(--color-text)] transition-colors hover:bg-[var(--color-row-bg)]"
-              >
-                <Upload className="size-3.5 text-[var(--color-text-muted)]" strokeWidth={1.75} />
-                <span>{isZh ? '打开导入' : 'Open import'}</span>
-              </button>
-            }
-          />
-        </SettingsGroup>
-      ) : null}
-
-      {isOwner && importOpen ? (
-        <ImportDialog
-          onClose={() => setImportOpen(false)}
-          onImported={() => {
-            void fetch('/api/dashboard/usage?range=30d&refresh=1').catch(() => {});
-          }}
-        />
-      ) : null}
     </div>
   );
 }

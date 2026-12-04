@@ -8,10 +8,10 @@ import { hash } from '../adapters/local/imports/identity';
 import { ImportStore } from '../adapters/local/imports/store';
 import { makeManifest, merkleRoot, sequenceHash, syncEnvelope } from '../sync/wire';
 import { CompatibleSyncService } from '../sync/ledger';
-import { backfillUsageIdentity } from '../sync/usage-identity-backfill';
-import { reconcileColdBaseline } from '../sync/cold-baseline-reconcile';
-import { runMaintenance } from '../sync/maintenance';
-import type { Wave1IngestResult } from '../sync/cold-baseline-ingest';
+import { backfillUsageIdentity } from '../maintenance/usage-identity-backfill';
+import { reconcileColdBaseline } from '../maintenance/cold-baseline-reconcile';
+import { runMaintenance } from '../maintenance/index';
+import type { Wave1IngestResult } from '../maintenance/cold-baseline-ingest';
 
 const tempDirs: string[] = [];
 

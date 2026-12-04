@@ -1,6 +1,6 @@
-import {runMaintenance} from './maintenance';
+import {runMaintenance} from './index';
 import { isMainThread, workerData } from 'node:worker_threads';
-import { updateManagedBilling } from './managed-billing';
+import { updateManagedBilling } from '../sync/managed-billing';
 
 if (!isMainThread && workerData?.pricing === true) {
   updateManagedBilling(workerData.input, workerData.now, workerData.allowBootstrap);

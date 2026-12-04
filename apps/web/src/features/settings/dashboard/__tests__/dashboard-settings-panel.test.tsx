@@ -111,13 +111,6 @@ describe('DashboardSettingsPanel', () => {
     expect(screen.getByRole('button', { name: 'Theme' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'Vivid' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Pastel' })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Data import' })).toBeNull();
-  });
-
-  it('shows cross-device data import only for Owner role', () => {
-    render(<DashboardSettingsPanel isOwner />);
-    expect(screen.getByRole('heading', { name: '数据导入' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '打开导入' })).toBeInTheDocument();
   });
 
   it('opens inline per-model color picker, applies theme-scoped overrides above family shades, and resets cleanly', async () => {

@@ -13,7 +13,7 @@ import { buildReferenceTrendDays } from '../react/sections/overview/reference-co
 import { ProjectsSection } from '../react/sections/projects/projects-section';
 import { ModelsSection } from '../react/sections/models/models-section';
 import { CompositionAndModels } from '../react/sections/workbench/composition-and-models';
-import { reconcileDashboardWithBilling } from '../react/reconcile-billing-models';
+import { applyOfficialBillingToDashboard } from '../usage/publication';
 import { TokenDashboardFeature } from '../react/token-dashboard-feature';
 
 afterEach(() => {
@@ -604,9 +604,18 @@ it('reconciles managed billing prices onto model ranking, models table, sources,
     },
   };
 
-  const reconciled = reconcileDashboardWithBilling(data, { status: 'ready', data: billing });
+  const reconciled = applyOfficialBillingToDashboard(data, billing);
+  expect(reconciled.aligned).toBe(true);
   expect(reconciled.excludedModels.has('codex-auto-review')).toBe(true);
   expect(reconciled.data.daily[0].cost).toBe(545.46);
+
+  // Revision mismatch refuses to stitch Usage and Billing across generations.
+  const mismatched = applyOfficialBillingToDashboard(
+    { ...data, sync: { readMode: 'v2', dataRevision: 9999 } },
+    billing,
+  );
+  expect(mismatched.aligned).toBe(false);
+  expect(mismatched.data.totals.cost).toBe(data.totals.cost);
 
   const byName = new Map(reconciled.data.models.map(m => [m.modelName, m]));
   expect(byName.get('gemini-3.8-flash-n')).toMatchObject({ cost: 300, missingPricing: false });

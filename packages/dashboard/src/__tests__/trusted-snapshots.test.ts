@@ -12,7 +12,7 @@ import { fromEvents } from './phase1/fixtures';
 import { hash } from '../adapters/local/imports/identity';
 import * as commandCode from '../adapters/local/collectors/commandcode';
 import * as agents from '../adapters/local/collectors/agents';
-import { projection } from '../sync/projection';
+import { projection } from '../usage/read';
 
 const io = vi.hoisted(() => ({ failRename: false }));
 vi.mock('node:fs/promises', async importOriginal => {

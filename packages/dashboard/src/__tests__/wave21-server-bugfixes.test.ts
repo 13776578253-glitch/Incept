@@ -6,13 +6,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CompatibleSyncService } from '../sync/ledger';
 import { hash } from '../adapters/local/imports/identity';
 import { SyncExecutor } from '../sync/executor';
-import { auditAcceptedReviews } from '../sync/review-audit';
-import { publishPricingRules } from '../sync/billing-release';
-import { runMaintenance } from '../sync/maintenance';
+import { auditAcceptedReviews } from '../maintenance/review-audit';
+import { publishPricingRules } from '../usage/pricing-release';
+import { runMaintenance } from '../maintenance/index';
 import { fromEvents } from './fixtures/events';
 import type { TransferEvent } from '../domain';
 import type { SyncScope } from '../domain/sync';
-import type { BillingRules } from '../sync/billing-rules';
+import type { BillingRules } from '../usage/pricing';
 
 const OWNER = { role: 'owner' as const, subject: 'owner', reason: 'wave21 regression' };
 const DEVICE_ID = '00000000-0000-4000-8000-000000000211';
