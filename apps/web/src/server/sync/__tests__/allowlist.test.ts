@@ -19,7 +19,7 @@ describe('P1-07: device allowlist parsing and runtime authorization', () => {
   });
 
   it('matches device IDs case-insensitively and rejects unauthorized devices', () => {
-    const env = { NODE_ENV: 'production', INCEPT_SYNC_DEVICE_ALLOWLIST: `${DEV_A.toUpperCase()}, ${DEV_B}` };
+    const env: NodeJS.ProcessEnv = { NODE_ENV: 'production', INCEPT_SYNC_DEVICE_ALLOWLIST: `${DEV_A.toUpperCase()}, ${DEV_B}` };
     expect(() => requireCanaryDevice(DEV_A, env)).not.toThrow();
     expect(() => requireCanaryDevice(DEV_B.toUpperCase(), env)).not.toThrow();
     expect(() => requireCanaryDevice(DEV_C, env)).toThrow(/DEVICE_NOT_IN_CANARY/);

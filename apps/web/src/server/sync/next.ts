@@ -19,29 +19,37 @@ const limiter = new DeviceRequestLimiter();
 const preAuthLimiter = new PreAuthRequestLimiter();
 
 declare global {
-  var __inceptSyncExecutor: { path: string; executor: SyncExecutor } | undefined;
+  var __inceptSyncExecutor: { path: string; readOnly: boolean; executor: SyncExecutor } | undefined;
   var __inceptRemoteSync: RemoteSync | undefined;
 }
 
 export function syncExecutor(): SyncExecutor {
   const legacyPath = importStorePath(process.env.INCEPT_DASHBOARD_HOME);
   const config = readSyncRuntimeConfig(process.env, legacyPath);
+  const readOnly = !config.enabled;
 
   if (globalThis.__inceptSyncExecutor && globalThis.__inceptSyncExecutor.path !== config.databaseFile) {
     throw new SyncTransportError('SYNC_CONFIG_CHANGED');
+  }
+
+  // If transitioning between write-stop (readOnly) and active write mode in-process, recreate executor cleanly.
+  if (globalThis.__inceptSyncExecutor && globalThis.__inceptSyncExecutor.readOnly !== readOnly) {
+    void globalThis.__inceptSyncExecutor.executor.close();
+    globalThis.__inceptSyncExecutor = undefined;
   }
 
   if (!globalThis.__inceptSyncExecutor) {
     const executor = new SyncExecutor(config.databaseFile, {
       legacyPath: config.trusted ? undefined : legacyPath,
       trusted: config.trusted,
+      readOnly,
       policy: config.policy,
       maxQueue: config.maxQueue,
       timeoutMs: config.timeoutMs,
     });
-    globalThis.__inceptSyncExecutor = { path: config.databaseFile, executor };
+    globalThis.__inceptSyncExecutor = { path: config.databaseFile, readOnly, executor };
 
-    if (config.trusted) {
+    if (config.trusted && !readOnly) {
       executor.onCommitted(() => {
         scheduleManagedRefresh(config.databaseFile, config.billingPublicationFile, 1500);
       });

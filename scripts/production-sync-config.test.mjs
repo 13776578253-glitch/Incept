@@ -16,7 +16,9 @@ test('sync defaults are disabled/v1 and activation requires a separate database 
   assert.throws(()=>validateSyncConfiguration({...env,INCEPT_SYNC_DATABASE_FILE:env.INCEPT_DASHBOARD_IMPORTS_FILE}),/DISTINCT/);
   assert.throws(()=>validateSyncConfiguration({...env,INCEPT_SYNC_READ_MODE:'other'}),/READ_MODE/);
   assert.throws(()=>validateSyncConfiguration({...env,INCEPT_SYNC_READ_MODE:'shadow'}),/READ_MODE/);
-  assert.doesNotThrow(()=>validateSyncConfiguration({INCEPT_SYNC_ENABLED:'0',INCEPT_SYNC_READ_MODE:'v2'}));
+  assert.throws(()=>validateSyncConfiguration({INCEPT_SYNC_ENABLED:'0',INCEPT_SYNC_READ_MODE:'v2'}),/DISTINCT/);
+  assert.throws(()=>validateSyncConfiguration({INCEPT_SYNC_ENABLED:'0',INCEPT_SYNC_READ_MODE:'v2',INCEPT_SYNC_DATABASE_FILE:env.INCEPT_DASHBOARD_IMPORTS_FILE,INCEPT_DASHBOARD_IMPORTS_FILE:env.INCEPT_DASHBOARD_IMPORTS_FILE}),/DISTINCT/);
+  assert.doesNotThrow(()=>validateSyncConfiguration({INCEPT_SYNC_ENABLED:'0',INCEPT_SYNC_READ_MODE:'v2',INCEPT_SYNC_DATABASE_FILE:env.INCEPT_SYNC_DATABASE_FILE,INCEPT_DASHBOARD_IMPORTS_FILE:env.INCEPT_DASHBOARD_IMPORTS_FILE}));
 });
 test('remote activation requires an injected secret file and the private Gateway identity',()=>{
   const directory=mkdtempSync(join(tmpdir(),'incept-sync-config-'));
@@ -104,8 +106,22 @@ test('authoritative ledger gate asserts physical identity, watermark, anchor and
     db.exec("INSERT INTO sync_current VALUES('scope-1', 'obs-1')");
     db.close();
 
-    // 6. Gate passes fully
+    // 6. Gate passes fully for active sync AND write-stop (INCEPT_SYNC_ENABLED=0, INCEPT_SYNC_READ_MODE=v2)
     assert.doesNotThrow(()=>validateAuthoritativeLedgerGate(env));
+    const writeStopEnv={INCEPT_SYNC_ENABLED:'0',INCEPT_SYNC_READ_MODE:'v2',INCEPT_SYNC_DATABASE_FILE:dbPath};
+    assert.doesNotThrow(()=>validateAuthoritativeLedgerGate(writeStopEnv));
+
+    // 7. Write-stop MUST still fail closed when DB is missing or regresses below watermark
+    assert.throws(()=>validateAuthoritativeLedgerGate({...writeStopEnv,INCEPT_SYNC_DATABASE_FILE:undefined}),/SYNC_DATABASE_NOT_CONFIGURED/);
+    assert.throws(()=>validateAuthoritativeLedgerGate({...writeStopEnv,INCEPT_SYNC_DATABASE_FILE:join(directory,'missing.db')}),/CANONICAL_LEDGER_MISMATCH|LEDGER_DATABASE_NOT_FOUND/);
+    db=new DatabaseSync(dbPath);
+    db.exec("UPDATE sync_meta SET data_revision = 46 WHERE id = 1");
+    db.close();
+    assert.throws(()=>validateAuthoritativeLedgerGate(writeStopEnv),/REVISION_BELOW_WATERMARK/);
+    db=new DatabaseSync(dbPath);
+    db.exec("UPDATE sync_meta SET data_revision = 597 WHERE id = 1");
+    db.close();
+    assert.doesNotThrow(()=>validateAuthoritativeLedgerGate(writeStopEnv));
   }finally{
     rmSync(directory,{recursive:true,force:true});
   }

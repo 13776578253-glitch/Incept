@@ -51,6 +51,7 @@ export type ExecutorOptions = {
   workerFile?: string;
   legacyPath?: string;
   trusted?: boolean;
+  readOnly?: boolean;
   maxQueue?: number;
   perDevice?: number;
   timeoutMs?: number;
@@ -119,10 +120,11 @@ export class SyncExecutor {
     } as Record<TimedBatchOp, OpMetric>,
   };
 
-  readonly options: Required<Omit<ExecutorOptions, 'workerFile' | 'legacyPath' | 'trusted'>> & {
+  readonly options: Required<Omit<ExecutorOptions, 'workerFile' | 'legacyPath' | 'trusted' | 'readOnly'>> & {
     workerFile: string;
     legacyPath?: string;
     trusted: boolean;
+    readOnly: boolean;
   };
 
   constructor(readonly path: string, options: ExecutorOptions = {}) {
@@ -133,6 +135,7 @@ export class SyncExecutor {
       workerFile: options.workerFile ?? findSyncWorker(),
       legacyPath: options.legacyPath,
       trusted: options.trusted === true,
+      readOnly: options.readOnly === true,
       maxQueue: options.maxQueue ?? 16,
       perDevice: options.perDevice ?? 2,
       timeoutMs: options.timeoutMs ?? 30_000,
@@ -247,6 +250,10 @@ export class SyncExecutor {
     if (this.closed) {
       reportImmediate('EXECUTOR_CLOSED');
       return Promise.reject(new SyncTransportError('EXECUTOR_CLOSED'));
+    }
+    if (this.options.readOnly && !readOnlyLane) {
+      reportImmediate('SYNC_READ_ONLY');
+      return Promise.reject(new SyncTransportError('SYNC_READ_ONLY', 503));
     }
     if (signal?.aborted) {
       reportImmediate('REQUEST_CANCELLED', true);

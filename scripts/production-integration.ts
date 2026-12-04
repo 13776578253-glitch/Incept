@@ -5,7 +5,7 @@ import path from 'node:path';
 import { prisma } from '@incept/db';
 import { importDocsArticleDraft, confirmDocsImportDraft, type DocsImportWriteSource } from '@incept/db/docs';
 import { emptyDashboard } from '@incept/dashboard/domain';
-import { saveDashboardSnapshot, ImportStore } from '@incept/dashboard/usage';
+import { saveDashboardSnapshot } from '@incept/dashboard/usage';
 import { DatabaseSync } from 'node:sqlite';
 import { initializeOwner, startOwnerLogin, completeOwnerChallenge, issueLoginApproval } from '@incept/db/owner';
 import { totpAt } from '@incept/db/owner/security';
@@ -67,9 +67,10 @@ async function seed() {
     title: 'readiness-sensitive-title', workspacePath: '/private/readiness', source: 'codex', deviceLabel: 'private-device',
     firstActivity: at, lastActivity: at, durationMinutes: 1, modelsUsed: [], modelBreakdowns: [] }];
   await saveDashboardSnapshot(dataset);
-  new ImportStore().close();
-  const sqlite = new DatabaseSync(process.env.INCEPT_DASHBOARD_IMPORTS_FILE!);
-  sqlite.exec("CREATE TABLE readiness_fixture (value TEXT); INSERT INTO readiness_fixture VALUES ('restore-check');");
+  const sqliteFile = process.env.INCEPT_SYNC_DATABASE_FILE ?? process.env.INCEPT_DASHBOARD_IMPORTS_FILE!;
+  await fs.mkdir(path.dirname(sqliteFile), { recursive: true });
+  const sqlite = new DatabaseSync(sqliteFile);
+  sqlite.exec("CREATE TABLE IF NOT EXISTS readiness_fixture (value TEXT); DELETE FROM readiness_fixture; INSERT INTO readiness_fixture VALUES ('restore-check');");
   sqlite.close();
   console.log(JSON.stringify({ event: 'fixture_seeded', documents: 3 }));
 }
@@ -141,7 +142,8 @@ async function http() {
       assert.equal(projectSettings.status, 200);
       assert.equal((await projectSettings.text()).includes('readiness-project'), role === 'owner');
     }
-    assert.equal((await request('/api/dashboard/imports', token)).status, role === 'owner' ? 200 : 404);
+    assert.equal((await request('/api/dashboard/imports', token)).status, 404);
+    assert.equal((await request('/api/internal/roadmap/projects', token)).status, role === 'owner' ? 200 : 404);
     const management = await request('/api/auth/owner/state', token);
     const publicState = await management.json() as { management?: unknown };
     assert.equal(!!publicState.management, role === 'owner');
@@ -225,7 +227,8 @@ async function restoreCheck() {
   assert.ok(await prisma.musicTrack.count() > 0);
   assert.ok(await prisma.docsImportConfirmation.count() > 0);
   for (const url of Object.values(fixture.media)) assert.ok((await fs.stat(path.join(process.env.INCEPT_DOCS_MEDIA_DIR!, path.basename(url)))).size > 0);
-  const sqlite = new DatabaseSync(process.env.INCEPT_DASHBOARD_IMPORTS_FILE!, { readOnly: true });
+  const sqliteFile = process.env.INCEPT_SYNC_DATABASE_FILE ?? process.env.INCEPT_DASHBOARD_IMPORTS_FILE!;
+  const sqlite = new DatabaseSync(sqliteFile, { readOnly: true });
   assert.equal(sqlite.prepare('SELECT value FROM readiness_fixture').get()?.value, 'restore-check');
   sqlite.close();
   console.log(JSON.stringify({ event: 'restored_database_and_media_verified' }));

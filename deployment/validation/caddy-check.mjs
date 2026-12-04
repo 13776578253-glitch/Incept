@@ -59,8 +59,10 @@ const spoof = await request('/api/auth/owner/login', { method: 'POST', headers: 
 assert.equal(spoof.status, 403);
 const tooLarge = await request('/api/auth/owner/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ secret: 'x'.repeat(5000) }) });
 assert.equal(tooLarge.status, 413);
-const preview = await request('/api/dashboard/imports/preview', { owner: true, method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
-assert.equal(preview.status, 400, 'Public HTTPS origin must reach validation rather than fail CSRF');
+assert.equal((await request('/api/dashboard/imports', { owner: true })).status, 404);
+assert.equal((await request('/api/dashboard/imports/preview', { owner: true, method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status, 404);
+const libraryValidation = await request('/api/internal/music/libraries', { owner: true, method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+assert.equal(libraryValidation.status, 400, 'Public HTTPS origin must reach validation rather than fail CSRF');
 const created = await request('/api/internal/music/libraries', { owner: true, method: 'POST', headers: { 'content-type': 'application/json' },
   body: JSON.stringify({ name: `Caddy concurrency ${Date.now()}` }) });
 assert.equal(created.status, 201);
@@ -80,10 +82,10 @@ const first = new Promise((resolve, reject) => {
 let busy;
 try {
   await new Promise(resolve => setTimeout(resolve, 500));
-  busy = await request('/api/dashboard/imports/preview', { owner: true, method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+  busy = await request('/api/internal/music/tracks', { owner: true, method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
 } finally { stream.end(wav.subarray(44)); }
 assert.ok([200, 201].includes(await first));
-assert.equal(busy.status, 429, 'Concurrent import must not allocate while a music body is in progress');
-assert.equal((await request('/api/dashboard/imports/preview', { owner: true, method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status, 400);
+assert.equal(busy.status, 429, 'Concurrent upload must not allocate while a music body is in progress');
+assert.equal((await request('/api/internal/music/tracks', { owner: true, method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status, 400);
 console.log(JSON.stringify({ event: 'caddy_https_security_passed', trustedTLS: true, bilingualSSR: true, invitationPolicy: true,
-  mediaAuthorization: true, spoofRejected: true, publicImportOrigin: true, bodyLimit: true, crossRouteUploadAdmission: true }));
+  mediaAuthorization: true, spoofRejected: true, retiredImportsBlocked: true, publicOwnerOrigin: true, bodyLimit: true, concurrentUploadAdmission: true }));

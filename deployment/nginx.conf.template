@@ -89,9 +89,4 @@ server {
     limit_conn uploads 1;
     proxy_pass http://app:3000;
   }
-  location = /api/dashboard/imports/preview {
-    client_max_body_size 64m;
-    limit_conn uploads 1;
-    proxy_pass http://app:3000;
-  }
 }

@@ -6,7 +6,8 @@ import { trustedDashboardEnabled } from '@incept/dashboard/adapters';
 import { syncExecutor } from '@/server/sync/next';
 
 export default async function DashboardPage() {
-  if (trustedDashboardEnabled() && process.env.INCEPT_SYNC_ENABLED === '1') {
+  // Always wire the read-only projection executor in trusted V2 mode (including emergency write-stop).
+  if (trustedDashboardEnabled()) {
     syncExecutor();
   }
   const viewer = await getCurrentViewer();

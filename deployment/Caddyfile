@@ -79,7 +79,6 @@ https://{$INCEPT_DOMAIN} {
 	import incept-log
 	@auth path /api/auth/owner/login /api/access/shared-code/redeem
 	@music path /api/internal/music/tracks
-	@imports path /api/dashboard/imports/preview
 	@usage path /api/dashboard/usage
 	@sync path /api/sync/ws
 	@internal path /api/internal/sync /api/internal/sync/* /rpc /rpc/* /healthz /healthz/*
@@ -123,12 +122,6 @@ https://{$INCEPT_DOMAIN} {
 		handle @music {
 			request_body {
 				max_size 134217728
-			}
-			import incept-upstream
-		}
-		handle @imports {
-			request_body {
-				max_size 67108864
 			}
 			import incept-upstream
 		}

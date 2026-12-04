@@ -9,7 +9,8 @@ export const runtime = 'nodejs';
 
 export async function GET(request: Request) {
   const syncEnabled = process.env.INCEPT_SYNC_ENABLED === '1';
-  if (trustedDashboardEnabled() && syncEnabled) {
+  // Always wire the read-only projection executor in trusted V2 mode (including emergency write-stop).
+  if (trustedDashboardEnabled()) {
     syncExecutor();
   }
   const viewer = await getCurrentViewer();

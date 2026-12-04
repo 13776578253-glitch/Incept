@@ -27,71 +27,111 @@ export function validateSyncConfiguration(env = process.env) {
   }
   const enabled = env.INCEPT_SYNC_ENABLED === '1';
   const remote = env.INCEPT_SYNC_REMOTE_ENABLED === '1';
-  if (!enabled) {
-    // Emergency write-stop (INCEPT_SYNC_ENABLED=0) disables remote uploads while still
-    // allowing INCEPT_SYNC_READ_MODE=v2 to serve published trusted V2 read-only snapshots.
-    if (remote) throw Error('SYNC_DISABLED_CONFIG_CONFLICT');
-    return;
+  if (!enabled && remote) {
+    throw Error('SYNC_DISABLED_CONFIG_CONFLICT');
   }
-  if(!env.INCEPT_SYNC_DATABASE_FILE||!isAbsolute(env.INCEPT_SYNC_DATABASE_FILE)||resolve(env.INCEPT_SYNC_DATABASE_FILE)===resolve(env.INCEPT_DASHBOARD_IMPORTS_FILE??''))throw Error('SYNC_DISTINCT_DATABASE_REQUIRED');
+
+  // Both active Sync writes and V2 read-only mode (write-stop) require an explicit distinct V2 ledger DB.
+  if (enabled || readMode === 'v2') {
+    const dbFile = env.INCEPT_SYNC_DATABASE_FILE;
+    const legacyFile = env.INCEPT_DASHBOARD_IMPORTS_FILE ?? '';
+    if (!dbFile || !isAbsolute(dbFile) || (legacyFile && resolve(dbFile) === resolve(legacyFile))) {
+      throw Error('SYNC_DISTINCT_DATABASE_REQUIRED');
+    }
+  }
+
+  if (!enabled) return;
+
   const devices = parseSyncDeviceAllowlist(env.INCEPT_SYNC_DEVICE_ALLOWLIST);
   if (!devices.length) throw Error('SYNC_CANARY_ALLOWLIST_REQUIRED');
-  const poll=Number(env.INCEPT_SYNC_POLL_MS??300000),queue=Number(env.INCEPT_SYNC_MAX_QUEUE??4),batch=Number(env.INCEPT_SYNC_MAX_BATCH_RECORDS??100000),memory=Number(env.INCEPT_SYNC_MEMORY_PERCENT??85);
-  if(!Number.isInteger(poll)||poll<300000||poll>600000)throw Error('SYNC_POLL_INVALID');
-  if(!Number.isInteger(queue)||queue<1||queue>64)throw Error('SYNC_QUEUE_INVALID');
-  if(!Number.isInteger(batch)||batch<1||batch>100000)throw Error('SYNC_BATCH_INVALID');
-  if(!Number.isInteger(memory)||memory<50||memory>95)throw Error('SYNC_MEMORY_PERCENT_INVALID');
-  const size=(name,fallback)=>{const value=Number(env[name]??fallback);if(!Number.isSafeInteger(value)||value<0)throw Error('SYNC_DISK_LIMIT_INVALID');return value;};
-  const warn=size('INCEPT_SYNC_WARN_BYTES',1024**3),review=size('INCEPT_SYNC_REVIEW_BYTES',2*1024**3);
-  const freeWarn=size('INCEPT_SYNC_WARN_FREE_BYTES',5*1024**3),freeReject=size('INCEPT_SYNC_REJECT_FREE_BYTES',2*1024**3);
-  if(size('INCEPT_SYNC_MAX_STORE_BYTES',4*1024**3)<1||warn>review||freeReject>freeWarn)throw Error('SYNC_DISK_LIMIT_INVALID');
-  if(remote){
-    const file=env.INCEPT_SYNC_RPC_KEY_FILE;
-    if(!file||!isAbsolute(file))throw Error('SYNC_SECRET_FILE_REQUIRED');
-    const entry=lstatSync(file);if(!entry.isFile()||entry.isSymbolicLink())throw Error('SYNC_SECRET_FILE_INVALID');
-    const key=readFileSync(file,'utf8').trim();
-    if(!/^[a-f\d]{64,128}$/i.test(key)||/^(.)\1+$/.test(key))throw Error('SYNC_SECRET_INVALID');
-    const gateway=new URL(env.INCEPT_SYNC_GATEWAY_INTERNAL_URL??'');if(gateway.protocol!=='http:'||gateway.hostname!=='sync-gateway'||gateway.port!=='3101'||gateway.username||gateway.password||gateway.search)throw Error('SYNC_INTERNAL_GATEWAY_REQUIRED');
+
+  const poll = Number(env.INCEPT_SYNC_POLL_MS ?? 300000);
+  const queue = Number(env.INCEPT_SYNC_MAX_QUEUE ?? 4);
+  const batch = Number(env.INCEPT_SYNC_MAX_BATCH_RECORDS ?? 100000);
+  const memory = Number(env.INCEPT_SYNC_MEMORY_PERCENT ?? 85);
+  if (!Number.isInteger(poll) || poll < 300000 || poll > 600000) throw Error('SYNC_POLL_INVALID');
+  if (!Number.isInteger(queue) || queue < 1 || queue > 64) throw Error('SYNC_QUEUE_INVALID');
+  if (!Number.isInteger(batch) || batch < 1 || batch > 100000) throw Error('SYNC_BATCH_INVALID');
+  if (!Number.isInteger(memory) || memory < 50 || memory > 95) throw Error('SYNC_MEMORY_PERCENT_INVALID');
+
+  const readSize = (name, fallback) => {
+    const value = Number(env[name] ?? fallback);
+    if (!Number.isSafeInteger(value) || value < 0) throw Error('SYNC_DISK_LIMIT_INVALID');
+    return value;
+  };
+  const warn = readSize('INCEPT_SYNC_WARN_BYTES', 1024 ** 3);
+  const review = readSize('INCEPT_SYNC_REVIEW_BYTES', 2 * 1024 ** 3);
+  const freeWarn = readSize('INCEPT_SYNC_WARN_FREE_BYTES', 5 * 1024 ** 3);
+  const freeReject = readSize('INCEPT_SYNC_REJECT_FREE_BYTES', 2 * 1024 ** 3);
+  if (readSize('INCEPT_SYNC_MAX_STORE_BYTES', 4 * 1024 ** 3) < 1 || warn > review || freeReject > freeWarn) {
+    throw Error('SYNC_DISK_LIMIT_INVALID');
+  }
+
+  if (remote) {
+    const file = env.INCEPT_SYNC_RPC_KEY_FILE;
+    if (!file || !isAbsolute(file)) throw Error('SYNC_SECRET_FILE_REQUIRED');
+    const entry = lstatSync(file);
+    if (!entry.isFile() || entry.isSymbolicLink()) throw Error('SYNC_SECRET_FILE_INVALID');
+    const key = readFileSync(file, 'utf8').trim();
+    if (!/^[a-f\d]{64,128}$/i.test(key) || /^(.)\1+$/.test(key)) throw Error('SYNC_SECRET_INVALID');
+    const gateway = new URL(env.INCEPT_SYNC_GATEWAY_INTERNAL_URL ?? '');
+    if (
+      gateway.protocol !== 'http:'
+      || gateway.hostname !== 'sync-gateway'
+      || gateway.port !== '3101'
+      || gateway.username
+      || gateway.password
+      || gateway.search
+    ) {
+      throw Error('SYNC_INTERNAL_GATEWAY_REQUIRED');
+    }
   }
 }
 
-export function validateAuthoritativeLedgerGate(env=process.env, watermarkFile) {
-  if(env.INCEPT_SYNC_ENABLED!=='1')return;
-  const dbFile=env.INCEPT_SYNC_DATABASE_FILE;
-  if(!dbFile||!isAbsolute(dbFile))throw Error('SYNC_DATABASE_NOT_CONFIGURED');
-  const resolvedWatermark=watermarkFile?resolve(watermarkFile):resolve(dbFile,'..','ledger-watermark.json');
-  if(!existsSync(resolvedWatermark))throw Error('EXTERNAL_WATERMARK_MISSING');
+export function validateAuthoritativeLedgerGate(env = process.env, watermarkFile) {
+  // Enforce ledger integrity & watermark for both active Sync writes AND V2 read-only (write-stop) mode.
+  if (env.INCEPT_SYNC_ENABLED !== '1' && env.INCEPT_SYNC_READ_MODE !== 'v2') return;
+  const dbFile = env.INCEPT_SYNC_DATABASE_FILE;
+  if (!dbFile || !isAbsolute(dbFile)) throw Error('SYNC_DATABASE_NOT_CONFIGURED');
+  const resolvedWatermark = watermarkFile ? resolve(watermarkFile) : resolve(dbFile, '..', 'ledger-watermark.json');
+  if (!existsSync(resolvedWatermark)) throw Error('EXTERNAL_WATERMARK_MISSING');
   let watermark;
-  try{watermark=JSON.parse(readFileSync(resolvedWatermark,'utf8'));}
-  catch{throw Error('EXTERNAL_WATERMARK_CORRUPTED');}
-  if(watermark.canonicalLedger&&!dbFile.endsWith(watermark.canonicalLedger))throw Error('CANONICAL_LEDGER_MISMATCH');
-  if(!existsSync(dbFile))throw Error('LEDGER_DATABASE_NOT_FOUND');
-  const db=new DatabaseSync(dbFile,{readOnly:true});
-  try{
-    const integrity=db.prepare('PRAGMA quick_check').get();
-    if(!integrity||integrity.quick_check!=='ok')throw Error('SQLITE_INTEGRITY_FAILED');
-    if(watermark.minRevision){
-      const meta=db.prepare('SELECT data_revision FROM sync_meta WHERE id=1').get();
-      if(!meta||Number(meta.data_revision)<watermark.minRevision)throw Error('REVISION_BELOW_WATERMARK');
+  try {
+    watermark = JSON.parse(readFileSync(resolvedWatermark, 'utf8'));
+  } catch {
+    throw Error('EXTERNAL_WATERMARK_CORRUPTED');
+  }
+  if (watermark.canonicalLedger && !dbFile.endsWith(watermark.canonicalLedger)) throw Error('CANONICAL_LEDGER_MISMATCH');
+  if (!existsSync(dbFile)) throw Error('LEDGER_DATABASE_NOT_FOUND');
+
+  const db = new DatabaseSync(dbFile, { readOnly: true });
+  try {
+    const integrity = db.prepare('PRAGMA quick_check').get();
+    if (!integrity || integrity.quick_check !== 'ok') throw Error('SQLITE_INTEGRITY_FAILED');
+    if (watermark.minRevision) {
+      const meta = db.prepare('SELECT data_revision FROM sync_meta WHERE id=1').get();
+      if (!meta || Number(meta.data_revision) < watermark.minRevision) throw Error('REVISION_BELOW_WATERMARK');
     }
-    if(watermark.anchorBatchId){
-      const receipt=db.prepare('SELECT payload_hash FROM sync_receipts WHERE batch_id=?').get(watermark.anchorBatchId);
-      if(!receipt)throw Error('ANCHOR_RECEIPT_MISSING');
-      if(watermark.anchorPayloadHash&&receipt.payload_hash!==watermark.anchorPayloadHash)throw Error('ANCHOR_PAYLOAD_HASH_MISMATCH');
+    if (watermark.anchorBatchId) {
+      const receipt = db.prepare('SELECT payload_hash FROM sync_receipts WHERE batch_id=?').get(watermark.anchorBatchId);
+      if (!receipt) throw Error('ANCHOR_RECEIPT_MISSING');
+      if (watermark.anchorPayloadHash && receipt.payload_hash !== watermark.anchorPayloadHash) {
+        throw Error('ANCHOR_PAYLOAD_HASH_MISMATCH');
+      }
     }
-    if(watermark.minScopes){
-      const scopes=Number(db.prepare('SELECT COUNT(*) c FROM sync_scopes').get()?.c??0);
-      if(scopes<watermark.minScopes)throw Error('SCOPES_BELOW_BASELINE');
+    if (watermark.minScopes) {
+      const scopes = Number(db.prepare('SELECT COUNT(*) c FROM sync_scopes').get()?.c ?? 0);
+      if (scopes < watermark.minScopes) throw Error('SCOPES_BELOW_BASELINE');
     }
-    if(watermark.minTokens){
-      const tokens=Number(db.prepare('SELECT SUM(token_total) t FROM sync_scopes').get()?.t??0);
-      if(tokens<watermark.minTokens)throw Error('TOKENS_BELOW_BASELINE');
+    if (watermark.minTokens) {
+      const tokens = Number(db.prepare('SELECT SUM(token_total) t FROM sync_scopes').get()?.t ?? 0);
+      if (tokens < watermark.minTokens) throw Error('TOKENS_BELOW_BASELINE');
     }
-    if(watermark.minVisibleRecords){
-      const visible=Number(db.prepare('SELECT COUNT(*) c FROM sync_current').get()?.c??0);
-      if(visible<watermark.minVisibleRecords)throw Error('VISIBLE_RECORDS_BELOW_BASELINE');
+    if (watermark.minVisibleRecords) {
+      const visible = Number(db.prepare('SELECT COUNT(*) c FROM sync_current').get()?.c ?? 0);
+      if (visible < watermark.minVisibleRecords) throw Error('VISIBLE_RECORDS_BELOW_BASELINE');
     }
-  }finally{
+  } finally {
     db.close();
   }
 }
