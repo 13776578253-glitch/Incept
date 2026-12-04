@@ -112,3 +112,37 @@ test('pure V2 write-stop -> v2 recovery succeeds without V1 database or legacy c
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('first-time v1 -> v2 cutover cannot bypass zero-difference comparison gate even when INCEPT_SYNC_TRUSTED_MODE=1', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'wave24-v1-trusted-gate-'));
+  const envFile = join(dir, 'env');
+  const v2 = join(dir, 'v4.db');
+  const device = '00000000-0000-4000-8000-000000000009';
+  try {
+    const db = new DatabaseSync(v2);
+    db.exec(`
+      CREATE TABLE sync_meta (id INTEGER PRIMARY KEY, data_revision INTEGER NOT NULL);
+      INSERT INTO sync_meta VALUES (1, 10);
+    `);
+    db.close();
+
+    writeFileSync(
+      envFile,
+      [
+        'INCEPT_SYNC_TRUSTED_MODE=1',
+        'INCEPT_SYNC_ENABLED=1',
+        'INCEPT_SYNC_REMOTE_ENABLED=1',
+        'INCEPT_SYNC_READ_MODE=v1',
+        `INCEPT_SYNC_DATABASE_FILE=${v2}`,
+        `INCEPT_SYNC_DEVICE_ALLOWLIST=${device}`,
+        '',
+      ].join('\n'),
+    );
+
+    // Must refuse cutover from v1 -> v2 without --v1 and --report despite INCEPT_SYNC_TRUSTED_MODE=1.
+    assert.throws(() => syncStage({ envFile, stage: 'v2' }), /COMPARISON_PATHS_REQUIRED/);
+    assert.throws(() => syncStage({ envFile, stage: 'v2', apply: true, ownerConfirmed: true }), /COMPARISON_PATHS_REQUIRED/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -66,7 +66,6 @@ export function syncStage(options) {
 
   const envText = readFileSync(options.envFile, 'utf8');
   const currentReadMode = envValue(envText, 'INCEPT_SYNC_READ_MODE') ?? 'v1';
-  const trustedMode = envValue(envText, 'INCEPT_SYNC_TRUSTED_MODE') === '1';
   const configuredV2 = envValue(envText, 'INCEPT_SYNC_DATABASE_FILE');
   const configuredAllowlist = envValue(envText, 'INCEPT_SYNC_DEVICE_ALLOWLIST');
   const effectiveDeviceRaw = options.device ?? configuredAllowlist ?? '';
@@ -89,7 +88,9 @@ export function syncStage(options) {
   }
 
   if (options.stage === 'v2') {
-    const isOperationalV2Recovery = trustedMode || currentReadMode === 'v2';
+    // Only envs ALREADY running in V2 read mode (e.g., recovering from write-stop) may take pure-V2 operational recovery.
+    // First-time cutover from v1 MUST always pass the V1/V2 zero-difference comparison gate, even when TRUSTED_MODE=1.
+    const isOperationalV2Recovery = currentReadMode === 'v2';
     const hasLegacyComparison = Boolean(options.report || options.v1);
 
     if (isOperationalV2Recovery && !hasLegacyComparison) {

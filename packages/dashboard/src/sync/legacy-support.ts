@@ -61,7 +61,7 @@ export function checkLegacyAdoptionBeforeVisible(db: DatabaseSync, header: SyncH
     JOIN sync_legacy_batches b ON b.id = m.batch_id
     JOIN sync_observations o ON o.id = m.observation_id
     LEFT JOIN sync_adoptions a ON a.batch_id = m.batch_id AND a.position = m.position
-    WHERE json_extract(b.metadata_json, '$.device.id') = ?
+    WHERE (json_extract(b.metadata_json, '$.device.id') = ? OR b.status = 'active')
       AND o.source = ?
       AND o.session_id = ?
       AND (a.scope_id IS NULL OR a.scope_id != ?)
