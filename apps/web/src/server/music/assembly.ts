@@ -18,7 +18,7 @@ import { findRepoRoot } from '@/features/docs/importer/paths';
 export function webMusicMirrorDirectory(): string {
   return process.env.INCEPT_MUSIC_MEDIA_DIR
     ? path.resolve(process.env.INCEPT_MUSIC_MEDIA_DIR)
-    : path.join(findRepoRoot(), 'apps', 'web', 'public', '_music-media');
+    : path.join(findRepoRoot(), '.music-media');
 }
 
 export const authorizeOwner: AuthorizeOwner<Request> = async (request) =>

@@ -211,7 +211,7 @@ pnpm dev
 ```powershell
 pnpm dev                     # 启动本地开发服务（自动构建 Dashboard Worker）
 pnpm build                   # 构建生产版本 Web 应用
-pnpm lint                    # 运行 Web ESLint 检查
+pnpm lint                    # 运行 Web ESLint 与全仓跨包边界检查
 pnpm typecheck               # 全工作区与 scripts 的严格 TypeScript 类型检查
 pnpm test                    # 运行所有 workspace 单元测试与集成测试
 pnpm test:ops                # 运行生产运维脚本测试（Node test runner）
@@ -266,6 +266,7 @@ node apps/sync/agent/tools/build.mjs              # 构建便携版 Sync Agent
 node apps/sync/agent/tools/package-windows.mjs    # 打包 Windows Agent 发布 ZIP
 node apps/sync/gateway/tools/build.mjs            # 构建 WSS Sync Gateway
 powershell -File apps/sync/tray/tools/build.ps1   # 构建 Windows 托盘程序 InceptSync.exe
+node apps/sync/tray/tools/package.mjs             # 打包 Windows 托盘发布 ZIP
 ```
 
 ### Multi-AI 并行工作树（Worktrees）

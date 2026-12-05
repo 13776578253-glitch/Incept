@@ -8,7 +8,6 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $scriptPath = Join-Path $PSScriptRoot 'production-backup-pull.mjs'
 $nodeExe = (Get-Command node -ErrorAction Stop).Source
 $runnerPath = Join-Path $DestDir 'run-weekly-pull.ps1'

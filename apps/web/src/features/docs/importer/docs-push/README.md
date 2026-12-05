@@ -29,11 +29,11 @@ Use relative image references in the article. The path may point anywhere inside
 ```
 
 - Local image paths are validated, hashed, and mapped to `/_docs-media/<hash>.<ext>`.
-- A normal import copies new media into the Git-ignored `apps/web/public/_docs-media/` preview mirror.
+- A normal import copies new media into `INCEPT_DOCS_MEDIA_DIR` (defaults to the Git-ignored `.docs-media/` directory at the repo root; music mirrors similarly use `INCEPT_MUSIC_MEDIA_DIR`, defaulting to `.music-media/`).
 - `--dry-run` validates and reports media operations without copying files, writing a draft, or writing the database.
 - `http://` and `https://` image URLs remain external and are not copied.
 - Supported local extensions: `avif`, `gif`, `jpeg`, `jpg`, `png`, and `webp`.
-- `public/_docs-media` is a disposable local preview mirror, not an article source directory and not a Git asset directory.
+- `.docs-media/` (or `INCEPT_DOCS_MEDIA_DIR`) is a disposable local preview/serving mirror, not an article source directory and not a Git asset directory.
 
 ## Import Workflow
 
@@ -303,11 +303,11 @@ D:\Incept-content/
 ```
 
 - 本地图片会校验路径、计算内容 hash，并映射为 `/_docs-media/<hash>.<ext>`。
-- 正式导入会把新增媒体复制到 Git 忽略的 `apps/web/public/_docs-media/` 本地预览镜像。
+- 正式导入会把新增媒体复制到 `INCEPT_DOCS_MEDIA_DIR`（默认仓库根目录且被 Git 忽略的 `.docs-media/`；音乐镜像同理使用 `INCEPT_MUSIC_MEDIA_DIR`，默认 `.music-media/`）。
 - `--dry-run` 只校验并报告媒体操作，不复制文件、不写草稿、不写数据库。
 - `http://` 与 `https://` 图片保持外部 URL，不复制。
 - 支持的本地扩展名：`avif`、`gif`、`jpeg`、`jpg`、`png`、`webp`。
-- `public/_docs-media` 是可删除的本地预览镜像，不是文章源目录，也不提交到 Git。
+- `.docs-media/`（或 `INCEPT_DOCS_MEDIA_DIR`）是可重建的本地预览与分发镜像，不是文章源目录，也不提交到 Git。
 
 ## 导入流程
 

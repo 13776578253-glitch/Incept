@@ -1,72 +1,75 @@
 # Dashboard package
 
-`@incept/dashboard` owns the Token dashboard, its repeatable local collectors, pricing and presentation in the same process as the Web app.
+`@incept/dashboard` owns the Token dashboard, its native multi-source collectors, versioned API reference pricing, Sync v2 ledger/view pipeline, performance telemetry, and React presentation. Design invariants, pricing rules, and session integrity policies are defined in [CONTRACT.md](CONTRACT.md).
 
 ## Entry points
 
 | Export | Responsibility |
 | --- | --- |
-| `@incept/dashboard/domain` | Framework-free usage types |
-| `@incept/dashboard/adapters` | Server-only local filesystem / SQLite loader and its existing cache |
+| `@incept/dashboard/domain` | Framework-free usage, sync, and billing types |
+| `@incept/dashboard/endpoints` | Dashboard and sync API route constants |
+| `@incept/dashboard/adapters` | Server-only local filesystem / SQLite loader, runtime workers, and snapshot cache |
+| `@incept/dashboard/adapters/billing` | Managed billing publication reader and runtime input builder |
+| `@incept/dashboard/sync` | Sync v2 ledger, executor, trusted snapshots, and read-only revision helpers |
+| `@incept/dashboard/sync/wire` | Sync wire manifest, hashing, and record validation |
+| `@incept/dashboard/sync/rpc` | Gateway ↔ Web HMAC RPC helpers |
+| `@incept/dashboard/capture` | Agent-side multi-source capture engine (`captureAll`) |
+| `@incept/dashboard/usage` | Sync view projection, versioned pricing, and billing read helpers |
+| `@incept/dashboard/performance` | Server-side performance store, ingest, and query helpers |
+| `@incept/dashboard/performance/local` | Local collector performance extractor |
+| `@incept/dashboard/performance/types` | Shared performance telemetry types |
 | `@incept/dashboard/react` | Client dashboard accepting `TokenDashboardData` |
 | `@incept/dashboard/next` | Server component that loads data and mounts the client dashboard |
+| `@incept/dashboard/testing` | Isolated fixture helpers for tests |
 | `@incept/dashboard/messages/en`, `/messages/zh` | Package-owned `dashboard` translations |
 
-The Web host owns `/[locale]/dashboard`, `WorkspaceShell`, navigation, the `NextIntlClientProvider`, and the global theme. It loads the package messages under the `dashboard` namespace, transpiles the package, and includes its source in Tailwind's scan. The package has no imports from `apps/web` or the host's `@/` alias. The client export never imports the local adapter.
+The Web host owns `/[locale]/dashboard`, `WorkspaceShell`, navigation, the `NextIntlClientProvider`, and the global theme. It loads the package messages under the `dashboard` namespace, transpiles the package, and includes its source in Tailwind's scan. The package has no imports from `apps/web` or the host's `@/` alias. The client export never imports the local adapter or offline maintenance code.
 
 ## Layers and runtime
 
-`domain` has no Node, React or Next dependencies. `adapters/local` separates collection, pricing and aggregation; its Node-only typecheck excludes browser libraries. `react` uses React and the host's next-intl provider. `next` composes the server adapter and client component and is checked with JSX/browser types. Server entry points retain the `server-only` guard.
+- `domain` has no Node, React, or Next dependencies.
+- `adapters/local` separates collection, pricing, and aggregation; its Node-only typecheck excludes browser libraries.
+- `sync/` owns the online Sync v2 write path, `usage/` owns read projection and versioned pricing publication, and `maintenance/` isolates offline CLI maintenance and pricing discovery from online runtime paths.
+- `react` uses React and the host's `next-intl` provider; `next` composes the server adapter and client component and is checked with JSX/browser types. Server entry points retain the `server-only` guard.
+- Four isolated runtime workers (`dashboard-usage-worker`, `dashboard-sync-worker`, `dashboard-billing-worker`, `dashboard-performance-worker`) are built via esbuild (`pnpm --filter @incept/dashboard build:runtime`).
 
 ## Internal modules
 
-The React entry point only assembles the toolbar and four sections. `hooks/use-dashboard-window` owns the existing shared time-window and selected-period state. Each section keeps its own state hook and display panels:
+The React entry point assembles the toolbar, workbench, and detail sections. `hooks/use-dashboard-window` owns the shared time-window and selected-period state:
 
+- `analytics/`: modular pure derivations (`time-buckets`, `model-migration`, `cache-and-cost`, `kpi-summary`, re-exported via `derive-analytics`).
+- `sections/workbench`: main interactive workbench (`kpi-strip`, `trend-workbench` with single-day view, hover inspector, and Volume/Cache/Performance/Migration/Cost/Calendar tabs, `composition-and-models` with ranking table and inline pricing/performance detail row, `performance-charts`, `pricing-maintenance`, and `diagnostics-drawer`).
 - `sections/overview`: usage metrics, trend/calendar/model-matrix analysis, and model ranking.
 - `sections/models`: token-type breakdown, source distribution, and the sortable model table.
 - `sections/costs`: cost metrics, price coverage, and model pricing.
 - `sections/projects`: project attribution, searchable/sortable sessions, and the session inspector.
-- `components`, `formatters`, and `model-colors`: shared visual primitives and display helpers.
+- `components`, `charts`, `formatters`, and `model-colors`: shared visual primitives and display helpers.
 
-The local adapter caches a raw event snapshot for 15 seconds inside an isolated collection worker. Collectors read CommandCode, Codex, Gemini, Claude Code, DeepSeek Harness, and Kimi Code session files; Antigravity IDE/CLI conversation databases; OpenCode messages; and ZCode model-usage records. Database WAL changes are included. Antigravity generation/step copies are merged within the same generation and model while retries remain separate. Model names come from stored metadata; numeric model IDs have no hardcoded name table. Native collectors emit pure token facts (and native recorded costs when present); pricing is resolved by the server/loader layer rather than inside collectors.
+Native collectors read CommandCode, Codex, Gemini CLI, Claude Code, DeepSeek Harness, and Kimi Code session files; Antigravity IDE/CLI conversation databases (including `-wal` updates); OpenCode messages; and ZCode model-usage records. Antigravity generation/step copies are merged within the same generation and model while retries remain separate. Model names come from stored metadata; numeric model IDs have no hardcoded name table. Native collectors emit pure token facts (and native recorded costs when present); official USD reference pricing is resolved strictly server-side via the versioned pricing catalog (`usage/pricing/reference-catalog.json` and `channel-mappings.json`) aligned to `dataRevision`.
 
-Pricing reads the authoritative server-side reference catalog (`usage/pricing/reference-catalog.json` and `channel-mappings.json`), local registries when collecting locally, and dashboard-local overrides. The CommandCode CLI is neither executed nor imported to read its catalog. Recorded fees remain separate from reference rates and take precedence in cost totals. Missing cache rates remain unknown rather than being interpreted as zero. Explicit Gemini Flash pricing variants can reuse configured base rates while retaining their original model identities. `aggregation/accumulate` owns counters, `aggregation/configured-models` appends configured slots, and `aggregation/summarize` builds the selected-window payload.
-
-All shares and rates use fractions (0–1), with percentage conversion performed at display time. Price coverage is measured per event, including unknown portions of mixed-price models. Cost precision is retained until formatting. Native session timestamps describe records inside the selected window; tool fallback is explicitly marked as a daily summary. Days without activity are included in the calendar; active-day counts remain separate from calendar-day averages.
+All shares and rates use fractions (0–1), with percentage conversion performed at display time. Price coverage is measured per event, including unknown portions of mixed-price models, while keeping recorded fees, unpriced tokens, and policy-excluded tokens strictly transparent. Days without activity are included in the calendar; active-day counts remain separate from calendar-day averages.
 
 ## Refresh and time window
 
-The page only reads the last successful dashboard snapshot, so entering or prefetching the route never scans source logs. Without history, it renders the title, controls and loading placeholders immediately. After hydration the client requests current usage while keeping history visible. Successful snapshots are saved atomically at `~/.incept/dashboard-snapshots.json`; `INCEPT_DASHBOARD_CACHE_FILE` can override that path. Cache scope includes the source home and local configuration paths. Damaged or mismatched cache files fall back to the loading shell.
+The page reads the last published snapshot immediately so entering or prefetching the route never blocks on source scans. In production, online reads serve trusted Sync v2 snapshots whenever `INCEPT_SYNC_DATABASE_FILE` is configured (even when `INCEPT_SYNC_ENABLED=0` pauses writes); in local development without Sync v2, snapshots are cached atomically at `~/.incept/dashboard-snapshots.json` (overridable via `INCEPT_DASHBOARD_CACHE_FILE`).
 
-`/api/dashboard/usage?range=7d|14d|30d|all` returns usage with `Cache-Control: no-store`. A recent same-day snapshot can satisfy repeated requests for 15 seconds, unless import storage changed. Concurrent requests for the same window share one collection job. Manual `refresh=1` bypasses both aggregate and raw snapshot caches; a forced request queued behind a normal request collects again. Collection runs in one Node worker, keeping synchronous filesystem/SQLite parsing away from the Web service thread. The worker exits after five idle minutes and is recreated after runtime/configuration changes. A stalled job has a 90-second bound and preserves successful history.
+`/api/dashboard/usage?range=7d|14d|30d|all` returns usage with `Cache-Control: no-store` and a shared `ViewStamp` / ETag validator across SSR and polling. In local collection mode, a recent same-day snapshot can satisfy repeated requests for 15 seconds, concurrent requests for the same window share one collection job, and manual `refresh=1` bypasses caches inside the isolated worker (90-second stalled-job bound, 5-minute idle exit).
 
-The client checks 60 seconds after the previous request finishes while visible, refreshes on returning to the page, and offers manual refresh. Returning navigations can reuse in-memory client snapshots. Old requests are aborted on range changes; failed refreshes retain the previous successful payload. Off-screen models, costs and sessions load near the viewport. Navigation loading boundaries keep the shared header responsive while other page data is pending.
+Every section uses the same request-time window in `Asia/Singapore` (UTC+8), anchored to the current calendar day (default 30 days). `updatedAt` tracks source/configuration modification times; `checkedAt` tracks the latest check.
 
-`pnpm dev`, `pnpm build` and package tests build the isolated runtime automatically. To rebuild it explicitly, run `corepack pnpm --filter @incept/dashboard build:runtime`. `INCEPT_DASHBOARD_WORKER_FILE` can locate a separately deployed bundle; production file tracing includes the generated worker. `INCEPT_DASHBOARD_HOME` is an optional source-home override for isolated checks.
-
-Every section uses the same request-time window in `Asia/Singapore` (UTC+8), anchored to the current calendar day. The page and endpoint default to 30 days. `updatedAt` tracks source/configuration modification times; `checkedAt` tracks the latest check.
-
-Local collection resolves the server process's home directory. SQLite uses Node's `node:sqlite`. The usage page stays readable; Owner-only management and pricing confirmation require Owner identity, recent step-up verification, and same-origin write requests.
+`pnpm dev`, `pnpm build`, and package tests build the isolated runtime workers automatically. To rebuild them explicitly, run `pnpm --filter @incept/dashboard build:runtime` (and `pnpm --filter @incept/dashboard build:sync-maintenance` for the offline maintenance bundle).
 
 ## Multi-device sync
 
-Manual cross-device file imports (`dashboard:imports`) have been retired in favor of the automated Sync v2 pipeline (`apps/sync/agent` + `apps/sync/gateway` + trusted V2 snapshots). See [CONTRACT.md](CONTRACT.md) and [Sync Agent](../../apps/sync/agent/README.md) for device registration, `--since` one-shot catch-up, and operational runbooks.
+Manual cross-device file imports have been retired in favor of the automated Sync v2 pipeline (`apps/sync/agent` + `apps/sync/gateway` + trusted V2 snapshots). See [CONTRACT.md](CONTRACT.md) and [Sync Agent](../../apps/sync/agent/README.md) for device registration, `--since` one-shot catch-up, and [Sync Operations Runbook](../../docs/runbooks/sync-operations.md).
 
 ## Small server-local overrides
 
-`packages/dashboard/dashboard.local.json` is ignored by Git and read only by the server. Start from `dashboard.local.example.json`. When `INCEPT_DASHBOARD_HOME` is set, overrides are read from `$INCEPT_DASHBOARD_HOME/overrides.json`. The configuration is reread when the snapshot expires or on manual refresh; it never imports fixed usage totals or quotas.
+`packages/dashboard/dashboard.local.json` is ignored by Git and read only by the server. Start from `dashboard.local.example.json`. When `INCEPT_DASHBOARD_HOME` is set, overrides are read from `$INCEPT_DASHBOARD_HOME/overrides.json`. Overrides are reread when the snapshot expires or on manual refresh; they never import fixed usage totals or quotas.
 
-- `modelAliases`: explicit recorded/request names mapped to the desired model identity. Exact names and provider-qualified names are supported; alias cycles are rejected.
-- `prices`: only exceptional missing/incorrect rates, keyed by model name. Values use `inputPerMillion`, `outputPerMillion`, and optional `cacheReadPerMillion` / `cacheWritePerMillion`, in USD per million tokens. An omitted cache rate is unknown, while an explicit zero is free.
-
-Automatic sources stay enabled when the override file is absent or invalid. Invalid overrides produce a collection issue. Keep this file small: automatic model identity and catalog prices are the normal path. Machine-specific overrides remain private and are excluded from Git.
-
-Styles use Tailwind classes, the package stylesheet and inline chart styles. The host supplies the existing `--color-*`, `--badge-{sky,amber,indigo,emerald,rose}-*`, `--surface-chip-*` and `--shadow-pill-active` theme variables. The header follows the Roadmap page's title hierarchy and keeps only source-update metadata. Overview stacks a full-width analysis panel above the ranking. Analysis views and ranking lists scroll within fixed-height frames, so switching views or expanding the ranking does not move later sections.
-
-## Follow-up discussion
-
-Collection performs a full scan when the snapshot expires. Deleted native logs cannot be reconstructed by a tool report that also cannot read them; remaining historical indexes are explicitly identified. Provider billing validation and historical price versions remain separate from local recorded estimates.
+- `modelAliases`: explicit recorded/request names mapped to the desired model identity; alias cycles are rejected.
+- `prices`: exceptional missing/incorrect rates keyed by model name (`inputPerMillion`, `outputPerMillion`, optional `cacheReadPerMillion` / `cacheWritePerMillion` in USD per million tokens; omitted cache rate stays unknown, explicit zero is free).
 
 ## Checks
 
-`pnpm --filter @incept/dashboard typecheck` checks the pure types, Node adapter and complete package separately. `pnpm --filter @incept/dashboard test` uses isolated local fixtures and package exports; it never reads the user's actual usage logs.
+`pnpm --filter @incept/dashboard typecheck` checks pure types, Node modules, and the full package separately. `pnpm --filter @incept/dashboard test` uses isolated fixtures and never reads the user's actual usage logs.

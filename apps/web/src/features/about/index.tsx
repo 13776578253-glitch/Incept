@@ -19,7 +19,7 @@ export function AboutFeature({ sections, activityHref }: AboutFeatureProps) {
         <div className="flex flex-col items-center gap-6 md:gap-7">
           <div className="relative size-28 shrink-0 overflow-hidden rounded-full border border-[var(--color-border-faint,var(--color-border))] bg-[var(--color-bg)] p-1 shadow-[var(--shadow-avatar)] md:size-32">
             <Image
-              src="/images/about/avatar-test.jpg"
+              src="/images/about/avatar.jpg"
               alt={t('identity.avatarAlt')}
               fill
               sizes="(min-width: 768px) 128px, 112px"

@@ -16,9 +16,9 @@ output
 .playwright-cli
 .docs-import-drafts
 .docs-media
+.music-media
 apps/web/public/_docs-media
 apps/web/public/_music-media
-apps/web/public/mock/audio
 apps/web/src/features/docs/importer/docs-push/docs
 apps/web/src/features/docs/importer/docs-push/docs-image
 apps/web/src/features/docs/importer/docs-push/example-first-mapping

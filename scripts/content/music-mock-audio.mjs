@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
-const outputDirectory = path.resolve(scriptDirectory, '..', '..', 'apps', 'web', 'public', 'mock', 'audio');
+const outputDirectory = path.resolve(scriptDirectory, '..', '..', '.scratch', 'mock-audio');
 
 const sampleRate = 11025;
 const amplitude = 0.12;

@@ -26,7 +26,6 @@ apps/web/*.log
 apps/web/next-env.d.ts
 apps/web/public/_docs-media/
 apps/web/public/_music-media/
-apps/web/public/mock/audio/
 
 packages/db/generated
 packages/db/node_modules
@@ -65,8 +64,9 @@ dashboard-snapshots.json*
 # Local generated outputs and audit artifacts
 /output/
 
-# Non-public document media
+# Non-public document and music media mirrors
 /.docs-media/
+/.music-media/
 
 # Temporary browser acceptance evidence
 /.playwright-cli/

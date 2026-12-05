@@ -19,16 +19,16 @@
 
 ```powershell
 # 查看当前账号与 TOTP 绑定状态
-pwsh -NoProfile -File .\scripts\owner-local.ps1 -Action Check
+pwsh -NoProfile -File .\scripts\auth\owner-local.ps1 -Action Check
 
 # 在交互终端查看本地加密包中的初始密码与设置码（禁止管道/重定向）
-pwsh -NoProfile -File .\scripts\owner-local.ps1 -Action Show
+pwsh -NoProfile -File .\scripts\auth\owner-local.ps1 -Action Show
 
 # 设置码过期但尚未绑定 TOTP 时续发 20 分钟设置码
-pwsh -NoProfile -File .\scripts\owner-local.ps1 -Action Refresh
+pwsh -NoProfile -File .\scripts\auth\owner-local.ps1 -Action Refresh
 
 # 全新环境初始化或显式重置本地 Owner
-pwsh -NoProfile -File .\scripts\owner-local.ps1 -Action Prepare -ConfirmReset
+pwsh -NoProfile -File .\scripts\auth\owner-local.ps1 -Action Prepare -ConfirmReset
 ```
 
 Aegis 手动添加条目参数：类型 `TOTP`、算法 `SHA-1`、位数 `6`、周期 `30 秒`、密钥填站点绑定页的 32 位 Base32 种子。确认动态码后立即妥善保存 **8 个恢复码** 及 **Aegis 加密 JSON 备份**。
