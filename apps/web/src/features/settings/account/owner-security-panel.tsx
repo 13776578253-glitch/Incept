@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useRef, useState, type FormEvent } from 'react';
-import { CustomSelect } from './custom-select';
+import { SettingsSelect } from '../shared/settings-select';
 import { PasswordInput } from './password-input';
 import type { OwnerManagementState } from './account-types';
 
@@ -301,7 +301,7 @@ export function OwnerSecurityPanel({
                   <div className="max-w-[540px] space-y-3.5">
                     <div className="space-y-1.5 text-[length:var(--text-xs)] text-[var(--color-text-muted)]">
                       <span className="font-medium block">{t('待批准的登录', 'Pending sign-in')}</span>
-                      <CustomSelect
+                      <SettingsSelect
                         id="pending-challenge"
                         value={selectedChallenge}
                         onChange={(val) => setSelectedChallenge(val)}

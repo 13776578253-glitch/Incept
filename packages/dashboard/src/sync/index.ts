@@ -4,6 +4,7 @@ export type { SyncJobTiming } from './executor';
 export { SyncTransportError, isSyncTransportError, DEFAULT_CAPACITY } from './protocol';
 export { importStorePath } from '../adapters/local/imports/store';
 export { readRpcSecret } from './rpc';
+export { readSyncLedgerRevision } from './revision';
 export {
   parseIndependentUsageDevices,
   readSyncCapacityPolicy,

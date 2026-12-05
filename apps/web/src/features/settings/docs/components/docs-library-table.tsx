@@ -7,7 +7,7 @@ import type { DocsMetadataUpdatePayload } from '../docs-settings-panel';
 import type { DocsLibraryEntryModel } from '../types';
 import { DocsMetadataEditDialog, type DocsMetadataEditTarget } from './docs-metadata-edit-dialog';
 import { DocsPaginationFooter } from './docs-pagination-footer';
-import { DocsSelect, type DocsSelectOption } from './docs-select';
+import { SettingsSelect, type SettingsSelectOption } from '../../shared/settings-select';
 
 const LIBRARY_PAGE_SIZE = 8;
 
@@ -84,13 +84,13 @@ export function DocsLibraryTable({
     safePage * LIBRARY_PAGE_SIZE,
   );
 
-  const routeTypeOptions: DocsSelectOption[] = [
+  const routeTypeOptions: SettingsSelectOption[] = [
     { value: 'all', label: `${t('filters.routeType')}: ${t('filters.all')}` },
     { value: 'singleArticle', label: t('routeType.singleArticle') },
     { value: 'collectionArticle', label: t('routeType.collectionArticle') },
   ];
 
-  const accessRoleOptions: DocsSelectOption[] = [
+  const accessRoleOptions: SettingsSelectOption[] = [
     { value: 'all', label: `${t('filters.accessRole')}: ${t('filters.all')}` },
     { value: 'guest', label: t('roles.guest') },
     { value: 'pro', label: t('roles.pro') },
@@ -157,10 +157,11 @@ export function DocsLibraryTable({
             </svg>
           </div>
 
-          <DocsSelect
+          <SettingsSelect
             value={routeTypeFilter}
             options={routeTypeOptions}
             ariaLabel={t('filters.routeType')}
+            align="end"
             onChange={(value) => {
               setRouteTypeFilter(value as RouteTypeFilter);
               setPage(1);
@@ -168,10 +169,11 @@ export function DocsLibraryTable({
             className="w-full sm:w-[152px] shrink-0"
           />
 
-          <DocsSelect
+          <SettingsSelect
             value={accessRoleFilter}
             options={accessRoleOptions}
             ariaLabel={t('filters.accessRole')}
+            align="end"
             onChange={(value) => {
               setAccessRoleFilter(value as AccessRoleFilter);
               setPage(1);
