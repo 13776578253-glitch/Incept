@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { scanWorkspaceBoundaries, workspaceOwner } from './check-workspace-boundaries.mjs';
@@ -18,6 +19,26 @@ test('workspaceOwner identifies apps/*, apps/sync/*, and packages/* owners and l
   assert.equal(workspaceOwner('apps/sync/agent/src/state.ts'), 'apps/sync/agent');
   assert.equal(workspaceOwner('apps/sync/gateway/src/gateway.ts'), 'apps/sync/gateway');
   assert.equal(workspaceOwner('scripts/ops/sync-config.mjs'), null);
+});
+
+test('the CLI checks sources and skips build outputs in an archive without Git metadata', () => {
+  const root = mkdtempSync(join(tmpdir(), 'incept-boundaries-archive-'));
+  try {
+    const script = writeFixture(root, 'scripts/dev/check-workspace-boundaries.mjs',
+      readFileSync(new URL('./check-workspace-boundaries.mjs', import.meta.url), 'utf8'));
+    const crossWorkspaceImport = "import '../../dashboard/src/sync/ledger';";
+    writeFixture(root, 'packages/music/dist/bad.mjs', crossWorkspaceImport);
+    const run = () => spawnSync(process.execPath, [join(root, script)], { encoding: 'utf8' });
+    const clean = run();
+    assert.equal(clean.status, 0, clean.stderr);
+
+    writeFixture(root, 'packages/music/src/bad.ts', crossWorkspaceImport);
+    const violation = run();
+    assert.equal(violation.status, 1, violation.stderr);
+    assert.match(violation.stderr, /packages\/music\/src\/bad\.ts:1: cross-workspace relative import/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('scanWorkspaceBoundaries allows intra-package and public package exports while rejecting cross-workspace penetrations', () => {

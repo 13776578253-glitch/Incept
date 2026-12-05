@@ -1,10 +1,11 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const SPECIFIER_PATTERN =
   /(?:(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?|import\s*\(|require\s*\(|createRequire\s*\()\s*(['"])(\.\.?\/[^'"]+)\1/g;
+const BUILD_DIRECTORIES = new Set(['dist', 'generated', 'node_modules', 'output']);
 
 export function workspaceOwner(relativePath) {
   const normalized = relativePath.replaceAll('\\', '/').replace(/^\.\//, '');
@@ -63,16 +64,32 @@ export function scanWorkspaceBoundaries(files, rootDir) {
   return violations;
 }
 
-function main() {
-  const projectRoot = path.resolve(fileURLToPath(new URL('../..', import.meta.url)));
-  const tracked = execFileSync('git', ['ls-files', '-z'], {
+function listSourceArchiveEntries(root, directory = '') {
+  const files = [];
+  for (const entry of readdirSync(path.join(root, directory), { withFileTypes: true })) {
+    const relativePath = directory ? `${directory}/${entry.name}` : entry.name;
+    if (entry.isDirectory() && !entry.name.startsWith('.') && !BUILD_DIRECTORIES.has(entry.name)) {
+      files.push(...listSourceArchiveEntries(root, relativePath));
+    } else if (entry.isFile()) {
+      files.push(relativePath);
+    }
+  }
+  return files;
+}
+
+function listProjectFiles(projectRoot) {
+  if (!existsSync(path.join(projectRoot, '.git'))) return listSourceArchiveEntries(projectRoot);
+  return execFileSync('git', ['ls-files', '-z'], {
     cwd: projectRoot,
     encoding: 'utf8',
   })
     .split('\0')
     .filter(Boolean);
+}
 
-  const codeFiles = tracked.filter(
+function main() {
+  const projectRoot = path.resolve(fileURLToPath(new URL('../..', import.meta.url)));
+  const codeFiles = listProjectFiles(projectRoot).filter(
     relativePath =>
       /\.(?:ts|tsx|mjs|cjs|js|mts)$/.test(relativePath)
       && !/(?:^|\/)(?:dist|node_modules|\.next)\//.test(relativePath),
