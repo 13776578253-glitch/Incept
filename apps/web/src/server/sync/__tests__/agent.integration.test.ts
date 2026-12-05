@@ -42,7 +42,7 @@ beforeAll(async()=>{
   await prisma.agentDevice.deleteMany();await prisma.securityAudit.deleteMany();await prisma.accessSession.deleteMany();
   const account=await prisma.ownerAccount.upsert({where:{id:'owner'},create:{id:'owner',username:'phase3-synthetic',passwordHash:digest(randomBytes(32).toString('hex')),totpCiphertext:'synthetic-enrolled'},update:{totpCiphertext:'synthetic-enrolled'}});
   cookie=randomBytes(32).toString('base64url');const session=await prisma.accessSession.create({data:{role:'owner',tokenHash:digest(cookie),ownerAccountId:'owner',credentialVersion:account.credentialVersion,expiresAt:new Date(Date.now()+3600000),authenticatedAt:new Date()}});sessionId=session.id;
-  device=await issue();directory=mkdtempSync(join(tmpdir(),'incept-phase3-http-'));home=join(directory,'home');writePhase0Home(home);
+  device=await issue();directory=mkdtempSync(join(tmpdir(),'incept-phase3-http-'));home=join(directory,'home');writePhase0Home(home,1,TRANSFER_SOURCES);
   executor=new SyncExecutor(join(directory,'cloud.db'),{legacyPath:join(directory,'legacy.db')});
   const handler=createSyncHandler({get executor(){return executor;},enabled:()=>true,limiter:new DeviceRequestLimiter(10000),owner:async(req,mutating)=>{
     if(mutating&&req.headers.get('origin')!==base)throw new SyncTransportError('FORBIDDEN',403);
@@ -52,18 +52,18 @@ beforeAll(async()=>{
   server=createServer({key:readFileSync(join(root,'.scratch/sync-agent-phase3/tls/key.pem')),cert:readFileSync(join(root,'.scratch/sync-agent-phase3/tls/cert.pem'))},(req,res)=>{
     const init={method:req.method,headers:req.headers as HeadersInit,...(!['GET','HEAD'].includes(req.method??'GET')?{body:Readable.toWeb(req),duplex:'half'}:{})} as RequestInit;
     if(failPage&&req.url?.includes('/pages/')){failPage=false;req.resume();res.writeHead(503,{'content-type':'application/json'});res.end('{"error":"BACKEND_UNAVAILABLE"}');return;}
-    void handler(new Request(base+req.url,init)).then(async result=>{if(lostCommit&&req.url?.endsWith('/commit')&&result.status===200){lostCommit=false;res.destroy();return;}res.writeHead(result.status,Object.fromEntries(result.headers));res.end(Buffer.from(await result.arrayBuffer()));}).catch(()=>{res.writeHead(500);res.end();});
+    void handler(new Request(base+req.url,init)).then(async result=>{if(lostCommit&&req.url?.endsWith('/commit')&&result.status===200){res.destroy();return;}res.writeHead(result.status,Object.fromEntries(result.headers));res.end(Buffer.from(await result.arrayBuffer()));}).catch(()=>{res.writeHead(500);res.end();});
   });await new Promise<void>(yes=>server.listen(0,'127.0.0.1',yes));base='https://127.0.0.1:'+(server.address() as {port:number}).port;
 },30000);
-afterAll(async()=>{if(!url)return;for(const p of children)p.kill();await executor?.close();server?.closeAllConnections();if(server)await new Promise<void>(yes=>server.close(()=>yes()));await prisma.$disconnect();if(directory)rmSync(directory,{recursive:true,force:true});});
+afterAll(async()=>{if(!url)return;for(const p of children)p.kill();await executor?.close();server?.closeAllConnections();if(server)await new Promise<void>(yes=>server.close(()=>yes()));await prisma.$disconnect();if(directory)rmSync(directory,{recursive:true,force:true,maxRetries:5,retryDelay:200});});
 
 real('real TLS + PG identity: seven sources auto-enroll once, append and committed receipts survive ACK loss/restart',async()=>{
   const statePath=join(directory,'engine-state');let state=new AgentState(statePath);const config={version:1 as const,deviceId:device.id,endpoint:base,home,allowedSources:[...TRANSFER_SOURCES]};
   const collect=async(h:string,a:typeof config.allowedSources,p:Parameters<typeof captureHome>[3])=>{const snap=join(directory,'snapshot');try{return await captureHome(h,snap,a,p);}finally{rmSync(snap,{recursive:true,force:true});}};
   const transport=new AgentHttp(base,device.token,{paceMs:0});
   try{lostCommit=true;await new SyncEngine(state,config,transport,collect).run();expect(state.status().confirmedScopes).toBe(0);expect(state.status().outbox).toEqual([{state:'pending',count:TRANSFER_SOURCES.length}]);expect(cloud()).toHaveLength(1);
-    state.close();state=new AgentState(statePath);state.db.exec('UPDATE outbox SET next_retry=0');await new SyncEngine(state,config,transport,collect).run();expect(state.status().confirmedScopes).toBe(TRANSFER_SOURCES.length);expect(state.status().receiptCount).toBe(TRANSFER_SOURCES.length);expect(cloud()).toHaveLength(TRANSFER_SOURCES.length);
-    writePhase0Home(home,2);failPage=true;await new SyncEngine(state,config,transport,collect).run();expect(state.status().receiptCount).toBe(TRANSFER_SOURCES.length);expect(state.status().outbox[0].count).toBe(TRANSFER_SOURCES.length);
+    lostCommit=false;state.close();state=new AgentState(statePath);state.db.exec('UPDATE outbox SET next_retry=0');await new SyncEngine(state,config,transport,collect).run();expect(state.status().confirmedScopes).toBe(TRANSFER_SOURCES.length);expect(state.status().receiptCount).toBe(TRANSFER_SOURCES.length);expect(cloud()).toHaveLength(TRANSFER_SOURCES.length);
+    writePhase0Home(home,2,TRANSFER_SOURCES);failPage=true;await new SyncEngine(state,config,transport,collect).run();expect(state.status().receiptCount).toBe(TRANSFER_SOURCES.length);expect(state.status().outbox[0].count).toBe(TRANSFER_SOURCES.length);
     await executor.close();executor=new SyncExecutor(join(directory,'cloud.db'),{legacyPath:join(directory,'legacy.db')});state.close();state=new AgentState(statePath);state.db.exec('UPDATE outbox SET next_retry=0');await new SyncEngine(state,config,transport,collect).run();
     expect(state.status().receiptCount).toBe(TRANSFER_SOURCES.length*2);expect(cloud()).toHaveLength(TRANSFER_SOURCES.length*2);expect(state.status().outbox).toEqual([]);
     const receipts=state.db.prepare('SELECT json FROM receipts ORDER BY batch').all().map(row=>JSON.parse(String(row.json)));
@@ -85,7 +85,7 @@ real('device namespace cannot forge Owner, steal origins, bypass v1 history, or 
   phase0Import(phase0Rehash(freshBundle),join(directory,'legacy.db'));
   const review=await http('/scopes/resolve','POST',{source:'codex',sessionId:'old-v1-session'},other.token);expect(review.status).toBe(409);expect((await review.json()).code).toBe('V1_ADOPTION_REVIEW_REQUIRED');
   const db=new DatabaseSync(join(directory,'cloud.db'));expect(db.prepare('SELECT COUNT(*) n FROM sync_admission_reviews').get()!.n).toBeGreaterThan(0);db.close();
-  const receiptState=new AgentState(join(directory,'engine-state'));const saved=receiptState.db.prepare("SELECT receipt_json FROM lineage WHERE json_extract(parent_json,'$.header.manifest.scope.source')!='codex' LIMIT 1").get()!;const batch=JSON.parse(String(saved.receipt_json)).batchId;receiptState.close();
+  const receiptState=new AgentState(join(directory,'engine-state'));const saved=receiptState.db.prepare("SELECT receipt_json FROM scope_anchor WHERE kind='lineage' AND json_extract(parent_json,'$.header.manifest.scope.source')!='codex' LIMIT 1").get()!;const batch=JSON.parse(String(saved.receipt_json)).batchId;receiptState.close();
   await prisma.agentDevice.update({where:{id:device.id},data:{allowedSources:['codex']}});expect((await http('/batches/'+batch)).status).toBe(403);
   await prisma.agentDevice.update({where:{id:device.id},data:{allowedSources:[...TRANSFER_SOURCES]}});
   expect((await http('/devices')).status).toBe(403);expect((await http('/agent','GET',undefined,'isync_'+'x'.repeat(43))).status).toBe(401);
@@ -100,7 +100,7 @@ real('portable Windows CLI: DPAPI binding, actual worker, single instance, sync-
   await command(['bind','--state',statePath,'--home',agentHome,'--endpoint',base,'--token-stdin'],own.token);
   expect(readFileSync(join(statePath,'credential.dpapi'),'utf8').includes(own.token)).toBe(false);
   const supervisor=child(['supervise','--state',statePath]);let firstPid=0;
-  const status=()=>{const state=new AgentState(statePath);try{return state.status();}finally{state.close();}};
+  const status=()=>{const state=new AgentState(statePath,{readOnly:true});try{return state.status();}finally{state.close();}};
   try{
     await until(()=>status().receiptCount===1);firstPid=Number((status().heartbeat as {pid:number}).pid);expect(firstPid).toBeGreaterThan(0);
     const second=await command(['daemon','--state',statePath]);expect(second.value.error).toBe('ALREADY_RUNNING');
