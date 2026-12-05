@@ -1,0 +1,36 @@
+{
+  "name": "@incept/sync-agent",
+  "version": "0.1.1",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.15.0 <25"
+  },
+  "exports": {
+    "./sync": {
+      "types": "./src/sync.ts",
+      "default": "./src/sync.ts"
+    },
+    "./state": {
+      "types": "./src/state.ts",
+      "default": "./src/state.ts"
+    },
+    "./transport": {
+      "types": "./src/transport.ts",
+      "default": "./src/transport.ts"
+    },
+    "./library": "./dist/library.mjs"
+  },
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "package:win": "node tools/build.mjs && node tools/package-windows.mjs",
+    "test": "node tools/build.mjs && node --test tests/*.test.mjs",
+    "typecheck": "node ../../../node_modules/typescript/bin/tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@incept/dashboard": "workspace:*"
+  },
+  "devDependencies": {
+    "esbuild": "^0.27.7"
+  }
+}

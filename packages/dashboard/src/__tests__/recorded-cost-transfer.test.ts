@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { usageEvent } from '../adapters/local/collectors/common';
+import { priceLocalUsageEvent, usageEvent } from '../adapters/local/collectors/common';
 import { exportTokenData } from '../adapters/local/imports/exporter';
 import { previewImport, commitImport } from '../adapters/local/imports/service';
 import { loadImportedEvents } from '../adapters/local/imports/layer';
@@ -107,7 +107,8 @@ describe('native recorded-cost transfer', () => {
   it.each(['claudeCode', 'opencode', 'antigravity', 'zcode', 'geminiCli'] as const)('marks calculated %s costs without treating them as recorded', sourceId => {
     const input = { sourceId, sourceLabel: sourceId, sessionId: 'fixture', modelName: model, timestampMs: at, inputTokens: 100, outputTokens: 20 };
     const pricing = new Map([[model, { inputPerMillion: 1, outputPerMillion: 2 }]]);
-    expect(usageEvent(input, pricing)).toMatchObject({ costSource: 'calculated', missingPricing: false });
-    expect(usageEvent({ ...input, recordedCost: .2 }, pricing)).toMatchObject({ costSource: 'recorded', cost: .2, missingPricing: false });
+    expect(usageEvent(input)).toMatchObject({ costSource: 'calculated', cost: 0, missingPricing: true });
+    expect(priceLocalUsageEvent(usageEvent(input), pricing)).toMatchObject({ costSource: 'calculated', missingPricing: false });
+    expect(usageEvent({ ...input, recordedCost: .2 })).toMatchObject({ costSource: 'recorded', cost: .2, missingPricing: false });
   });
 });

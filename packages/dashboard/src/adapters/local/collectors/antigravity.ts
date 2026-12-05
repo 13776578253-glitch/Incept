@@ -1,14 +1,12 @@
 import 'server-only';
 import { basename, join } from 'node:path';
 import { openSqliteReadOnly } from '../sqlite';
-import type { UnitPricing } from '../types';
 import { walkFiles } from '../files';
 import { emptyCollection, fileUpdatedAt, markCovered, usageEvent } from './common';
 import { readConversation } from './antigravity/events';
-import { lookupPricing } from '../pricing';
 import { hash } from '../imports/identity';
 
-export function collectAntigravityEvents(home: string, pricing: Map<string, UnitPricing>) {
+export function collectAntigravityEvents(home: string) {
   const result = emptyCollection(), seen = new Set<string>();
   const conversations: Array<{ file: string; data: ReturnType<typeof readConversation> }> = [];
   const files = ['antigravity', 'antigravity-cli', 'antigravity-ide'].flatMap(folder =>
@@ -29,31 +27,31 @@ export function collectAntigravityEvents(home: string, pricing: Map<string, Unit
     } catch { result.errors.push('Unable to query Antigravity conversation database'); }
     finally { db.close(); }
   }
-  // Only reuse a rate when native records explicitly associate both names with
-  // the same model ID. Similar spelling alone is insufficient (tiered/versioned models).
-  const namesById = new Map<number, Set<string>>();
-  for (const { data } of conversations) for (const event of data.events) {
-    const id = event.usage.modelId;
-    if (id === undefined || !event.modelName || /^(unknown|model-id:|model_placeholder_)/.test(event.modelName)) continue;
-    const names = namesById.get(id) ?? new Set(); names.add(event.modelName); namesById.set(id, names);
-  }
-  for (const names of namesById.values()) {
-    const candidates = [...names].flatMap(name => { const price = lookupPricing(pricing, name); return price ? [price] : []; });
-    const signature = (price: UnitPricing) => JSON.stringify([price.inputPerMillion, price.outputPerMillion, price.cacheReadPerMillion, price.cacheWritePerMillion]);
-    if (candidates.length && candidates.every(price => signature(price) === signature(candidates[0]))) {
-      for (const name of names) if (!lookupPricing(pricing, name)) pricing.set(name.toLowerCase(), candidates[0]);
-    }
-  }
   for (const { file, data: conversation } of conversations) {
     const sessionId = basename(file, '.db');
+    const usedRequestIds = new Set<string>();
     for (const event of conversation.events) {
       const keys = event.usage.identities.length ? event.usage.identities : [event.key];
-      if (keys.some(key => seen.has(sessionId + ':' + key))) continue;
-      for (const key of keys) seen.add(sessionId + ':' + key);
+      const dedupePrefix = `${sessionId}:${event.groupKey ?? ''}:${(event.modelName ?? '').toLowerCase()}:`;
+      if (keys.some(key => seen.has(dedupePrefix + key))) continue;
+      for (const key of keys) seen.add(dedupePrefix + key);
       const raw = usageEvent({ ...event.usage, sourceId: 'antigravity', sourceLabel: 'Antigravity',
-        sourceFile: file, sessionId, modelName: event.modelName!, timestampMs: event.timestampMs!, cwd: conversation.cwd }, pricing);
+        sourceFile: file, sessionId, modelName: event.modelName!, timestampMs: event.timestampMs!, cwd: conversation.cwd });
       const request = ['response:', 'provider:', 'message:'].map(prefix => keys.find(key => key.startsWith(prefix))).find(Boolean);
-      if (request) raw.eventId = hash(['antigravity', sessionId, request]);
+      if (request) {
+        // Keep the exact legacy primary key for existing history; only disambiguate when a later
+        // generation or different model reuses the same request ID within one conversation.
+        if (!usedRequestIds.has(request)) {
+          usedRequestIds.add(request);
+          raw.eventId = hash(['antigravity', sessionId, request]);
+        } else {
+          raw.eventId = hash(['antigravity', sessionId, request, event.groupKey ?? '', event.modelName ?? '', event.key]);
+        }
+      } else {
+        // When all three request IDs are absent, fall back to the stable structural attemptKey
+        // instead of mutating timestamp+tokens hashes.
+        raw.eventId = hash(['antigravity', 'attempt/1', sessionId, event.key]);
+      }
       result.events.push(raw);
     }
   }

@@ -21,7 +21,7 @@ import {TRANSFER_SOURCES,type TransferSource} from '@incept/dashboard/domain';
 import {writePhase0Source,writePhase0Pricing} from '@incept/dashboard/testing';
 const target=process.env.INCEPT_REMOTE_TEST_DATABASE_URL,test=target?it:it.skip;
 const sourceCount=TRANSFER_SOURCES.length,recentAt=Date.now()-60000;
-const root=resolve(import.meta.dirname,'../../../../../..'),cli=join(root,'apps/sync-agent/dist/agent.mjs');
+const root=resolve(import.meta.dirname,'../../../../../..'),cli=join(root,'apps/sync/agent/dist/agent.mjs');
 const digest=(s:string)=>createHash('sha256').update(s).digest('hex');
 let directory:string,publicServer:Server,base:string,sessionId:string,cookie:string,executor:SyncExecutor,remote:RemoteSync,gatewayProcess:ChildProcess,gatewayBase:string,gatewayPort:number;
 let device:{id:string;token:string},home:string,statePath:string,daemon:ChildProcess|undefined,dropCompletion=false;
@@ -38,7 +38,7 @@ async function agent(path:string,body:unknown,token=device.token){return fetch(b
 async function job(idempotencyKey=randomUUID(),id=device.id){const response=await owner('/jobs','POST',{deviceId:id,idempotencyKey});expect(response.status).toBe(202);return (await response.json()).job as {id:string;status:string;dataRevision:number};}
 async function finish(id:string){let value:{id:string;status:string;dataRevision:number;result:unknown};await until(async()=>{const r=await owner('/jobs/'+id);expect(r.status).toBe(200);value=(await r.json()).job;return !['queued','dispatched','running'].includes(value.status);});return value!;}
 async function devices(){return (await (await owner('/devices/status')).json()).devices as Array<{id:string;online:boolean}>;}
-async function startGateway(port=0){gatewayProcess=spawn(process.execPath,[join(root,'apps/sync-gateway/dist/gateway.mjs')],{windowsHide:true,stdio:['ignore','pipe','pipe','ipc'],env:{...process.env,INCEPT_GATEWAY_PORT:String(port),INCEPT_SYNC_WEB_INTERNAL_URL:base,INCEPT_SYNC_RPC_KEY:secret}});gatewayProcess.stdout!.resume();gatewayProcess.stderr!.resume();gatewayPort=await new Promise<number>((yes,no)=>{const t=setTimeout(()=>no(Error('GATEWAY_START_TIMEOUT')),10000);gatewayProcess.once('message',m=>{clearTimeout(t);yes((m as {port:number}).port);});gatewayProcess.once('exit',()=>{clearTimeout(t);no(Error('GATEWAY_START_FAILED'));});});gatewayBase='http://127.0.0.1:'+gatewayPort;}
+async function startGateway(port=0){gatewayProcess=spawn(process.execPath,[join(root,'apps/sync/gateway/dist/gateway.mjs')],{windowsHide:true,stdio:['ignore','pipe','pipe','ipc'],env:{...process.env,INCEPT_GATEWAY_PORT:String(port),INCEPT_SYNC_WEB_INTERNAL_URL:base,INCEPT_SYNC_RPC_KEY:secret}});gatewayProcess.stdout!.resume();gatewayProcess.stderr!.resume();gatewayPort=await new Promise<number>((yes,no)=>{const t=setTimeout(()=>no(Error('GATEWAY_START_TIMEOUT')),10000);gatewayProcess.once('message',m=>{clearTimeout(t);yes((m as {port:number}).port);});gatewayProcess.once('exit',()=>{clearTimeout(t);no(Error('GATEWAY_START_FAILED'));});});gatewayBase='http://127.0.0.1:'+gatewayPort;}
 async function stopGateway(){if(gatewayProcess&&gatewayProcess.exitCode===null){gatewayProcess.kill();await new Promise<void>(yes=>gatewayProcess.once('exit',()=>yes()));}}
 async function gatewayStats(){return new Promise<object>(yes=>{gatewayProcess.once('message',m=>yes((m as {stats:object}).stats));gatewayProcess.send({op:'stats'});});}
 const evidence:Record<string,unknown>={transport:'real TLS WSS and HTTPS, PostgreSQL authentication',startupTaskInstalled:false,productionTouched:false};

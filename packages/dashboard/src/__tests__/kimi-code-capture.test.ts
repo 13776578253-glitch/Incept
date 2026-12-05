@@ -70,9 +70,9 @@ it('excludes inherited fork history and counts only new usage after the boundary
   try {
     mkdirSync(dirname(wire), { recursive: true });
     writeFileSync(wire, jsonl(header, entry(time), { type: 'forked' }, entry(time + 1)));
-    expect(collectKimiCodeEvents(home, new Map()).events).toEqual([]);
+    expect(collectKimiCodeEvents(home).events).toEqual([]);
     writeFileSync(join(dirname(wire), '..', '..', 'state.json'), JSON.stringify({ id: fork, forkedFrom: sessionId }));
-    const collected = collectKimiCodeEvents(home, new Map());
+    const collected = collectKimiCodeEvents(home);
     expect(collected.errors).toEqual([]);
     expect(collected.events.map(event => [event.sessionId, event.timestampMs])).toEqual([[fork, time + 1]]);
   } finally {

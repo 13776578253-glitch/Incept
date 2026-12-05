@@ -1,7 +1,7 @@
 import { lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { hash } from '../imports/identity';
-import type { RawUsageEvent, UnitPricing } from '../types';
+import type { RawUsageEvent } from '../types';
 import { emptyCollection, markCovered, usageEvent } from './common';
 
 function directories(path: string) {
@@ -75,8 +75,7 @@ export function kimiCodeEvidence(bytes: Buffer) {
     .map(row => JSON.stringify(row)).join('\n') + '\n');
 }
 
-function wireUsage(path: string, agentId: string, metadata: { id: string; cwd?: string; forkedFrom?: string },
-  pricing: Map<string, UnitPricing>) {
+function wireUsage(path: string, agentId: string, metadata: { id: string; cwd?: string; forkedFrom?: string }) {
   const { forked, records } = usageJournal(readFileSync(path));
   if (metadata.forkedFrom && agentId === 'main' && !forked) throw Error('MISSING_FORK_BOUNDARY');
   const events: RawUsageEvent[] = [];
@@ -99,21 +98,21 @@ function wireUsage(path: string, agentId: string, metadata: { id: string; cwd?: 
       sourceId: 'kimiCode', sourceLabel: 'Kimi Code', sessionId: metadata.id,
       timestampMs: time, modelName: alias ? 'kimi-' + alias[1].toLowerCase() : model.trim(),
       cwd: metadata.cwd, sourceFile: path, ...tokens,
-    }, pricing);
+    });
     event.eventId = hash(['kimi-code-usage/1', metadata.id, agentId, time, ordinal]);
     events.push(event);
   }
   return events;
 }
 
-export function collectKimiCodeEvents(home: string, pricing: Map<string, UnitPricing>) {
+export function collectKimiCodeEvents(home: string) {
   const result = emptyCollection();
   const events = new Map<string, RawUsageEvent>();
   for (const { sessionId, state, wires } of kimiCodeSessions(home)) {
     try {
       const metadata = JSON.parse(readFileSync(state, 'utf8')) as { id: string; cwd?: string; forkedFrom?: string };
       if (metadata.id !== sessionId) throw Error('INVALID_SESSION_METADATA');
-      const collected = wires.map(wire => ({ ...wire, events: wireUsage(wire.path, wire.agentId, metadata, pricing) }));
+      const collected = wires.map(wire => ({ ...wire, events: wireUsage(wire.path, wire.agentId, metadata) }));
       for (const wire of collected) {
         markCovered(result, 'kimiCode', wire.path, [sessionId]);
         result.latestMtimeMs = Math.max(result.latestMtimeMs, lstatSync(wire.path).mtimeMs);

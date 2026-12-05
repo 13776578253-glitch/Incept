@@ -1,4 +1,3 @@
-import type { UnitPricing } from '../types';
 import { usageEvent } from './common';
 import { hash } from '../imports/identity';
 import type { IndependentUsage } from './independent-usage';
@@ -23,7 +22,7 @@ function vector(row: Counters | undefined) {
 }
 
 /** Resolve only observed compression boundaries within the physical rollout. */
-export function codexRequestReader(file: string, pricing: Map<string, UnitPricing>) {
+export function codexRequestReader(file: string) {
   type Request = { key: string; at: number; model?: string; usage: number[]; sessionId: string; cwd: string };
   let anchor: number[] | undefined;
   let pending: Request | undefined;
@@ -50,7 +49,7 @@ export function codexRequestReader(file: string, pricing: Map<string, UnitPricin
     const [input, output, cacheReadTokens, cacheCreationTokens, reasoningTokens] = usage;
     const event = usageEvent({ sourceId: 'codex', sourceLabel: 'Codex CLI', sessionId, cwd, sourceFile: file,
       modelName: model, timestampMs: at, inputTokens: input - cacheReadTokens,
-      outputTokens: output - reasoningTokens, cacheReadTokens, cacheCreationTokens, reasoningTokens }, pricing);
+      outputTokens: output - reasoningTokens, cacheReadTokens, cacheCreationTokens, reasoningTokens });
     readings.push({ source: 'codex', key, kind: 'context-compaction', timestampMs: at, event, reportedTokens: input + output + cacheCreationTokens });
   };
   return {

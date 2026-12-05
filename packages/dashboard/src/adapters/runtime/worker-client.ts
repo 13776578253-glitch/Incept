@@ -27,8 +27,7 @@ function stop(error: Error) {
 }
 export function collectInWorker(home: string, range: UsageRange, force: boolean, background = false): Promise<TokenDashboardData> {
   const file = workerFile();
-  const source = JSON.stringify([home, process.cwd(), overridesPath(), process.env.INCEPT_DASHBOARD_CCUSAGE_BIN,
-    file, statSync(file).mtimeMs]);
+  const source = JSON.stringify([home, process.cwd(), overridesPath(), file, statSync(file).mtimeMs]);
   if (worker && currentHome !== source) stop(new Error('Dashboard source changed'));
   if (!worker) {
     currentHome = source;

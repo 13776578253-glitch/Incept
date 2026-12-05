@@ -1,11 +1,10 @@
 import 'server-only';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { type UnitPricing, type RawUsageEvent } from '../types';
-import { lookupPricing, computeCostFromPricing, canPriceUsage, readRecordedCost } from '../pricing';
+import { type RawUsageEvent } from '../types';
+import { readRecordedCost } from '../pricing';
 import { toLocalDateAndMonth } from '../normalization';
 import { hash } from '../imports/identity';
-import { applyCommandCodeQuota } from '../pricing-schedule';
 import { COMMANDCODE_REQUEST_SUFFIX, commandCodeReportedUsage, commandCodeRequestJournal } from './commandcode-requests';
 import type { IndependentUsage } from './independent-usage';
 
@@ -57,7 +56,6 @@ export const COMMANDCODE_PROJECT_MAP: Record<
 
 export function collectCommandCodeEvents(
   home: string,
-  pricingMap: Map<string, UnitPricing>,
 ): { events: RawUsageEvent[]; independentUsage: IndependentUsage[]; latestMtimeMs: number; errors: string[] } {
   const events: RawUsageEvent[] = [];
   const independentUsage: IndependentUsage[] = [];
@@ -100,7 +98,7 @@ export function collectCommandCodeEvents(
         const parentFile = file.slice(0, -COMMANDCODE_REQUEST_SUFFIX.length) + '.jsonl';
         if (!files.includes(parentFile)) continue;
         try {
-          const evidence = commandCodeRequestJournal(fullPath, 'cc-' + parentFile.slice(0, -6), pricingMap, mappedProject);
+          const evidence = commandCodeRequestJournal(fullPath, 'cc-' + parentFile.slice(0, -6), mappedProject);
           independentUsage.push(...evidence.readings);
           for (const [key,total] of evidence.evidencedReports) structuredReports.set(key,total);
         } catch {
@@ -174,20 +172,9 @@ export function collectCommandCodeEvents(
           if (rawTs === undefined || !Number.isFinite(parsedTs) || parsedTs <= 0) estimatedTimes++;
           const { dateKey, monthKey } = toLocalDateAndMonth(timestampMs);
 
-          const pricing = lookupPricing(pricingMap, modelName);
           const directCost = readRecordedCost(obj.usage.costUsd);
-          const cost =
-            directCost !== undefined
-              ? directCost
-              : computeCostFromPricing(pricing, {
-                inputTokens: uncachedInput,
-                outputTokens,
-                cacheReadTokens,
-                cacheCreationTokens,
-                reasoningTokens: 0,
-              });
 
-          events.push(applyCommandCodeQuota({
+          events.push({
             eventId: hash(['commandcode', sessionId, obj.id ?? 'line:' + lineIndex]),
             costSource: directCost === undefined ? 'calculated' : 'recorded',
             sourceFile: fullPath,
@@ -207,9 +194,9 @@ export function collectCommandCodeEvents(
             cacheCreationTokens,
             cacheReadTokens,
             reasoningTokens: 0,
-            cost,
-            missingPricing: directCost === undefined && !canPriceUsage(pricing, { inputTokens: uncachedInput, outputTokens, cacheReadTokens, cacheCreationTokens: cacheCreationTokens, reasoningTokens: 0 }),
-          }));
+            cost: directCost ?? 0,
+            missingPricing: directCost === undefined,
+          });
         } catch {
           if (line.includes('"usage"')) malformed++;
         }

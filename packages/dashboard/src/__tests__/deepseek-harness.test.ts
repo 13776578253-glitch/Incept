@@ -32,7 +32,7 @@ describe('DeepSeek Harness collector', () => {
     const bytes = Buffer.concat(frames.map(rows => zstdCompressSync(encode(rows))));
     writeFileSync(join(directory, 'session.v4.jsonl.zstd'), bytes);
     expect(decodeHarnessZstd(bytes).consumedBytes).toBe(bytes.length);
-    const result = collectDeepSeekHarnessEvents(base, new Map());
+    const result = collectDeepSeekHarnessEvents(base);
     expect(result.events.map(event => [event.dateKey, event.inputTokens, event.outputTokens, event.cacheReadTokens, event.cacheCreationTokens]))
       .toEqual([['2026-10-20', 10, 3, 7, 2], ['2026-10-21', 20, 4, 5, 1]]);
     expect(result.events.every(event => event.missingPricing && event.reasoningTokens === 0)).toBe(true);
@@ -42,9 +42,9 @@ describe('DeepSeek Harness collector', () => {
   it('deduplicates legacy/v4 and linked response aliases, retaining stable native event identities', () => {
     const base = home();
     write(base, 'a', [header(), usage()]);
-    const before = collectDeepSeekHarnessEvents(base, new Map()).events[0].eventId;
+    const before = collectDeepSeekHarnessEvents(base).events[0].eventId;
     write(base, 'b', [header(), usage('m1', undefined, 10, 'r1'), { type: 'session/end-seed' }], true);
-    const result = collectDeepSeekHarnessEvents(base, new Map());
+    const result = collectDeepSeekHarnessEvents(base);
     expect(result.events).toHaveLength(1);
     expect(result.events[0].eventId).toBe(before);
     expect(result.events[0].sourceFiles).toHaveLength(2);
@@ -56,7 +56,7 @@ describe('DeepSeek Harness collector', () => {
     write(base, 'bad', [header(), usage('conflict'), '{broken']);
     write(base, 'copy', [header(), usage('conflict', undefined, 11)]);
     write(base, 'healthy', [header('healthy'), usage('good')]);
-    const result = collectDeepSeekHarnessEvents(base, new Map());
+    const result = collectDeepSeekHarnessEvents(base);
     expect(result.events).toHaveLength(1);
     expect(result.events[0].sessionId).toBe('healthy');
     expect(result.diagnostics.map(item => item.reason)).toContain('MALFORMED_JSON');
@@ -71,7 +71,7 @@ describe('DeepSeek Harness collector', () => {
     const wrong = usage('wrong'); wrong.data.usage.totalTokens++;
     write(base, 'bad', [header('bad'), wrong, { ...usage('undated'), time: undefined },
       { type: 'assistant/attempt', time: Date.now(), data: { usage: { inputTokens: 500 } } }]);
-    const result = collectDeepSeekHarnessEvents(base, new Map());
+    const result = collectDeepSeekHarnessEvents(base);
     expect(result.events).toHaveLength(1);
     expect(result.diagnostics.map(item => item.reason)).toEqual(expect.arrayContaining([
       'UNREADABLE_COMPRESSED_SUFFIX', 'USAGE_TOTAL_MISMATCH', 'USAGE_TIMESTAMP_MISSING', 'UNSUPPORTED_USAGE_EVENT_TYPE',
@@ -81,11 +81,11 @@ describe('DeepSeek Harness collector', () => {
   it('isolates orphan fork replay without excluding independent new messages', () => {
     const base = home();
     write(base, 'fork', [header('fork', 'missing-original'), usage('replayed'), { type: 'session/end-seed' }, usage('new')]);
-    const result = collectDeepSeekHarnessEvents(base, new Map());
+    const result = collectDeepSeekHarnessEvents(base);
     expect(result.events).toHaveLength(1);
     expect(result.diagnostics.map(item => item.reason)).toEqual(['REPLAY_ORIGIN_MISSING']);
     write(base, 'original', [header('original'), usage('replayed')]);
-    const restored = collectDeepSeekHarnessEvents(base, new Map());
+    const restored = collectDeepSeekHarnessEvents(base);
     expect(restored.events).toHaveLength(2);
     expect(restored.events.find(event => event.sessionId === 'original')).toBeDefined();
     expect(restored.diagnostics).toEqual([]);

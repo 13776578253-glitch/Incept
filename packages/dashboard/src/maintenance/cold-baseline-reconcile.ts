@@ -3,7 +3,7 @@ import { dirname, isAbsolute, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { dashboardDate, dateWindow, type TransferBundle, type TransferEvent, type TransferSource, type UsageRange } from '../domain';
 import type { SyncRecord, SyncScope } from '../domain/sync';
-import { collectAiusageAndRawAgentEvents } from '../adapters/local/collectors/agents';
+import { collectNativeAgentEvents } from '../adapters/local/collectors/agents';
 import { collectCommandCodeEvents } from '../adapters/local/collectors/commandcode';
 import { normalizeFile } from '../adapters/local/collectors/common';
 import { contentHash, eventTokens, hash, nativeEventId, recordHash } from '../adapters/local/imports/identity';
@@ -397,9 +397,8 @@ export function readV1ImportsLayer(
 export function readLocalNativeLayer(home: string): ProvenanceLayer {
   if (!isAbsolute(home)) throw new Error('ABSOLUTE_PATH_REQUIRED');
   if (!existsSync(home)) throw new Error(`SOURCE_NOT_FOUND:${home}`);
-  const emptyPricing = new Map();
-  const commandcode = collectCommandCodeEvents(home, emptyPricing);
-  const agents = collectAiusageAndRawAgentEvents(home, emptyPricing);
+  const commandcode = collectCommandCodeEvents(home);
+  const agents = collectNativeAgentEvents(home);
   const commandFiles = new Set(commandcode.events.flatMap(event => event.sourceFile ? [normalizeFile(event.sourceFile)] : []));
   const agentEvents = agents.events.filter(
     event => event.sourceId !== 'commandcode' || !event.sourceFile || !commandFiles.has(normalizeFile(event.sourceFile)),

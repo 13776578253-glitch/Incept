@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { applyCommandCodeQuota, commandCodePricingMultiplier } from '../adapters/local/pricing-schedule';
 import { collectCommandCodeEvents } from '../adapters/local/collectors/commandcode';
+import { priceLocalUsageEvent } from '../adapters/local/collectors/common';
 import { summarizeUsageEvents } from '../adapters/local/aggregation/summarize';
 import { exportTokenData } from '../adapters/local/imports/exporter';
 import { loadTokenDashboardData } from '../adapters/local/loader';
@@ -52,7 +53,7 @@ describe('CommandCode quota and model identity', () => {
   });
 
   it('reconciles all aggregates while splitting only overview share segments', () => {
-    const events = collectCommandCodeEvents(fixture(), new Map()).events;
+    const events = collectCommandCodeEvents(fixture()).events.map(applyCommandCodeQuota);
     expect(events.map(event => event.cost)).toEqual([.04, 1.18, .23]);
     expect(events.map(event => event.nominalCost)).toEqual([.04, .59, .23]);
     expect(events.map(applyCommandCodeQuota)).toEqual(events);
@@ -86,8 +87,8 @@ describe('CommandCode quota and model identity', () => {
     const dir = join(dirHome, '.commandcode', 'projects', 'fixture');
     writeFileSync(join(dir, 'calculated.jsonl'), JSON.stringify({ model, timestamp: '2026-10-14T06:30:00Z',
       usage: { inputTokens: 1_000_000, cacheReadTokens: 500_000, outputTokens: 100_000 } }));
-    const events = collectCommandCodeEvents(dirHome, new Map([[model,
-      { inputPerMillion: .15, outputPerMillion: .6, cacheReadPerMillion: .003 }]])).events;
+    const rates = new Map([[model, { inputPerMillion: .15, outputPerMillion: .6, cacheReadPerMillion: .003 }]]);
+    const events = collectCommandCodeEvents(dirHome).events.map(event => applyCommandCodeQuota(priceLocalUsageEvent(event, rates)));
     const calculated = events.find(event => event.costSource === 'calculated')!;
     expect(calculated.nominalCost).toBeCloseTo(.1365);
     expect(calculated.cost).toBeCloseTo(.273);

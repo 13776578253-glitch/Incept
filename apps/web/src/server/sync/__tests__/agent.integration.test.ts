@@ -15,12 +15,15 @@ import {requireRecentOwnerSession} from '@incept/db/owner';
 import {SyncExecutor,SyncTransportError} from '@incept/dashboard/sync';
 import {createSyncHandler} from '../controller';
 import {DeviceRequestLimiter} from '../http';
-import {AgentState,SyncEngine,AgentHttp,captureHome} from '@incept/sync-agent/engine';
+import {AgentState} from '@incept/sync-agent/state';
+import {SyncEngine} from '@incept/sync-agent/sync';
+import {AgentHttp} from '@incept/sync-agent/transport';
+import {captureHome} from '@incept/dashboard/capture';
 import {writePhase0Home,writePhase0Source,phase0Export,phase0Import,phase0Rehash,CompatibleSyncService,readSyncView} from '@incept/dashboard/testing';
 import {TRANSFER_SOURCES} from '@incept/dashboard/domain';
 const url=process.env.INCEPT_AGENT_TEST_DATABASE_URL;
 const real=url?it:it.skip;
-const root=resolve(import.meta.dirname,'../../../../../..'),cli=join(root,'apps/sync-agent/dist/agent.mjs');
+const root=resolve(import.meta.dirname,'../../../../../..'),cli=join(root,'apps/sync/agent/dist/agent.mjs');
 const digest=(s:string)=>createHash('sha256').update(s).digest('hex');
 let directory:string,home:string,executor:SyncExecutor,server:Server,base:string,sessionId:string,cookie:string;
 let device:{id:string;token:string},lostCommit=false,failPage=false;
@@ -31,7 +34,7 @@ const pause=(ms:number)=>new Promise(r=>setTimeout(r,ms));
 async function until(fn:()=>boolean|Promise<boolean>,timeout=30000){const end=Date.now()+timeout;while(Date.now()<end){if(await fn())return;await pause(150);}throw Error('ACCEPTANCE_TIMEOUT');}
 function child(args:string[],input?:string){const p=spawn(process.execPath,[cli,...args],{windowsHide:true,stdio:['pipe','pipe','pipe']});children.add(p);p.once('exit',()=>children.delete(p));if(input)p.stdin!.end(input);else p.stdin!.end();return p;}
 async function command(args:string[],input?:string){const p=child(args,input);let out='',err='';p.stdout!.on('data',b=>out+=String(b));p.stderr!.on('data',b=>err+=String(b));const code=await new Promise<number|null>(yes=>p.once('exit',yes));if(code)throw Error('CLI_FAILED_'+code+'_'+out.replace(/isync_[A-Za-z0-9_-]+/g,'REDACTED'));return {code,value:out.trim()?JSON.parse(out):null,err};}
-async function windowsScript(name:'Start'|'Stop',state:string){const script=`$ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue';& (Join-Path $env:INCEPT_AGENT_TEST_SCRIPTS '${name}.ps1') -StateDirectory $env:INCEPT_AGENT_TEST_STATE`;const p=spawn('powershell.exe',['-NoProfile','-NonInteractive','-EncodedCommand',Buffer.from(script,'utf16le').toString('base64')],{windowsHide:true,stdio:['ignore','pipe','pipe'],env:{...process.env,INCEPT_AGENT_TEST_SCRIPTS:join(root,'apps/sync-agent/windows'),INCEPT_AGENT_TEST_STATE:state}});let out='';p.stdout!.on('data',b=>out+=String(b));const code=await new Promise<number|null>(yes=>p.once('exit',yes));expect(code).toBe(0);return out;}
+async function windowsScript(name:'Start'|'Stop',state:string){const script=`$ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue';& (Join-Path $env:INCEPT_AGENT_TEST_SCRIPTS '${name}.ps1') -StateDirectory $env:INCEPT_AGENT_TEST_STATE`;const p=spawn('powershell.exe',['-NoProfile','-NonInteractive','-EncodedCommand',Buffer.from(script,'utf16le').toString('base64')],{windowsHide:true,stdio:['ignore','pipe','pipe'],env:{...process.env,INCEPT_AGENT_TEST_SCRIPTS:join(root,'apps/sync/agent/windows'),INCEPT_AGENT_TEST_STATE:state}});let out='';p.stdout!.on('data',b=>out+=String(b));const code=await new Promise<number|null>(yes=>p.once('exit',yes));expect(code).toBe(0);return out;}
 function cloud(){const service=new CompatibleSyncService(join(directory,'cloud.db'));try{return readSyncView(service).events;}finally{service.close();}}
 beforeAll(async()=>{
   if(!url)return;const target=new URL(url);if(target.hostname!=='127.0.0.1'||target.pathname!=='/incept_sync_phase3')throw Error('ISOLATED_DATABASE_REQUIRED');

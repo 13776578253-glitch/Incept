@@ -191,7 +191,7 @@ it('an atomic rename failure leaves every old range intact and permits a later r
 
 it('a trusted projection never invokes raw source collectors', () => {
   const command = vi.spyOn(commandCode, 'collectCommandCodeEvents');
-  const collect = vi.spyOn(agents, 'collectAiusageAndRawAgentEvents');
+  const collect = vi.spyOn(agents, 'collectNativeAgentEvents');
   const service = new CompatibleSyncService(database);
   try { expect(projection(service, home, 'all').totals.totalTokens).toBe(0); }
   finally { service.close(); }

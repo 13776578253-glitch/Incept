@@ -3,7 +3,7 @@ import { durationMs, fields, integer, integers, message, messages, string, times
 
 export type NativeUsage = { modelId?: number; inputTokens: number; outputTokens: number; reasoningTokens: number;
   cacheReadTokens: number; cacheCreationTokens: number; identities: string[] };
-export type NativeEvent = { usage: NativeUsage; timestampMs?: number; key: string; modelName?: string };
+export type NativeEvent = { usage: NativeUsage; timestampMs?: number; key: string; modelName?: string; groupKey?: string };
 export type NativeRow = { modelId?: number; modelName?: string; placeholder?: string; timestampMs?: number; ttftMs?: number; steps: number[]; events: NativeEvent[] };
 
 function identity(slug?: string, label?: string): string | undefined {
@@ -19,8 +19,12 @@ function usage(data: Field[]): NativeUsage {
     identities: identities.flatMap(([field, prefix]) => { const value = string(data, field); return value ? [prefix + ':' + value] : []; }) };
 }
 function events(data: Field[], usageField: number, retryField: number, key: string, modelId?: number, timestampMs?: number): NativeEvent[] {
-  const candidates = [...messages(data, usageField).map((item, index) => ({ item, key: key + ':usage:' + index })),
-    ...messages(data, retryField).flatMap((retry, index) => messages(retry, 2).map(item => ({ item, key: key + ':retry:' + index })))];
+  const candidates = [
+    ...messages(data, usageField).map((item, index) => ({ item, key: `${key}:usage:${index}` })),
+    ...messages(data, retryField).flatMap((retry, retryIndex) =>
+      messages(retry, 2).map((item, itemIndex) => ({ item, key: `${key}:retry:${retryIndex}:${itemIndex}` })),
+    ),
+  ];
   return candidates.map(({ item, key }) => {
     const value = usage(item); value.modelId ??= modelId;
     return { usage: value, timestampMs, key };

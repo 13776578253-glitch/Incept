@@ -1,7 +1,5 @@
 import { readFileSync } from 'node:fs';
 import { hash } from '../imports/identity';
-import type { UnitPricing } from '../types';
-import { applyCommandCodeQuota } from '../pricing-schedule';
 import { usageEvent } from './common';
 import type { IndependentUsage } from './independent-usage';
 
@@ -83,7 +81,7 @@ export function commandCodeReportedUsage(sessionId: string) {
 }
 
 /** Read a journal produced by a client integration at the completed request boundary. */
-export function commandCodeRequestJournal(file: string, sessionId: string, pricing: Map<string, UnitPricing>,
+export function commandCodeRequestJournal(file: string, sessionId: string,
   project: { projectKey: string; projectName: string; workspacePath: string }) {
   const [header, ...lines] = readFileSync(file, 'utf8').split(/\r?\n/).filter(line => line.trim());
   const meta = JSON.parse(header ?? 'null');
@@ -110,8 +108,8 @@ export function commandCodeRequestJournal(file: string, sessionId: string, prici
     if (!buckets.every(value => Number.isSafeInteger(value) && value >= 0) || !Number.isSafeInteger(total) || total <= 0) {
       throw Error('INVALID_REQUEST_JOURNAL_COUNTER');
     }
-    const event = applyCommandCodeQuota({ ...usageEvent({ sourceId: 'commandcode', sourceLabel: 'CommandCode', sessionId,
-      modelName: model, timestampMs, sourceFile: file, inputTokens, outputTokens, cacheReadTokens, cacheCreationTokens, reasoningTokens }, pricing), ...project });
+    const event = { ...usageEvent({ sourceId: 'commandcode', sourceLabel: 'CommandCode', sessionId,
+      modelName: model, timestampMs, sourceFile: file, inputTokens, outputTokens, cacheReadTokens, cacheCreationTokens, reasoningTokens }), ...project };
     const key = hash(['commandcode-request/1', sessionId, runId, requestId]);
     const run = runs.get(runId) ?? { launchId, requests: new Map() };
     if (run.launchId !== launchId) throw Error('INVALID_REQUEST_JOURNAL_ENTRY');

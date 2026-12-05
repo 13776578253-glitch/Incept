@@ -2,8 +2,7 @@ import 'server-only';
 import { readFileSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { zstdDecompressSync } from 'node:zlib';
-import { type UnitPricing, type RawUsageEvent, type SessionIntegrity } from '../types';
-import { lookupPricing, computeCostFromPricing, canPriceUsage } from '../pricing';
+import { type RawUsageEvent, type SessionIntegrity } from '../types';
 import { toLocalDateAndMonth, resolveProjectFromPath } from '../normalization';
 import { walkFiles } from '../files';
 import { hash } from '../imports/identity';
@@ -11,8 +10,8 @@ import { CODEX_AUTO_REVIEW_MODEL, isCodexAutoReviewModel } from './codex-purpose
 import { codexRequestReader, type CodexRequestRow } from './codex-requests';
 import type { IndependentUsage } from './independent-usage';
 
-export type CodexSourcePolicy={autoReviewSessions?:string[]};
-export function collectCodexEvents(home: string, pricingMap: Map<string, UnitPricing>, _ingestedFiles: Set<string>, policy:CodexSourcePolicy={}) {
+export type CodexSourcePolicy = { autoReviewSessions?: string[] };
+export function collectCodexEvents(home: string, policy: CodexSourcePolicy = {}) {
   const events: RawUsageEvent[] = [];
   const independentUsage: IndependentUsage[] = [];
   const parsedFiles = new Set<string>();
@@ -69,7 +68,7 @@ export function collectCodexEvents(home: string, pricingMap: Map<string, UnitPri
       let sessionId = basename(filePath.replace(/\.zst$/, ''), '.jsonl').replace(/^rollout-/, '');
       let hasSessionMetaId = false;
       let malformedLines = 0;
-      const requestReader = codexRequestReader(filePath, pricingMap);
+      const requestReader = codexRequestReader(filePath);
 
       for(const [lineIndex, line] of content.split('\n').entries()) {
         if(!line.trim()) continue;
@@ -220,14 +219,6 @@ export function collectCodexEvents(home: string, pricingMap: Map<string, UnitPri
 
     const { dateKey, monthKey } = toLocalDateAndMonth(timestampMs);
     const proj = resolveProjectFromPath(currentCwd, 'Codex CLI');
-    const pricing = lookupPricing(pricingMap, currentModel);
-    const cost = computeCostFromPricing(pricing, {
-      inputTokens: uncachedInput,
-      outputTokens,
-      cacheReadTokens,
-      cacheCreationTokens: 0,
-      reasoningTokens,
-    });
 
     events.push({
       eventId: hash(['codex', sessionId, timestampMs, total ?? last]),
@@ -251,8 +242,8 @@ export function collectCodexEvents(home: string, pricingMap: Map<string, UnitPri
       cacheCreationTokens: 0,
       cacheReadTokens,
       reasoningTokens,
-      cost,
-      missingPricing: !canPriceUsage(pricing, { inputTokens: uncachedInput, outputTokens, cacheReadTokens, cacheCreationTokens: 0, reasoningTokens: reasoningTokens }),
+      cost: 0,
+      missingPricing: true,
     });
   }
 

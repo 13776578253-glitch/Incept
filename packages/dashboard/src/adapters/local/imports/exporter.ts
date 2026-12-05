@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { TransferBundle, TransferEvent, TransferPrice } from '../../../domain';
 import { collectCommandCodeEvents } from '../collectors/commandcode';
-import { collectAiusageAndRawAgentEvents } from '../collectors/agents';
+import { collectNativeAgentEvents } from '../collectors/agents';
 import { normalizeFile } from '../collectors/common';
 import { loadLocalPricingMap, lookupPricing } from '../pricing';
 import { hash, nativeEventId, eventTokens, recordHash } from './identity';
@@ -25,8 +25,8 @@ export function deviceId(home: string) {
 export function exportTokenData(options: { home?: string; deviceId?: string; label?: string } = {}): TransferBundle {
   const home = options.home ?? homedir(), now = Date.now();
   const pricing = loadLocalPricingMap(home, { aliases: {}, prices: {}, updatedAt: 0 });
-  const commandcode = collectCommandCodeEvents(home, pricing);
-  const agents = collectAiusageAndRawAgentEvents(home, pricing);
+  const commandcode = collectCommandCodeEvents(home);
+  const agents = collectNativeAgentEvents(home);
   const commandFiles = new Set(commandcode.events.flatMap(event => event.sourceFile ? [normalizeFile(event.sourceFile)] : []));
   const agentEvents = agents.events.filter(event => event.sourceId !== 'commandcode' || !event.sourceFile || !commandFiles.has(normalizeFile(event.sourceFile)));
   const records = [...commandcode.events, ...agentEvents];

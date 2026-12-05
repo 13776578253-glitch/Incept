@@ -1,17 +1,17 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { TransferBundle } from '../domain';
-import { exportTokenData } from '../adapters/local/imports/exporter';
+import { deviceId, exportTokenData } from '../adapters/local/imports/exporter';
 import { previewImport, commitImport, rollbackImport, importHistory } from '../adapters/local/imports/service';
 import { loadImportedEvents } from '../adapters/local/imports/layer';
 import { collectImportContext } from '../adapters/local/imports/context';
 import { hash } from '../adapters/local/imports/identity';
 import { ImportStore } from '../adapters/local/imports/store';
+import { resolveProjectFromPath } from '../adapters/local/normalization';
 
-// Real index and raw fixtures reproduce the historical transition across independent processes.
+// Historical indexed bundle fixtures verify compatibility with previously exported batches.
 let home: string, storePath: string;
 const at = Date.parse('2025-10-10T01:00:00Z'), context = { events: [], pricing: new Map(), aliases: {} };
 beforeEach(() => { home = mkdtempSync(join(tmpdir(), 'dashboard-identities-')); storePath = join(home, 'receiver.db'); });
@@ -20,13 +20,34 @@ afterEach(() => {
   rmSync(home, { recursive: true, force: true });
 });
 const options = () => ({ storePath, context });
-function writeIndex() {
-  const directory = join(home, '.aiusage'); mkdirSync(directory, { recursive: true });
-  const db = new DatabaseSync(join(directory, 'cache.db'));
-  try {
-    db.exec('CREATE TABLE records(ts INTEGER,tool TEXT,model TEXT,input_tokens INTEGER,output_tokens INTEGER,cache_read_tokens INTEGER,cache_write_tokens INTEGER,thinking_tokens INTEGER,cost REAL,session_id TEXT,source_file TEXT,cwd TEXT)');
-    db.prepare('INSERT INTO records VALUES (?,?,?,?,?,?,?,?,?,?,?,?)').run(at, 'claude', 'identity-fixture-model', 100, 20, 10, 0, 0, .2, 'fixture-session', join(home, '.claude/projects/fixture/session.jsonl'), 'D:/fixture');
-  } finally { db.close(); }
+function historicalIndexedBundle(): TransferBundle {
+  const project = resolveProjectFromPath('D:/fixture', 'Claude Code');
+  const payload = {
+    format: 'incept-token-transfer' as const,
+    version: 1 as const,
+    exportId: '62fda0a5-f89b-4baf-93df-d69881b61010',
+    device: { id: deviceId(home), label: 'Legacy device', platform: 'win32' },
+    exportedAt: new Date(at + 60_000).toISOString(),
+    prices: {},
+    warnings: [],
+    events: [{
+      eventId: hash(['claudeCode', 'fixture-session', at, 100, 20, 10, 0, 0]),
+      source: 'claudeCode' as const,
+      sessionId: 'fixture-session',
+      modelName: 'identity-fixture-model',
+      projectKey: `${project.projectKey}:${hash(project.workspacePath ?? project.projectKey).slice(0, 16)}`,
+      projectName: project.projectName,
+      workspacePath: project.workspacePath,
+      timestampMs: at,
+      inputTokens: 100,
+      outputTokens: 20,
+      cacheReadTokens: 10,
+      cacheCreationTokens: 0,
+      reasoningTokens: 0,
+      recordedCost: .2,
+    }],
+  };
+  return { ...payload, checksum: hash(payload) };
 }
 function writeRaw(ids = ['message-one'], models = ['identity-fixture-model'], costUSD = .2) {
   const directory = join(home, '.claude', 'projects', 'fixture'); mkdirSync(directory, { recursive: true });
@@ -46,7 +67,7 @@ function importBundle(bundle: TransferBundle) { const preview = previewImport(bu
 describe('indexed/native transfer identity compatibility', () => {
   for (const legacy of [false, true]) {
     it(`does not double-count after restoring native logs (legacy index: ${legacy})`, () => {
-      writeIndex(); const indexed = exportTokenData({ home });
+      const indexed = historicalIndexedBundle();
       importBundle(legacy ? legacyIndex(indexed) : indexed);
       writeRaw(); const raw = exportTokenData({ home });
       expect(raw.events).toHaveLength(1);
@@ -77,7 +98,7 @@ describe('indexed/native transfer identity compatibility', () => {
     expect(loadImportedEvents([], new Map(), {}, storePath).events).toHaveLength(2);
   });
   it('blocks ambiguous bridges from one index record to two native requests', () => {
-    writeIndex(); importBundle(legacyIndex(exportTokenData({ home })));
+    importBundle(legacyIndex(historicalIndexedBundle()));
     writeRaw(['message-one', 'message-two']); const raw = exportTokenData({ home });
     const preview = previewImport(raw, {}, options());
     expect(preview.conflicts).toBe(2);
@@ -85,17 +106,17 @@ describe('indexed/native transfer identity compatibility', () => {
     expect(importHistory(storePath)).toHaveLength(1);
   });
   it('still blocks changes to an already recorded fee across a bridge', () => {
-    writeIndex(); importBundle(legacyIndex(exportTokenData({ home })));
+    importBundle(legacyIndex(historicalIndexedBundle()));
     writeRaw(['message-one'], undefined, .3);
     expect(previewImport(exportTokenData({ home }), {}, options()).conflicts).toBe(1);
   });
   it('matches local native logs against previously exported index records', () => {
-    writeIndex(); const indexed = legacyIndex(exportTokenData({ home })); writeRaw();
+    const indexed = legacyIndex(historicalIndexedBundle()); writeRaw();
     const native = collectImportContext(home);
     expect(previewImport(indexed, {}, { storePath, context: native })).toMatchObject({ added: 0, duplicateLocal: 1, conflicts: 0 });
   });
   it('reads existing double-representation batches only once and retains immutable receipts', () => {
-    writeIndex(); const indexed = legacyIndex(exportTokenData({ home })); importBundle(indexed);
+    const indexed = legacyIndex(historicalIndexedBundle()); importBundle(indexed);
     writeRaw(); const raw = exportTokenData({ home });
     const first = importHistory(storePath)[0], store = new ImportStore(storePath);
     try { store.saveBatch({ receipt: { ...first, id: 'historical-second', checksum: raw.checksum }, bundle: raw, mappings: {} }, hash({})); }

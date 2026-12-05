@@ -12,9 +12,11 @@ function writeFixture(root, rel, content) {
   return rel;
 }
 
-test('workspaceOwner identifies apps/* and packages/* owners and leaves root scripts unowned', () => {
+test('workspaceOwner identifies apps/*, apps/sync/*, and packages/* owners and leaves root scripts unowned', () => {
   assert.equal(workspaceOwner('packages/dashboard/src/usage/read.ts'), 'packages/dashboard');
   assert.equal(workspaceOwner('apps/web/src/app/page.tsx'), 'apps/web');
+  assert.equal(workspaceOwner('apps/sync/agent/src/state.ts'), 'apps/sync/agent');
+  assert.equal(workspaceOwner('apps/sync/gateway/src/gateway.ts'), 'apps/sync/gateway');
   assert.equal(workspaceOwner('scripts/ops/sync-config.mjs'), null);
 });
 
@@ -40,7 +42,7 @@ test('scanWorkspaceBoundaries allows intra-package and public package exports wh
       ].join('\n')),
       // Illegal 2: apps/* sibling penetration
       writeFixture(root, 'apps/web/src/bad-app-sibling.ts', [
-        "const x = require('../../sync-agent/src/state');",
+        "const x = require('../../sync/agent/src/state');",
         'export { x };',
       ].join('\n')),
       // Illegal 3: apps/* -> packages/* penetration (multi-line import)
@@ -74,7 +76,7 @@ test('scanWorkspaceBoundaries allows intra-package and public package exports wh
     const violations = scanWorkspaceBoundaries(files, root);
     assert.equal(violations.length, 5, `Unexpected violations:\n${violations.join('\n')}`);
     assert.ok(violations.some(v => v.includes('packages/music/src/bad-sibling.ts:1') && v.includes('packages/music -> packages/dashboard')));
-    assert.ok(violations.some(v => v.includes('apps/web/src/bad-app-sibling.ts:1') && v.includes('apps/web -> apps/sync-agent')));
+    assert.ok(violations.some(v => v.includes('apps/web/src/bad-app-sibling.ts:1') && v.includes('apps/web -> apps/sync/agent')));
     assert.ok(violations.some(v => v.includes('apps/web/src/bad-pkg.ts:1') && v.includes('apps/web -> packages/dashboard')));
     assert.ok(violations.some(v => v.includes('scripts/bad-script.mjs:1') && v.includes('root -> packages/dashboard')));
     assert.ok(violations.some(v => v.includes('packages/dashboard/src/adapters/runtime/bad-maint.ts:1') && v.includes('offline maintenance')));

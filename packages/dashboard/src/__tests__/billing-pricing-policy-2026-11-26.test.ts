@@ -7,7 +7,7 @@ import type { TransferEvent } from '../domain';
 import type { BillingRate, BillingUsage } from '../domain/usage-billing';
 import { resolveModelIdentity } from '../domain/model-registry';
 import { summarizeUsageEvents } from '../adapters/local/aggregation/summarize';
-import { usageEvent } from '../adapters/local/collectors/common';
+import { priceLocalUsageEvent, usageEvent } from '../adapters/local/collectors/common';
 import { hash } from '../adapters/local/imports/identity';
 import { loadLocalPricingMap, lookupPricing } from '../adapters/local/pricing';
 import { initializeUsageRateCatalog, publishUsageRates, readUsageRates } from '../adapters/local/usage-rate-catalog';
@@ -215,7 +215,7 @@ describe('2026-11-26 Owner billing catalog, channel mappings, and reasoning-effo
       });
 
       const events = [
-        usageEvent({
+        priceLocalUsageEvent(usageEvent({
           sourceId: 'antigravity',
           sourceLabel: 'Antigravity',
           sessionId: 's-worker',
@@ -223,16 +223,16 @@ describe('2026-11-26 Owner billing catalog, channel mappings, and reasoning-effo
           timestampMs: now,
           inputTokens: 1_000_000,
           outputTokens: 100_000,
-        }, pricing),
-        usageEvent({
+        }), pricing),
+        priceLocalUsageEvent(usageEvent({
           sourceId: 'antigravity',
           sourceLabel: 'Antigravity',
           sessionId: 's-orch',
           modelName: 'gemini-pro-orchestrator-g1-pro',
           timestampMs: now,
           inputTokens: 1_000_000,
-        }, pricing),
-        usageEvent({
+        }), pricing),
+        priceLocalUsageEvent(usageEvent({
           sourceId: 'antigravity',
           sourceLabel: 'Antigravity',
           sessionId: 's-opus-high',
@@ -240,15 +240,15 @@ describe('2026-11-26 Owner billing catalog, channel mappings, and reasoning-effo
           timestampMs: now,
           inputTokens: 500_000,
           cacheCreationTokens: 200_000,
-        }, pricing),
-        usageEvent({
+        }), pricing),
+        priceLocalUsageEvent(usageEvent({
           sourceId: 'codex',
           sourceLabel: 'Codex CLI',
           sessionId: 's-review',
           modelName: 'codex-auto-review',
           timestampMs: now,
           inputTokens: 1_000_000,
-        }, pricing),
+        }), pricing),
       ];
 
       const summary = summarizeUsageEvents(events, home, pricing, now);

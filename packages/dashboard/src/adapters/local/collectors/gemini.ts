@@ -1,13 +1,12 @@
 import 'server-only';
 import { readFileSync, statSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { type UnitPricing, type RawUsageEvent } from '../types';
-import { lookupPricing, computeCostFromPricing, canPriceUsage } from '../pricing';
+import { type RawUsageEvent } from '../types';
 import { toLocalDateAndMonth, resolveProjectFromPath } from '../normalization';
 import { walkFiles } from '../files';
 import { hash } from '../imports/identity';
 
-export function collectGeminiEvents(home: string, pricingMap: Map<string, UnitPricing>) {
+export function collectGeminiEvents(home: string) {
   const events: RawUsageEvent[] = [];
   const errors: string[] = [];
   const parsedFiles = new Set<string>();
@@ -59,18 +58,11 @@ export function collectGeminiEvents(home: string, pricingMap: Map<string, UnitPr
         const ts = msg.timestamp ? Date.parse(msg.timestamp) : st.mtimeMs;
         const timestampMs = Number.isFinite(ts) && ts > 0 ? ts : st.mtimeMs;
         const { dateKey, monthKey } = toLocalDateAndMonth(timestampMs);
-        const pricing = lookupPricing(pricingMap, modelName);
-        const cost = computeCostFromPricing(pricing, {
-          inputTokens: uncachedInput,
-          outputTokens,
-          cacheReadTokens,
-          cacheCreationTokens: 0,
-          reasoningTokens,
-        });
 
         parsedFiles.add(chatFile.toLowerCase().replace(/\//g, '\\'));
         events.push({
           eventId: msg.id ? hash(['geminiCli', sessionId, msg.id]) : undefined,
+          costSource: 'calculated',
           sourceFile: chatFile,
           sourceId: 'geminiCli',
           sourceLabel: 'Gemini CLI',
@@ -87,8 +79,8 @@ export function collectGeminiEvents(home: string, pricingMap: Map<string, UnitPr
           cacheCreationTokens: 0,
           cacheReadTokens,
           reasoningTokens,
-          cost,
-          missingPricing: !canPriceUsage(pricing, { inputTokens: uncachedInput, outputTokens, cacheReadTokens, cacheCreationTokens: 0, reasoningTokens: reasoningTokens }),
+          cost: 0,
+          missingPricing: true,
         });
       }
     } catch (error) {

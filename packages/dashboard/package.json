@@ -94,7 +94,6 @@
     "vitest": "^5.0.1"
   },
   "dependencies": {
-    "ccusage": "20.0.30",
     "server-only": "0.0.1"
   }
 }

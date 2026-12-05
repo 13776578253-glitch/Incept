@@ -130,7 +130,7 @@ services:
     read_only: true
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
-    entrypoint: ["node", "apps/sync-gateway/dist/gateway.mjs"]
+    entrypoint: ["node", "apps/sync/gateway/dist/gateway.mjs"]
     depends_on:
       app: { condition: service_healthy }
     environment:

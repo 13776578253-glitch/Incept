@@ -16,8 +16,8 @@ import { canPriceUsage, computeCostFromPricing, loadLocalPricingMap, lookupPrici
 import { applyCommandCodeQuota } from '../adapters/local/pricing-schedule';
 import { summarizeUsageEvents } from '../adapters/local/aggregation/summarize';
 import { collectCommandCodeEvents } from '../adapters/local/collectors/commandcode';
-import { collectAiusageAndRawAgentEvents } from '../adapters/local/collectors/agents';
-import { normalizeFile } from '../adapters/local/collectors/common';
+import { collectNativeAgentEvents } from '../adapters/local/collectors/agents';
+import { normalizeFile, priceLocalUsageEvent } from '../adapters/local/collectors/common';
 import { CODEX_AUTO_REVIEW_MODEL, isCodexAutoReviewModel } from '../adapters/local/collectors/codex-purpose';
 import { canonicalTransferId, hasWeakIdentity, identityIndex } from '../adapters/local/imports/matching';
 import { hash, nativeEventId, recordHash } from '../adapters/local/imports/identity';
@@ -543,13 +543,13 @@ export function projectionAllRanges(
   // Trusted projections use committed records only; never scan local host collector logs.
   const cc: Pick<ReturnType<typeof collectCommandCodeEvents>, 'events' | 'latestMtimeMs' | 'errors'> = trusted
     ? { events: [], latestMtimeMs: 0, errors: [] }
-    : collectCommandCodeEvents(home, pricing);
+    : collectCommandCodeEvents(home);
   const agents: Pick<
-    ReturnType<typeof collectAiusageAndRawAgentEvents>,
-    'events' | 'latestMtimeMs' | 'errors' | 'fallbackEvents'
+    ReturnType<typeof collectNativeAgentEvents>,
+    'events' | 'latestMtimeMs' | 'errors'
   > = trusted
-    ? { events: [], latestMtimeMs: 0, errors: [], fallbackEvents: [] }
-    : collectAiusageAndRawAgentEvents(home, pricing);
+    ? { events: [], latestMtimeMs: 0, errors: [] }
+    : collectNativeAgentEvents(home);
 
   const covered = new Set(cc.events.flatMap(row => (row.sourceFile ? [normalizeFile(row.sourceFile)] : [])));
   const native = trusted
@@ -557,7 +557,7 @@ export function projectionAllRanges(
     : [
         ...cc.events,
         ...agents.events.filter(row => row.sourceId !== 'commandcode' || !row.sourceFile || !covered.has(normalizeFile(row.sourceFile))),
-      ];
+      ].map(row => applyCommandCodeQuota(priceLocalUsageEvent(row, pricing, overrides.aliases)));
 
   // Single atomic read transaction + single pass over V2/V4 events & generational metadata.
   const view = visitEffectiveMembers(service, {
@@ -622,7 +622,6 @@ export function projectionAllRanges(
     ...(legacyImported ? { legacyImportedAt: new Date(legacyImported).toISOString() } : {}),
   };
 
-  const fallbackSet = new Set(agents.fallbackEvents);
   const output: Partial<Record<UsageRange, TokenDashboardData>> = {};
 
   for (const range of ranges) {
@@ -633,7 +632,7 @@ export function projectionAllRanges(
       const modes = new Set(
         selected
           .filter(event => event.sourceId === source.sourceId)
-          .map(event => (event.deviceId ? ('imported' as const) : fallbackSet.has(event) ? ('indexed' as const) : ('native' as const))),
+          .map(event => (event.deviceId ? ('imported' as const) : ('native' as const))),
       );
       source.collectionMode = modes.size > 1 ? 'mixed' : [...modes][0];
     }

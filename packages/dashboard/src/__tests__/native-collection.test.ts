@@ -7,15 +7,13 @@ import { collectAntigravityEvents } from '../adapters/local/collectors/antigravi
 import { collectClaudeEvents } from '../adapters/local/collectors/claude';
 import { collectOpenCodeEvents } from '../adapters/local/collectors/opencode-usage';
 import { collectZCodeEvents } from '../adapters/local/collectors/zcode';
-import { clearCcusageFallbackCache, collectCcusageFallback } from '../adapters/local/collectors/ccusage';
 import { collectGeminiEvents } from '../adapters/local/collectors/gemini';
-import { collectAiusageAndRawAgentEvents } from '../adapters/local/collectors/agents';
+import { collectNativeAgentEvents } from '../adapters/local/collectors/agents';
 import { canonicalModelName, readLocalOverrides } from '../adapters/local/overrides';
 import { canPriceUsage, loadLocalPricingMap, lookupPricing } from '../adapters/local/pricing';
 import { exportTokenData } from '../adapters/local/imports/exporter';
 
 let home = '';
-const price = new Map();
 const at = Date.parse('2026-10-12T04:00:00Z');
 beforeEach(() => { home = mkdtempSync(join(tmpdir(), 'dashboard-native-')); });
 afterEach(() => {
@@ -54,14 +52,14 @@ describe('repeatable native collection', () => {
     writeFileSync(join(directory, 'session-valid.json'), JSON.stringify({ sessionId: 'valid', messages: [{
       id: 'one', model: 'fixture-model', tokens: { input: 100, output: 20 },
     }] }));
-    const gemini = collectGeminiEvents(home, price);
+    const gemini = collectGeminiEvents(home);
     expect(gemini.events).toHaveLength(1);
     expect(gemini.errors).toHaveLength(1);
     expect(gemini.errors[0]).toContain(`Failed to parse Gemini session at ${broken}:`);
-    expect(collectAiusageAndRawAgentEvents(home, price).errors).toEqual(gemini.errors);
+    expect(collectNativeAgentEvents(home).errors).toEqual(gemini.errors);
   });
   it('returns no Gemini errors when the source is absent', () => {
-    expect(collectGeminiEvents(home, price)).toMatchObject({ events: [], errors: [] });
+    expect(collectGeminiEvents(home)).toMatchObject({ events: [], errors: [] });
   });
   it('exports independent Antigravity requests with identical counters and timestamps', () => {
     const db = nativeDb();
@@ -96,11 +94,11 @@ describe('repeatable native collection', () => {
     const db = nativeDb();
     db.prepare('INSERT INTO gen_metadata VALUES (?, ?)').run(0, generation('response-1'));
     db.prepare('INSERT INTO steps VALUES (?, ?)').run(0, pb([9, tokens('response-1')], [8, pb([1, at / 1000])]));
-    const first = collectAntigravityEvents(home, price);
+    const first = collectAntigravityEvents(home);
     expect(first.errors).toEqual([]); expect(first.events).toHaveLength(1);
     expect(first.events[0]).toMatchObject({ modelName: 'model-from-native', inputTokens: 100, outputTokens: 15, reasoningTokens: 5, cacheReadTokens: 60 });
     db.prepare('INSERT INTO gen_metadata VALUES (?, ?)').run(1, generation('response-2', 200));
-    expect(collectAntigravityEvents(home, price).events).toHaveLength(2);
+    expect(collectAntigravityEvents(home).events).toHaveLength(2);
     expect(first.events).toHaveLength(1);
     db.close();
   });
@@ -109,20 +107,9 @@ describe('repeatable native collection', () => {
     const metadata = pb([1, pb([3, 123456], [4, pb([1, 123456], [2, 10], [3, 2], [11, 'main'])],
       [17, pb([2, pb([1, 123456], [2, 4], [3, 1], [11, 'retry'])])], [9, pb([4, pb([1, at / 1000])])])]);
     db.prepare('INSERT INTO gen_metadata VALUES (?, ?)').run(0, metadata); db.close();
-    const data = collectAntigravityEvents(home, price);
+    const data = collectAntigravityEvents(home);
     expect(data.events).toHaveLength(2);
     expect(data.events.every(event => event.modelName === 'model-id:123456' && event.missingPricing)).toBe(true);
-  });
-  it('reuses rates only for names sharing a stored native model ID, not for similarly named different models', () => {
-    const db = nativeDb();
-    db.prepare('INSERT INTO gen_metadata VALUES (?, ?)').run(0, generation('base'));
-    db.prepare('INSERT INTO gen_metadata VALUES (?, ?)').run(1, pb([1, pb([3, 9876], [19, 'alternate-route'], [4, tokens('alternate')], [9, pb([4, pb([1, at / 1000])])])]));
-    db.prepare('INSERT INTO gen_metadata VALUES (?, ?)').run(2, pb([1, pb([3, 9877], [19, 'model-from-native-tiered'], [4, pb([1, 9877], [2, 10], [3, 2])], [9, pb([4, pb([1, at / 1000])])])]));
-    db.close();
-    const map = new Map([['model-from-native', { inputPerMillion: 1, outputPerMillion: 2, cacheReadPerMillion: .1 }]]);
-    const data = collectAntigravityEvents(home, map);
-    expect(data.events.find(event => event.modelName === 'alternate-route')?.missingPricing).toBe(false);
-    expect(data.events.find(event => event.modelName === 'model-from-native-tiered')?.missingPricing).toBe(true);
   });
   it('deduplicates streaming Claude responses and reads the next appended response', () => {
     const directory = join(home, '.claude', 'projects', 'project'); mkdirSync(directory, { recursive: true });
@@ -130,9 +117,9 @@ describe('repeatable native collection', () => {
     const row = (id: string, output: number) => JSON.stringify({ type: 'assistant', sessionId: 'session', timestamp: new Date(at).toISOString(),
       message: { id, model: 'native-model', usage: { input_tokens: 10, output_tokens: output, cache_read_input_tokens: 5 } } }) + '\n';
     writeFileSync(file, row('one', 1) + row('one', 4));
-    expect(collectClaudeEvents(home, price).events).toHaveLength(1);
-    expect(collectClaudeEvents(home, price).events[0].outputTokens).toBe(4);
-    appendFileSync(file, row('two', 3)); expect(collectClaudeEvents(home, price).events).toHaveLength(2);
+    expect(collectClaudeEvents(home).events).toHaveLength(1);
+    expect(collectClaudeEvents(home).events[0].outputTokens).toBe(4);
+    appendFileSync(file, row('two', 3)); expect(collectClaudeEvents(home).events).toHaveLength(2);
   });
   it('reads native OpenCode messages and deduplicates copies in the newer message table', () => {
     const directory = join(home, '.local', 'share', 'opencode'); mkdirSync(directory, { recursive: true });
@@ -142,7 +129,7 @@ describe('repeatable native collection', () => {
     const data = JSON.stringify({ id: 'message', role: 'assistant', modelID: 'native-model', cost: 0, tokens: { input: 10, output: 4, reasoning: 2, cache: { read: 6, write: 1 } } });
     for (const table of ['message', 'session_message']) db.prepare(`INSERT INTO ${table} VALUES (?, ?, ?, ?)`).run('message', 'session', at, data);
     db.close();
-    const result = collectOpenCodeEvents(home, price);
+    const result = collectOpenCodeEvents(home);
     expect(result.events).toHaveLength(1); expect(result.events[0].cost).toBe(0); expect(result.events[0].missingPricing).toBe(false);
     expect(result.coveredSessions.has('opencode:session')).toBe(true);
   });
@@ -165,11 +152,11 @@ describe('repeatable native collection', () => {
     db.prepare('INSERT INTO session VALUES (?, ?, ?)').run('session', 'Native ZCode', 'D:/project');
     const insert = db.prepare('INSERT INTO model_usage VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
     insert.run('session', 'native-model', 'running', at, 100, 20, 5, 60, 0);
-    expect(collectZCodeEvents(home, price).events).toEqual([]);
+    expect(collectZCodeEvents(home).events).toEqual([]);
     db.exec("UPDATE model_usage SET status = 'completed'");
-    expect(collectZCodeEvents(home, price).events[0]).toMatchObject({ modelName: 'native-model', inputTokens: 100, outputTokens: 20, reasoningTokens: 5, cacheReadTokens: 60 });
+    expect(collectZCodeEvents(home).events[0]).toMatchObject({ modelName: 'native-model', inputTokens: 100, outputTokens: 20, reasoningTokens: 5, cacheReadTokens: 60 });
     insert.run('session', 'native-model', 'completed', at + 1000, 10, 2, 1, 0, 0);
-    expect(collectZCodeEvents(home, price).events).toHaveLength(2); db.close();
+    expect(collectZCodeEvents(home).events).toHaveLength(2); db.close();
   });
   it('does not turn missing cache prices into free cache usage or apply cyclic/invalid temporary data', () => {
     const directory = join(home, '.aiusage'); mkdirSync(directory);
@@ -179,101 +166,5 @@ describe('repeatable native collection', () => {
     expect(canPriceUsage(map.get('model'), { inputTokens: 1, outputTokens: 1, reasoningTokens: 0, cacheReadTokens: 10, cacheCreationTokens: 0 })).toBe(false);
     const file = join(home, 'invalid.json'); writeFileSync(file, JSON.stringify({ modelAliases: { a: 'b', b: 'a' } }));
     expect(readLocalOverrides(file).error).toBeDefined(); expect(readLocalOverrides(file).aliases).toEqual({});
-  });
-  it('uses ccusage only for uncovered sessions and retains separate daily usage', async () => {
-    const run = vi.fn(async (args: string[]) => args[1] === 'daily' ? JSON.stringify({ daily: [{ date: '2026-10-11' }, { date: '2026-10-12' }] })
-      : JSON.stringify({ sessions: ['raw-session', 'fallback-session'].map(sessionId => ({ sessionId, modelBreakdowns: [{ modelName: 'model', inputTokens: 10, outputTokens: 2, cost: 1 }] })) }));
-    const result = await collectCcusageFallback(['claudeCode'], { from: '2026-10-11', to: '2026-10-12' }, price, new Set(['claudeCode:raw-session']), run);
-    expect(result.events).toHaveLength(2); expect(result.events.map(event => event.dateKey)).toEqual(['2026-10-11', '2026-10-12']);
-    expect(result.events.every(event => event.sessionId === 'fallback-session')).toBe(true);
-    expect(run.mock.calls.every(([args]) => args.includes('--offline'))).toBe(true);
-  });
-  it('does not replace indexed history with a partial ccusage query', async () => {
-    let requests = 0;
-    const run = async (args: string[]) => { if (args[1] === 'daily') return JSON.stringify({ daily: [{ date: '2026-10-11' }, { date: '2026-10-12' }] });
-      if (++requests === 2) throw new Error('Read failed');
-      return JSON.stringify({ sessions: [{ sessionId: 'session', modelBreakdowns: [{ modelName: 'model', inputTokens: 10 }] }] }); };
-    const result = await collectCcusageFallback(['claudeCode'], { from: '2026-10-11', to: '2026-10-12' }, price, new Set(), run);
-    expect(result.events).toEqual([]); expect(result.coveredSessions.size).toBe(0); expect(result.errors).not.toEqual([]);
-  });
-  it('reads the focused Codex model map without counting reasoning twice', async () => {
-    const run = async (args: string[]) => args[1] === 'daily' ? JSON.stringify({ daily: [{ date: '2026-10-12' }] })
-      : JSON.stringify({ sessions: [{ sessionId: 'session', models: { model: { inputTokens: 10, outputTokens: 5, reasoningOutputTokens: 2, cacheReadTokens: 4 } } }] });
-    const result = await collectCcusageFallback(['codex'], { from: '2026-10-12', to: '2026-10-12' }, price, new Set(), run);
-    expect(result.events[0]).toMatchObject({ inputTokens: 10, outputTokens: 3, reasoningTokens: 2, cacheReadTokens: 4, timestampPrecision: 'day' });
-  });
-  it('caches validated ccusage slices across narrower range switches, skips caching partial failures, and clears on force', async () => {
-    clearCcusageFallbackCache();
-    const logPath = join(home, 'ccusage-calls.log');
-    const binPath = join(home, 'fake-ccusage.mjs');
-    writeFileSync(binPath, `
-      import { appendFileSync, existsSync } from 'node:fs';
-      const args = process.argv.slice(2);
-      appendFileSync(${JSON.stringify(logPath)}, JSON.stringify(args) + '\\n');
-      if (args[1] === 'daily') {
-        console.log(JSON.stringify({ daily: [{ date: '2026-10-10' }, { date: '2026-10-12' }] }));
-      } else if (args.includes('20261010') && existsSync(${JSON.stringify(join(home, 'fail-10'))})) {
-        console.log(JSON.stringify({ sessions: [{ sessionId: 'bad', modelBreakdowns: null }] }));
-      } else {
-        console.log(JSON.stringify({ sessions: [{ sessionId: 's-' + args[6], modelBreakdowns: [{ modelName: 'model', inputTokens: 10, outputTokens: 2, cost: 1 }] }] }));
-      }
-    `);
-    vi.stubEnv('INCEPT_DASHBOARD_CCUSAGE_BIN', binPath);
-    const { readFileSync } = await import('node:fs');
-    const clock = Date.parse('2026-10-12T04:00:00Z');
-    vi.spyOn(Date, 'now').mockReturnValue(clock);
-
-    // Partial failure on 2026-10-10 must not cache 2026-10-12 slice from the failed query.
-    writeFileSync(join(home, 'fail-10'), '1');
-    const failed = await collectCcusageFallback(['claudeCode'], { from: '2026-10-10', to: '2026-10-12' }, price, new Set());
-    expect(failed.events).toEqual([]);
-    expect(failed.errors).toHaveLength(1);
-    rmSync(join(home, 'fail-10'));
-
-    const allResult = await collectCcusageFallback(['claudeCode'], { from: '2026-10-10', to: '2026-10-12' }, price, new Set());
-    expect(allResult.events).toHaveLength(2);
-    const callsAfterAll = readFileSync(logPath, 'utf8').trim().split('\n').length;
-
-    // Narrower sub-window reuses both daily discovery and day slices without spawning ccusage.
-    const subResult = await collectCcusageFallback(['claudeCode'], { from: '2026-10-11', to: '2026-10-12' }, price, new Set());
-    expect(subResult.events).toHaveLength(1);
-    expect(readFileSync(logPath, 'utf8').trim().split('\n')).toHaveLength(callsAfterAll);
-
-    // Clearing cache (as force refresh does) triggers fresh invocation.
-    clearCcusageFallbackCache();
-    await collectCcusageFallback(['claudeCode'], { from: '2026-10-11', to: '2026-10-12' }, price, new Set());
-    expect(readFileSync(logPath, 'utf8').trim().split('\n').length).toBeGreaterThan(callsAfterAll);
-    clearCcusageFallbackCache();
-  });
-  it('prevents an in-flight pre-clear ccusage query from polluting cache after clearCcusageFallbackCache', async () => {
-    clearCcusageFallbackCache();
-    const marker = join(home, 'old-started');
-    const useNew = join(home, 'use-new');
-    const release = join(home, 'release-old');
-    const binPath = join(home, 'race-ccusage.mjs');
-    writeFileSync(binPath, `
-      import { existsSync, writeFileSync } from 'node:fs';
-      const newer = existsSync(${JSON.stringify(useNew)});
-      if (!newer) {
-        writeFileSync(${JSON.stringify(marker)}, '');
-        while (!existsSync(${JSON.stringify(release)})) await new Promise(r => setTimeout(r, 15));
-      }
-      console.log(JSON.stringify({ sessions: [{ sessionId: 's', modelBreakdowns: [{ modelName: 'model', inputTokens: newer ? 200 : 100, outputTokens: 0, cost: 1 }] }] }));
-    `);
-    vi.stubEnv('INCEPT_DASHBOARD_CCUSAGE_BIN', binPath);
-    const { existsSync } = await import('node:fs');
-    const hints = { claudeCode: ['2026-10-10'] };
-    const oldJob = collectCcusageFallback(['claudeCode'], { from: '2026-10-10', to: '2026-10-10' }, price, new Set(), undefined, hints);
-    await vi.waitFor(() => expect(existsSync(marker)).toBe(true));
-    writeFileSync(useNew, '');
-    clearCcusageFallbackCache();
-    const forced = await collectCcusageFallback(['claudeCode'], { from: '2026-10-10', to: '2026-10-10' }, price, new Set(), undefined, hints);
-    expect(forced.events[0].inputTokens).toBe(200);
-    writeFileSync(release, '');
-    expect((await oldJob).events[0].inputTokens).toBe(100);
-    // Subsequent cached read must still return 200, not the superseded 100.
-    const next = await collectCcusageFallback(['claudeCode'], { from: '2026-10-10', to: '2026-10-10' }, price, new Set(), undefined, hints);
-    expect(next.events[0].inputTokens).toBe(200);
-    clearCcusageFallbackCache();
   });
 });

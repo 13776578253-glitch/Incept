@@ -2,11 +2,8 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync, unlinkSync
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { zstdCompressSync } from 'node:zlib';
-import { DatabaseSync } from 'node:sqlite';
 import { beforeEach, afterEach, expect, it } from 'vitest';
 import { collectCodexEvents } from '../adapters/local/collectors/codex';
-import { collectIndexedAgentEvents } from '../adapters/local/collectors/aiusage';
-import { collectAiusageAndRawAgentEvents } from '../adapters/local/collectors/agents';
 import { summarizeUsageEvents } from '../adapters/local/aggregation/summarize';
 import { publicDashboardSummary } from '../domain/public-summary';
 
@@ -27,7 +24,7 @@ function rollout(name: string, entries: object[], compressed = false, session = 
   const path=join(dir,name+'.jsonl'+(compressed?'.zst':''));
   writeFileSync(path,compressed?zstdCompressSync(Buffer.from(content)):content); return path;
 }
-const collect = () => collectCodexEvents(home,prices,new Set());
+const collect = () => collectCodexEvents(home);
 const sum = (events: ReturnType<typeof collect>['events']) => events.reduce((n,e)=>n+e.inputTokens+e.outputTokens+e.cacheReadTokens+e.reasoningTokens,0);
 
 it('counts only the last turn without a parent, labels missing history, and keeps later cumulative deltas', () => {
@@ -84,55 +81,4 @@ it('reports a damaged compressed archive without discarding valid files', () => 
   writeFileSync(join(dir,'broken.jsonl.zst'),'invalid compressed bytes');
   expect(sum(collect().events)).toBe(100);
   expect(collect().errors.some(e=>e.includes('could not be read'))).toBe(true);
-});
-
-function index() {
-  const dir=join(home,'.aiusage');mkdirSync(dir,{recursive:true});const db=new DatabaseSync(join(dir,'cache.db'));
-  db.exec('CREATE TABLE records (ts INTEGER, tool TEXT, model TEXT, input_tokens INTEGER, output_tokens INTEGER, cache_read_tokens INTEGER, cache_write_tokens INTEGER, thinking_tokens INTEGER, cost REAL, session_id TEXT, source_file TEXT, cwd TEXT)');
-  const insert=db.prepare('INSERT INTO records VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-  return { db, add:(file:string,cost:number,session='session')=>insert.run(Date.parse('2026-10-08T11:00:00Z'),'codex','model',100,0,60,0,0,cost,session,file,'') };
-}
-
-it('uses a stable event identity across file and cost drift, and rebuilds the same full snapshot on repeat', () => {
-  const {db,add}=index();add('original.jsonl',1);db.close();
-  const first=collectIndexedAgentEvents(home,prices);
-  const db2=new DatabaseSync(join(home,'.aiusage','cache.db'));
-  db2.exec("INSERT INTO records SELECT ts,tool,model,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,thinking_tokens,2,session_id,'renamed.jsonl',cwd FROM records");db2.close();
-  const second=collectIndexedAgentEvents(home,prices);
-  expect(second.events).toHaveLength(1);
-  expect(second.events[0].eventId).toBe(first.events[0].eventId);
-  expect(second.events[0].sourceFiles).toEqual(['original.jsonl','renamed.jsonl']);
-  expect(sum(second.events)).toBe(sum(first.events));
-  expect(collectIndexedAgentEvents(home,prices).events).toEqual(second.events);
-});
-
-it('does not collapse indistinguishable anonymous sessions from different source files', () => {
-  const {db,add}=index();add('one.jsonl',1,'');add('two.jsonl',1,'');db.close();
-  expect(collectIndexedAgentEvents(home,prices).events).toHaveLength(2);
-});
-
-it('excludes indexed aliases when a compressed native file already covers the event', () => {
-  rollout('native',[entry(0,100,100)],true,'native-session');
-  const {db,add}=index();add('missing/path/native.jsonl',1,'index-alias');add('another/native.jsonl.zst',2,'index-alias');db.close();
-  const result=collectAiusageAndRawAgentEvents(home,prices);
-  expect(result.fallbackEvents).toHaveLength(0);
-  expect(sum(result.events)).toBe(100);
-});
-
-it('retains unknown-price tokens but excludes the recorded Codex cost from every aggregation', () => {
-  const {db,add}=index();add('one.jsonl',100);db.close();
-  const result=collectIndexedAgentEvents(home,new Map());
-  const data=summarizeUsageEvents(result.events,home,new Map(),Date.now());
-  expect(data.costs.totalCost).toBe(0);expect(data.totals.totalTokens).toBe(100);
-  expect(data.costs.unpricedTokens).toBe(100);expect(data.costs.tokenCoverageRate).toBe(0);
-  expect(result.errors).toHaveLength(1);
-});
-
-it('retains a valid non-Codex recorded cost when an earlier duplicate had no recorded price', () => {
-  const {db,add}=index();add('one.jsonl',0);
-  db.exec("UPDATE records SET tool='gemini'; INSERT INTO records SELECT ts,tool,model,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,thinking_tokens,7.77,session_id,source_file,cwd FROM records");
-  db.close();
-  const result=collectIndexedAgentEvents(home,new Map());
-  expect(result.events).toHaveLength(1);
-  expect(result.events[0]).toMatchObject({cost:7.77,costSource:'recorded',missingPricing:false});
 });

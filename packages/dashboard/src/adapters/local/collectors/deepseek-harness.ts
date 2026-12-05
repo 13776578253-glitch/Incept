@@ -1,7 +1,7 @@
 import 'server-only';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import type { RawUsageEvent, UnitPricing } from '../types';
+import type { RawUsageEvent } from '../types';
 import { hash } from '../imports/identity';
 import { emptyCollection, fileUpdatedAt, markCovered, usageEvent } from './common';
 import { decodeHarnessZstd } from './harness-zstd';
@@ -15,7 +15,7 @@ export type HarnessDiagnostic = {
 type Candidate = { event: RawUsageEvent; aliases: string[]; seeded: boolean; parentSession?: string };
 
 /** Harness counters describe one completed usage, with uncached input separate from cache input. */
-export function collectDeepSeekHarnessEvents(home: string, pricing: Map<string, UnitPricing>) {
+export function collectDeepSeekHarnessEvents(home: string) {
   const result = { ...emptyCollection(), diagnostics: [] as HarnessDiagnostic[] };
   const root = join(home, '.dsh', 'sessions'), candidates: Candidate[] = [];
   if (!existsSync(root)) return result;
@@ -85,7 +85,7 @@ export function collectDeepSeekHarnessEvents(home: string, pricing: Map<string, 
       const modelName = text(source.model) ?? text(object(source.model).model) ?? text(data.model) ?? headerModel ?? 'unknown';
       const event = usageEvent({ sourceId: 'deepseekHarness', sourceLabel: 'DeepSeek Harness', sourceFile: file,
         sessionId, cwd: text(header?.cwd), timestampMs, modelName, inputTokens, outputTokens,
-        cacheReadTokens, cacheCreationTokens, reasoningTokens: 0 }, pricing);
+        cacheReadTokens, cacheCreationTokens, reasoningTokens: 0 });
       candidates.push({ event, aliases, seeded: seedBoundary >= 0 && index < seedBoundary, parentSession: text(header?.parentSession) });
     }
   }

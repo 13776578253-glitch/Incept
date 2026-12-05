@@ -24,7 +24,6 @@ const nextConfig: NextConfig = {
     '/api/dashboard/sync/*': ['../../packages/dashboard/dist/dashboard-sync-worker.mjs'],
     '/api/internal/sync/*': ['../../packages/dashboard/dist/dashboard-sync-worker.mjs'],
   },
-  serverExternalPackages: ['ccusage'],
   transpilePackages: ['@incept/db', '@incept/music', '@incept/roadmap', '@incept/dashboard', '@incept/ui'],
 };
 

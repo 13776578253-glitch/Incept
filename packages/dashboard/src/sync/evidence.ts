@@ -12,6 +12,7 @@ type SyncCountersState = NonNullable<SyncRecord['cumulative']>;
 
 const ROTATABLE_IDENTITY_SOURCES = new Set(['codex', 'claudeCode', 'geminiCli', 'deepseekHarness']);
 const APPENDABLE_RANGE_SOURCES = new Set(['codex', 'claudeCode', 'geminiCli', 'deepseekHarness', 'kimiCode']);
+const ANTIGRAVITY_TAIL_TOLERANCE = 2;
 
 export type EvidenceValidation = {
   tokenTotal: number;
@@ -204,22 +205,35 @@ function qualifyKeyedRecords(
   next: Iterable<SyncRecord>,
   manifest: SyncManifest,
 ): number {
-  const native = new Map<string, SyncRecord>();
-  const weak = new Map<string, number>();
+  const parentRows = Array.isArray(parent) ? parent : [...parent];
+  const allowAntigravityTail = manifest.scope.source === 'antigravity' && !manifest.scope.stream && parentRows.length > 0;
+  const lockedCount = allowAntigravityTail
+    ? Math.max(0, parentRows.length - ANTIGRAVITY_TAIL_TOLERANCE)
+    : parentRows.length;
+
+  const native = new Map<string, { record: SyncRecord; locked: boolean }>();
+  const weakLocked = new Map<string, number>();
+  const weakTail = new Map<string, number>();
   const eventIds = new Set<string>();
   const anchors = new Set<string>();
 
-  for (const row of parent) {
+  let parentTotalTokens = 0;
+  for (let index = 0; index < parentRows.length; index++) {
+    const row = parentRows[index];
+    const locked = index < lockedCount;
+    parentTotalTokens = accumulateTokens(parentTotalTokens, row);
     if (row.nativeKey) {
-      native.set(row.nativeKey.keyHash, row);
+      native.set(row.nativeKey.keyHash, { record: row, locked });
     } else {
       const key = hash(row);
-      weak.set(key, (weak.get(key) ?? 0) + 1);
+      const bucket = locked ? weakLocked : weakTail;
+      bucket.set(key, (bucket.get(key) ?? 0) + 1);
     }
   }
 
   let count = 0;
   let totalTokens = 0;
+  let tailMutated = false;
   const relocated = (manifest.scope.source === 'commandcode' || manifest.scope.source === 'geminiCli')
     && manifest.ranges.some(range => range.previous?.change === 'rotation');
 
@@ -236,31 +250,57 @@ function qualifyKeyedRecords(
       requireSync(!anchors.has(row.nativeKey.keyHash), 'AMBIGUOUS_NATIVE_KEY');
       anchors.add(row.nativeKey.keyHash);
 
-      const old = native.get(row.nativeKey.keyHash);
-      if (old) {
+      const entry = native.get(row.nativeKey.keyHash);
+      if (entry) {
+        const old = entry.record;
         if (manifest.scope.stream) {
           requireSync(hash(old) === hash(row), 'REQUEST_EVIDENCE_CONFLICT');
         }
-        requireSync(
-          old.envelopeHash === row.envelopeHash
-            || syncEnvelope(old) === syncEnvelope(row)
-            || (relocated && unchangedUsage(old) === unchangedUsage(row)),
-          'REVISION_ENVELOPE_CHANGED',
-        );
-        if (manifest.scope.source === 'antigravity') {
-          requireSync(hash(old) === hash(row), 'SOURCE_REVISION_UNVERIFIED');
+        const envelopeMatches = old.envelopeHash === row.envelopeHash
+          || syncEnvelope(old) === syncEnvelope(row)
+          || (relocated && unchangedUsage(old) === unchangedUsage(row));
+        const exactMatch = hash(old) === hash(row);
+
+        if (entry.locked) {
+          requireSync(envelopeMatches, 'REVISION_ENVELOPE_CHANGED');
+          if (manifest.scope.source === 'antigravity') {
+            requireSync(exactMatch, 'SOURCE_REVISION_UNVERIFIED');
+          }
+        } else if (!envelopeMatches || !exactMatch) {
+          tailMutated = true;
         }
         native.delete(row.nativeKey.keyHash);
       }
     } else {
       const key = hash(row);
-      const remaining = weak.get(key) ?? 0;
-      if (remaining) weak.set(key, remaining - 1);
+      const lockedRemaining = weakLocked.get(key) ?? 0;
+      if (lockedRemaining) {
+        weakLocked.set(key, lockedRemaining - 1);
+      } else {
+        const tailRemaining = weakTail.get(key) ?? 0;
+        if (tailRemaining) weakTail.set(key, tailRemaining - 1);
+      }
     }
   }
 
-  requireSync(native.size === 0, 'NATIVE_ANCHOR_CHANGED');
-  requireSync([...weak.values()].every(remaining => remaining === 0), 'WEAK_REVISION_REVIEW_REQUIRED');
+  let unmatchedTail = 0;
+  for (const entry of native.values()) {
+    if (entry.locked) {
+      throw new SyncError('NATIVE_ANCHOR_CHANGED');
+    }
+    unmatchedTail++;
+  }
+  requireSync([...weakLocked.values()].every(remaining => remaining === 0), 'WEAK_REVISION_REVIEW_REQUIRED');
+  for (const remaining of weakTail.values()) {
+    unmatchedTail += remaining;
+  }
+
+  if (unmatchedTail > 0 || tailMutated) {
+    requireSync(allowAntigravityTail, unmatchedTail > 0 ? 'NATIVE_ANCHOR_CHANGED' : 'SOURCE_REVISION_UNVERIFIED');
+    requireSync(count >= parentRows.length, 'PREFIX_LOST');
+    requireSync(totalTokens >= parentTotalTokens, 'SOURCE_REVISION_UNVERIFIED');
+  }
+
   requireSync(count === manifest.recordCount, 'RECORD_COUNT_MISMATCH');
   return totalTokens;
 }

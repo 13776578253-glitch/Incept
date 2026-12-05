@@ -25,7 +25,7 @@
     "eyebrow": "DASHBOARD",
     "title": "Token Usage Dashboard",
     "description": "Local session token usage, sources, known costs and project attribution; every section uses the same calendar window.",
-    "dataSource": "Local sessions + aiusage cache",
+    "dataSource": "Native sessions & Sync v2 ledger",
     "window": "Window",
     "timezone": "UTC+8 (Asia/Singapore)",
     "modeLabel": "Mode",
@@ -53,7 +53,7 @@
   "rules": {
     "title": "Metric Rules & Data Credibility (TokLens Guidelines)",
     "measuredTitle": "Measured",
-    "measuredDesc": "Collects CommandCode, Codex and Gemini files plus aiusage records; readable raw files take precedence over their indexed copies.",
+    "measuredDesc": "Collects native session logs and databases from supported AI coding tools via Sync v2.",
     "derivedTitle": "Derived",
     "derivedDesc": "Cache hit rate is cached input / total input context. Output/input is total output / total input context. Reasoning is shown separately and counted once.",
     "estimatedTitle": "Estimated & Slot (—)",

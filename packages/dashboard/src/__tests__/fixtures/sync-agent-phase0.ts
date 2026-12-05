@@ -1,5 +1,5 @@
 // Synthetic source-format fixtures. No user logs, credentials or real home paths.
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -110,7 +110,8 @@ export function writePhase0Source(home: string, source: TransferSource, options:
       db.exec('COMMIT');
     });
   } else if (source === 'antigravity') {
-    database(join(home, '.gemini', 'antigravity', 'conversations', session + '.db'), db => {
+    const dbFile = join(home, '.gemini', 'antigravity', 'conversations', session + '.db');
+    database(dbFile, db => {
       db.exec('CREATE TABLE IF NOT EXISTS gen_metadata (idx INTEGER, data BLOB); CREATE TABLE IF NOT EXISTS steps (idx INTEGER, metadata BLOB); CREATE TABLE IF NOT EXISTS trajectory_metadata_blob (data BLOB); DELETE FROM gen_metadata;');
       const insert = db.prepare('INSERT INTO gen_metadata VALUES (?,?)');
       db.exec('BEGIN');
@@ -120,6 +121,8 @@ export function writePhase0Source(home: string, source: TransferSource, options:
       }
       db.exec('COMMIT');
     });
+    const quiesced = new Date(Date.now() - 120_000);
+    utimesSync(dbFile, quiesced, quiesced);
   }
 }
 export function writePhase0Index(home: string, source: TransferSource, options: SourceOptions = {}) {

@@ -32,9 +32,9 @@
 - **多形态阅读体验**：原生区分 `article`（长文）、`reference`（参考资料）与 `note`（随笔），支持系列合集（Series / Collections）嵌套目录、Shiki 语法高亮、KaTeX 数学公式与受控媒体路由（`/_docs-media`）。
 
 ### Dashboard 与多端 AI 用量同步体系
-- **9 类 AI 编程数据源聚合**：复用 `ccusage` 与自研采集器，按日/月/模型维度统计 Token 吞吐、缓存命中率、请求分布与模型性能，覆盖 **Claude Code、Codex、Gemini CLI、Kimi Code、Antigravity、OpenCode、Command Code、ZCode、DeepSeek Harness**。
+- **9 类 AI 编程数据源聚合**：基于自研原生采集器，按日/月/模型维度统计 Token 吞吐、缓存命中率、请求分布与模型性能，覆盖 **Claude Code、Codex、Gemini CLI、Kimi Code、Antigravity、OpenCode、Command Code、ZCode、DeepSeek Harness**。
 - **版本化 API 等效参考计价**：通过可审核的计价目录（`INCEPT_BILLING_PRICING_ROOT`）估算各模型按公开单价折算的 API 等效成本，支持峰谷与缓存读写阶梯计费。
-- **Windows 本地到云端端到端同步**：由 `apps/sync-agent`（定时/按需采集 + SQLite 不可变 outbox 与 lineage 回执）、`apps/sync-tray`（.NET 4.8 原生 Windows 托盘，极低内存占用）和 `apps/sync-gateway`（WSS 出站长连接 + HMAC 私有 RPC）组成，支持在网页端发起远程 `Refresh now` 并实时追踪任务状态。
+- **Windows 本地到云端端到端同步**：由 `apps/sync/agent`（定时/按需采集 + SQLite 不可变 outbox 与 lineage 回执）、`apps/sync/tray`（.NET 4.8 原生 Windows 托盘，极低内存占用）和 `apps/sync/gateway`（WSS 出站长连接 + HMAC 私有 RPC）组成，支持在网页端发起远程 `Refresh now` 并实时追踪任务状态。
 
 ### Roadmap 跨项目规划看板
 - **人写集成视图**：由 `@incept/roadmap` 独立承接领域模型与展示层，覆盖 `Reviewing / Unstarted / Active / Completed / Canceled` 五阶段状态列，支持跨项目筛选与中英双语字段严格对等（`titleEn`/`titleZh`、`summaryEn`/`summaryZh`）。
@@ -58,15 +58,15 @@
 flowchart TB
     subgraph Clients["客户端与桌面端"]
         Browser["Web Browser<br/>zh / en · Guest / Pro / Owner"]
-        Tray["apps/sync-tray<br/>Windows 托盘 (.NET 4.8)"]
-        Agent["apps/sync-agent<br/>便携 Node 24 采集与 Outbox"]
+        Tray["apps/sync/tray<br/>Windows 托盘 (.NET 4.8)"]
+        Agent["apps/sync/agent<br/>便携 Node 24 采集与 Outbox"]
         Tray -- "status.json / Named Pipe" --> Agent
     end
 
     subgraph Edge["生产边缘与服务层"]
         Caddy["Caddy<br/>TLS 自动签发与反向代理"]
         Web["apps/web<br/>Next.js 16 App Router"]
-        Gateway["apps/sync-gateway<br/>WSS 长连接与 HMAC RPC"]
+        Gateway["apps/sync/gateway<br/>WSS 长连接与 HMAC RPC"]
         Caddy -- "HTTPS" --> Web
         Caddy -- "/api/sync/ws" --> Gateway
         Web <-- "Internal HMAC RPC" --> Gateway
@@ -105,9 +105,9 @@ flowchart TB
 | 路径 | 包名 / 类型 | 职责说明 |
 | :--- | :--- | :--- |
 | `apps/web` | `web` | Next.js 16 主应用、双语路由（`[locale]`）、API 路由、Mount System 与 Owner 控制台 |
-| `apps/sync-agent` | `@incept/sync-agent` | Windows 便携采集守护进程，负责定时扫描、WAL SQLite outbox 与加密凭据存储（DPAPI） |
-| `apps/sync-gateway` | `@incept/sync-gateway` | 独立 Node 24 WSS 网关，维护在线设备连接并桥接 Web 远程 `sync_now` 任务 |
-| `apps/sync-tray` | Windows 原生托盘 | 零 .NET SDK 依赖的 Windows 系统托盘客户端（`InceptSync.exe`），可视化管理本机 Agent |
+| `apps/sync/agent` | `@incept/sync-agent` | Windows 便携采集守护进程，负责定时扫描、WAL SQLite outbox 与加密凭据存储（DPAPI） |
+| `apps/sync/gateway` | `@incept/sync-gateway` | 独立 Node 24 WSS 网关，维护在线设备连接并桥接 Web 远程 `sync_now` 任务 |
+| `apps/sync/tray` | Windows 原生托盘 | 零 .NET SDK 依赖的 Windows 系统托盘客户端（`InceptSync.exe`），可视化管理本机 Agent |
 | `packages/db` | `@incept/db` | Prisma 6 Schema、迁移脚本以及 `docs` / `access` / `owner` / `agent` 数据访问边界 |
 | `packages/ui` | `@incept/ui` | 基于 `@base-ui/react` 的 Design Tokens 与共享 UI 原语 |
 | `packages/dashboard` | `@incept/dashboard` | AI 用量采集 Worker、Sync v2 视图、参考计价与性能遥测模块 |
@@ -262,10 +262,10 @@ pnpm auth:revoke-owner-sessions  # 吊销当前全部活跃的 Owner 登录会�
 
 ```powershell
 node packages/dashboard/tools/build-runtime.mjs   # 构建 Dashboard 运行时 Worker
-node apps/sync-agent/tools/build.mjs              # 构建便携版 Sync Agent
-node apps/sync-agent/tools/package-windows.mjs    # 打包 Windows Agent 发布 ZIP
-node apps/sync-gateway/tools/build.mjs            # 构建 WSS Sync Gateway
-powershell -File apps/sync-tray/tools/build.ps1   # 构建 Windows 托盘程序 InceptSync.exe
+node apps/sync/agent/tools/build.mjs              # 构建便携版 Sync Agent
+node apps/sync/agent/tools/package-windows.mjs    # 打包 Windows Agent 发布 ZIP
+node apps/sync/gateway/tools/build.mjs            # 构建 WSS Sync Gateway
+powershell -File apps/sync/tray/tools/build.ps1   # 构建 Windows 托盘程序 InceptSync.exe
 ```
 
 ### Multi-AI 并行工作树（Worktrees）
@@ -317,4 +317,4 @@ pnpm wt:remove <name>        # 清理已合并的工作树与资源
 - [Dashboard 计价与完整性契约 (`packages/dashboard/CONTRACT.md`)](packages/dashboard/CONTRACT.md)
 - [Music 包边界与曲库契约 (`packages/music/CONTRACT.md`)](packages/music/CONTRACT.md)
 - [Roadmap 看板与导入契约 (`packages/roadmap/CONTRACT.md`)](packages/roadmap/CONTRACT.md)
-- [Sync Agent](apps/sync-agent/README.md) · [Sync Gateway](apps/sync-gateway/README.md) · [Sync Tray](apps/sync-tray/README.md)
+- [Sync Agent](apps/sync/agent/README.md) · [Sync Gateway](apps/sync/gateway/README.md) · [Sync Tray](apps/sync/tray/README.md)

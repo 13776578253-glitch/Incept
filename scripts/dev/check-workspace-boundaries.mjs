@@ -8,6 +8,8 @@ const SPECIFIER_PATTERN =
 
 export function workspaceOwner(relativePath) {
   const normalized = relativePath.replaceAll('\\', '/').replace(/^\.\//, '');
+  const syncMatch = normalized.match(/^apps\/sync\/([^/]+)(?:\/|$)/);
+  if (syncMatch) return `apps/sync/${syncMatch[1]}`;
   const match = normalized.match(/^(apps|packages)\/([^/]+)(?:\/|$)/);
   return match ? `${match[1]}/${match[2]}` : null;
 }

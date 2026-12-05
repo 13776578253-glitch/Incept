@@ -25,7 +25,7 @@
     "eyebrow": "DASHBOARD",
     "title": "Token 使用仪表盘",
     "description": "汇总本机会话记录的 Token 用量、来源、已知费用与项目归属；所有区块使用同一自然日范围",
-    "dataSource": "本机会话与 aiusage 缓存",
+    "dataSource": "原生会话与 Sync v2 账本",
     "window": "统计周期",
     "timezone": "UTC+8 (Asia/Singapore)",
     "modeLabel": "口径",
@@ -53,7 +53,7 @@
   "rules": {
     "title": "统计口径与数据可信度说明 (TokLens Metric Rules)",
     "measuredTitle": "实测值 (Measured)",
-    "measuredDesc": "从 CommandCode、Codex、Gemini 原始记录及 aiusage 已索引记录采集；原始文件可用时优先读取原始文件",
+    "measuredDesc": "从各 AI 编程工具原生会话日志与数据库经 Sync v2 采集原始 Token 事实",
     "derivedTitle": "派生值 (Derived)",
     "derivedDesc": "缓存命中率为缓存读取 / 总输入上下文；输出/输入比为全部输出 / 总输入上下文；推理 Token 单独展示，计入输出总量一次",
     "estimatedTitle": "估算与槽位值 (Estimated & Slot —)",

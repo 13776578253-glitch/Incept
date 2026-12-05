@@ -8,8 +8,8 @@ WORKDIR /app
 FROM base AS build
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
 COPY apps/web/package.json apps/web/package.json
-COPY apps/sync-agent/package.json apps/sync-agent/package.json
-COPY apps/sync-gateway/package.json apps/sync-gateway/package.json
+COPY apps/sync/agent/package.json apps/sync/agent/package.json
+COPY apps/sync/gateway/package.json apps/sync/gateway/package.json
 COPY packages/db/package.json packages/db/package.json
 COPY packages/music/package.json packages/music/package.json
 COPY packages/roadmap/package.json packages/roadmap/package.json
@@ -37,7 +37,7 @@ FROM build AS production-dependencies
 RUN cp -a node_modules/.pnpm/@prisma+engines@*/node_modules/@prisma/engines /tmp/incept-prisma-engines \
     && rm -rf /app/node_modules /app/apps/web/node_modules /app/packages/db/node_modules \
        /app/packages/music/node_modules /app/packages/roadmap/node_modules /app/packages/dashboard/node_modules /app/packages/ui/node_modules \
-       /app/apps/sync-agent/node_modules /app/apps/sync-gateway/node_modules \
+       /app/apps/sync/agent/node_modules /app/apps/sync/gateway/node_modules \
     && CI=true pnpm install --prod --offline --frozen-lockfile --ignore-scripts \
     && cp -a /tmp/incept-prisma-engines/. node_modules/.pnpm/@prisma+engines@*/node_modules/@prisma/engines/ \
     && rm -rf /tmp/incept-prisma-engines

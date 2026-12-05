@@ -27,7 +27,7 @@ importers:
         version: link:packages/roadmap
       '@incept/sync-agent':
         specifier: workspace:*
-        version: link:apps/sync-agent
+        version: link:apps/sync/agent
       esbuild:
         specifier: 0.28.1
         version: 0.28.1
@@ -35,21 +35,21 @@ importers:
         specifier: ^5.9.3
         version: 5.9.3
 
-  apps/sync-agent:
+  apps/sync/agent:
     dependencies:
       '@incept/dashboard':
         specifier: workspace:*
-        version: link:../../packages/dashboard
+        version: link:../../../packages/dashboard
     devDependencies:
       esbuild:
         specifier: 0.28.1
         version: 0.28.1
 
-  apps/sync-gateway:
+  apps/sync/gateway:
     dependencies:
       '@incept/dashboard':
         specifier: workspace:*
-        version: link:../../packages/dashboard
+        version: link:../../../packages/dashboard
       next:
         specifier: 16.4.3
         version: 16.4.3(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
@@ -108,7 +108,7 @@ importers:
     devDependencies:
       '@incept/sync-agent':
         specifier: workspace:*
-        version: link:../sync-agent
+        version: link:../sync/agent
       '@tailwindcss/postcss':
         specifier: ^4
         version: 4.2.4
@@ -157,9 +157,6 @@ importers:
 
   packages/dashboard:
     dependencies:
-      ccusage:
-        specifier: 20.0.30
-        version: 20.0.30
       server-only:
         specifier: 0.0.1
         version: 0.0.1
@@ -486,36 +483,6 @@ packages:
   '@bramus/specificity@2.4.2':
     resolution: {integrity: sha512-ctxtJ/eA+t+6q2++vj5j7FYX3nRu311q1wfYH3xjlLOsczhlhxAg2FWNUXhpGvAw3BWo1xBcvOV6/YLc2r5FJw==}
     hasBin: true
-
-  '@ccusage/ccusage-darwin-arm64@20.0.30':
-    resolution: {integrity: sha512-94BclLNnV8kSLZIyAfa1+YtiHkG3T2wI65fkhOiE2WNgZLSncQzvk6IbUzOZ66yF/ocP/9eTCviN/UD0Y+F0QA==}
-    cpu: [arm64]
-    os: [darwin]
-
-  '@ccusage/ccusage-darwin-x64@20.0.30':
-    resolution: {integrity: sha512-Zl3loU55ZNd3QkiRRCeYQC1E04o77IUl5VJ4oTjlwD7+KVtj6y3nkCnkdijucnspr1YGeG9NkhvQ8oFMJs5x1Q==}
-    cpu: [x64]
-    os: [darwin]
-
-  '@ccusage/ccusage-linux-arm64@20.0.30':
-    resolution: {integrity: sha512-/Pt/vEgjTfEukXecCSpet/9GVt7FVmBXZEvIQV6at6DYaS+R0StgTzYaHubivMLeCYlMneO/G0zes8XyP6lHvQ==}
-    cpu: [arm64]
-    os: [linux]
-
-  '@ccusage/ccusage-linux-x64@20.0.30':
-    resolution: {integrity: sha512-25AiIicPDg3eSX0Ykv8CQUNsaGHXBwm0RSFYH5Oav9HYb9dSUxRaLbQhP8syZKA3qwtXJDcHaikvt7EWifO+1Q==}
-    cpu: [x64]
-    os: [linux]
-
-  '@ccusage/ccusage-win32-arm64@20.0.30':
-    resolution: {integrity: sha512-SQWyvj5bQQhUnpZjZ5YrTXy67rZ6+FH6FYZbZBhrbK96qI496mC5VI6nnHBy7uBZY7WPGJpL/b1hZ08JCLnEcQ==}
-    cpu: [arm64]
-    os: [win32]
-
-  '@ccusage/ccusage-win32-x64@20.0.30':
-    resolution: {integrity: sha512-9mzdQmz22P1TgC8F25pC6/pqM9vqCs5cVXSUtf6+VnhxOd0IV4NP8/HUuGUR+fhCvbuirUeTlRbWXGFRxqXnTw==}
-    cpu: [x64]
-    os: [win32]
 
   '@csstools/color-helpers@6.1.1':
     resolution: {integrity: sha512-gLNsunvwf3mCi5u5o46/Z/JcJMnhbHSaZ69rkgPzNM3J4s8hWwpPUQB6/tt0EDFyCiWzxANlx+2LJwpYj4zS1w==}
@@ -2001,10 +1968,6 @@ packages:
 
   ccount@2.0.1:
     resolution: {integrity: sha512-eyrF0jiFpY+3drT6383f1qhkbGsLSifNAjA61IUjZjmLCWjItY6LB9ft9YhoDgwfmclB2zhu51Lc7+95b8NRAg==}
-
-  ccusage@20.0.30:
-    resolution: {integrity: sha512-JnWnY/Bcm/ij3QyShIDGgKsxAaRcsuBEn6lTvneUCe5SDuMmXkVfIs47URCuqI77H/76gHqV2qv8CZ5mXOgqpA==}
-    hasBin: true
 
   chai@6.2.2:
     resolution: {integrity: sha512-NUPRluOfOiTKBKvWPtSD4PhFvWCqOi0BGStNWs57X9js7XGTprSmFoz5F0tWhR4WPjNeR9jXqdC7/UpSJTnlRg==}
@@ -3965,24 +3928,6 @@ snapshots:
     dependencies:
       css-tree: 3.2.1
 
-  '@ccusage/ccusage-darwin-arm64@20.0.30':
-    optional: true
-
-  '@ccusage/ccusage-darwin-x64@20.0.30':
-    optional: true
-
-  '@ccusage/ccusage-linux-arm64@20.0.30':
-    optional: true
-
-  '@ccusage/ccusage-linux-x64@20.0.30':
-    optional: true
-
-  '@ccusage/ccusage-win32-arm64@20.0.30':
-    optional: true
-
-  '@ccusage/ccusage-win32-x64@20.0.30':
-    optional: true
-
   '@csstools/color-helpers@6.1.1': {}
 
   '@csstools/css-calc@3.4.0(@csstools/css-parser-algorithms@4.0.0(@csstools/css-tokenizer@4.0.0))(@csstools/css-tokenizer@4.0.0)':
@@ -5159,15 +5104,6 @@ snapshots:
   caniuse-lite@1.0.30001819: {}
 
   ccount@2.0.1: {}
-
-  ccusage@20.0.30:
-    optionalDependencies:
-      '@ccusage/ccusage-darwin-arm64': 20.0.30
-      '@ccusage/ccusage-darwin-x64': 20.0.30
-      '@ccusage/ccusage-linux-arm64': 20.0.30
-      '@ccusage/ccusage-linux-x64': 20.0.30
-      '@ccusage/ccusage-win32-arm64': 20.0.30
-      '@ccusage/ccusage-win32-x64': 20.0.30
 
   chai@6.2.2: {}
 

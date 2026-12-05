@@ -8,13 +8,12 @@ import { decodeHarnessZstd } from '../adapters/local/collectors/harness-zstd';
 import { collectCommandCodeEvents } from '../adapters/local/collectors/commandcode';
 import { COMMANDCODE_REQUEST_SUFFIX } from '../adapters/local/collectors/commandcode-requests';
 import { reconcileIndependentUsage } from '../adapters/local/collectors/independent-usage';
-import { collectAiusageAndRawAgentEvents } from '../adapters/local/collectors/agents';
+import { collectNativeAgentEvents } from '../adapters/local/collectors/agents';
 import { kimiCodeEvidence, kimiCodeSessions } from '../adapters/local/collectors/kimi-code';
-import { normalizeFile } from '../adapters/local/collectors/common';
+import { fileUpdatedAt, normalizeFile } from '../adapters/local/collectors/common';
 import { isCodexAutoReviewModel } from '../adapters/local/collectors/codex-purpose';
 import { hash, nativeEventId } from '../adapters/local/imports/identity';
 import { canonicalTransferId } from '../adapters/local/imports/matching';
-import type { UnitPricing } from '../adapters/local/types';
 import { normalizeCodexRecords } from './codex-normalize';
 import {
   SYNC_LIMITS,
@@ -102,6 +101,7 @@ export type CaptureResult = {
   captures: Capture[];
   issues: string[];
   isolations?: SessionIsolation[];
+  deferredScopes?: Array<{ source: TransferSource; sessionId: string }>;
   requestUsageGaps?: RequestUsageGap[];
   reportedUsageBuckets?: ReportedUsageBucket[];
   observedIndependentRequests?: number;
@@ -133,7 +133,6 @@ const SOURCE_ROOTS: Record<string, readonly string[]> = {
   opencode: ['.local/share/opencode'],
   zcode: ['.zcode/cli/db'],
   deepseekHarness: ['.dsh/sessions'],
-  aiusage: ['.aiusage'],
 };
 
 const USAGE_COUNTERS = new Set([
@@ -171,10 +170,10 @@ const COLLECTOR_ERROR_PATTERNS: ReadonlyArray<[string, RegExp]> = [
   ['zcode', /zcode/i],
   ['deepseekHarness', /harness/i],
   ['kimiCode', /^kimiCode:/],
-  ['aiusage', /indexed|aiusage/i],
 ];
 
 const IDENTITY_DRIFT_SOURCES = new Set(['codex', 'claudeCode', 'geminiCli', 'deepseekHarness']);
+const ANTIGRAVITY_QUIET_MS = 60_000;
 const ZERO_DIGEST = '0'.repeat(64);
 
 function encodeBinary(value: unknown): unknown {
@@ -189,7 +188,7 @@ function quoteSqlIdent(name: string): string {
 
 function collectInventory(home: string, allowed: TransferSource[]): InventoryItem[] {
   const native = Object.entries(SOURCE_ROOTS)
-    .filter(([source]) => source === 'aiusage' || allowed.includes(source as TransferSource))
+    .filter(([source]) => allowed.includes(source as TransferSource))
     .flatMap(([source, dirs]) =>
       dirs.flatMap(dir => {
         const fullDir = join(home, dir);
@@ -203,7 +202,6 @@ function collectInventory(home: string, allowed: TransferSource[]): InventoryIte
       }),
     )
     .filter(item => {
-      if (item.source === 'aiusage') return item.locator.endsWith('cache.db');
       if (item.source === 'antigravity') return item.locator.endsWith('.db');
       return /\.(jsonl|json|db|sqlite|jsonl\.zst|jsonl\.zstd)$/.test(item.locator);
     });
@@ -308,17 +306,9 @@ function readSqliteProofRows(
       const envelopes: string[] = [];
 
       for (const raw of db.prepare(`SELECT * FROM ${quoteSqlIdent(name)} ORDER BY rowid`).iterate()) {
-        if (scope) {
-          if (reader === 'aiusage') {
-            const tool = String(raw.tool ?? '').toLowerCase();
-            const mappedSource = tool === 'claude' ? 'claudeCode' : tool === 'gemini' ? 'geminiCli' : tool;
-            if (name !== 'records' || String(raw.session_id) !== scope.sessionId || mappedSource !== scope.source) {
-              continue;
-            }
-          } else if (scope.source === 'opencode' || scope.source === 'zcode') {
-            const rowSession = name === 'session' ? String(raw.id) : String(raw.session_id);
-            if (rowSession !== scope.sessionId) continue;
-          }
+        if (scope && (scope.source === 'opencode' || scope.source === 'zcode')) {
+          const rowSession = name === 'session' ? String(raw.id) : String(raw.session_id);
+          if (rowSession !== scope.sessionId) continue;
         }
         if (scope?.source === 'zcode' && name === 'model_usage' && raw.status === 'running') {
           throw new Error('RUNNING_USAGE');
@@ -614,6 +604,7 @@ export async function captureHome(
   const issues: string[] = [];
   const failed = new Set<string>();
   const isolations: SessionIsolation[] = [];
+  const deferredScopes: Array<{ source: TransferSource; sessionId: string }> = [];
   let bytes = 0;
   let snapshotBytes = 0;
 
@@ -625,9 +616,16 @@ export async function captureHome(
   const inventoryLocators = new Set(list.map(item => item.locator));
 
   for (const item of list) {
-    if (item.source !== 'aiusage' && !allowed.includes(item.source as TransferSource)) continue;
+    if (!allowed.includes(item.source as TransferSource)) continue;
     try {
       const input = join(home, item.locator);
+      if (item.source === 'antigravity') {
+        const updatedAtMs = fileUpdatedAt(input);
+        if (updatedAtMs > 0 && Date.now() - updatedAtMs < ANTIGRAVITY_QUIET_MS) {
+          deferredScopes.push({ source: 'antigravity', sessionId: basename(item.locator, '.db') });
+          continue;
+        }
+      }
       const stat = lstatSync(input);
       const isDatabase = /\.(db|sqlite)$/.test(input);
       if (
@@ -717,10 +715,6 @@ export async function captureHome(
         console.error('CAPTURE_FILE_FAILED', item.locator, String(error));
       }
       rmSync(join(snapshot, item.locator), { force: true });
-      if (item.source === 'aiusage') {
-        failed.add(item.source);
-        continue;
-      }
       const locatorHash = hash(item.locator);
       const related = parents.filter(
         parent =>
@@ -745,10 +739,9 @@ export async function captureHome(
     }
   }
 
-  // Server is the sole pricing authority; clients never read local pricing files.
-  const emptyPricing = new Map<string, UnitPricing>();
-  const cc = collectCommandCodeEvents(snapshot, emptyPricing);
-  const agents = collectAiusageAndRawAgentEvents(snapshot, emptyPricing, {
+  // Server is the sole pricing authority; native collectors emit pure token facts.
+  const cc = collectCommandCodeEvents(snapshot);
+  const agents = collectNativeAgentEvents(snapshot, {
     autoReviewSessions: options.autoReviewSessions,
   });
   const commandFiles = new Set(cc.events.flatMap(row => (row.sourceFile ? [normalizeFile(row.sourceFile)] : [])));
@@ -863,7 +856,7 @@ export async function captureHome(
   for (let group of groups.values()) {
     const source = group[0].sourceId as TransferSource;
     const sessionId = group[0].sessionId;
-    const reader = group.some(row => agents.fallbackEvents.includes(row)) ? 'aiusage' : source;
+    const reader: TransferSource = source;
     const stream = group[0].requestKind ? INDEPENDENT_REQUEST_STREAM : undefined;
 
     const sameScope = (parent: ParentCapture) =>
@@ -885,7 +878,7 @@ export async function captureHome(
     }
 
     let recoveryAfterTimestampMs: number | undefined;
-    if (failed.has(source) || (reader === 'aiusage' && failed.has('aiusage'))) {
+    if (failed.has(source)) {
       issues.push(`${source}:COLLECTOR_INCOMPLETE`);
       continue;
     }
@@ -988,9 +981,7 @@ export async function captureHome(
           .map(normalizeFile),
       );
       const selected = files.filter(file =>
-        reader === 'aiusage'
-          ? file.source === 'aiusage'
-          : file.source === source && referenced.has(normalizeFile(file.path)),
+        file.source === source && referenced.has(normalizeFile(file.path)),
       );
       if (!selected.length) throw new Error('MISSING_ORIGIN');
 
@@ -1065,7 +1056,7 @@ export async function captureHome(
               output: total.output_tokens ?? 0,
               reasoning: total.reasoning_output_tokens ?? 0,
             };
-          } else if (reader !== 'aiusage' && raw.eventId && commandHasIds) {
+          } else if (raw.eventId && commandHasIds) {
             record.nativeKey = { source, keyHash: hash(raw.eventId) };
           }
 
@@ -1158,7 +1149,10 @@ export async function captureHome(
       validateCaptureProtocol(capture, parent);
       captures.push(capture);
     } catch (error) {
-      if (error instanceof Error && error.message === 'RUNNING_USAGE') continue;
+      if (error instanceof Error && error.message === 'RUNNING_USAGE') {
+        deferredScopes.push({ source, sessionId });
+        continue;
+      }
       if (process.env.INCEPT_CAPTURE_DEBUG) {
         console.error('CAPTURE_GROUP_FAILED', source, sessionId, error instanceof Error ? error.stack : String(error));
       }
@@ -1186,6 +1180,7 @@ export async function captureHome(
     captures,
     issues: [...new Set(issues)],
     isolations,
+    ...(deferredScopes.length ? { deferredScopes } : {}),
     requestUsageGaps: independent.gaps,
     reportedUsageBuckets: independent.reportedBuckets,
     observedIndependentRequests: independent.events.length,

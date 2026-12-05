@@ -1,12 +1,12 @@
 import 'server-only';
 import { readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import type { RawUsageEvent, UnitPricing } from '../types';
+import type { RawUsageEvent } from '../types';
 import { walkFiles } from '../files';
 import { emptyCollection, fileUpdatedAt, markCovered, usageEvent } from './common';
 import { hash } from '../imports/identity';
 
-export function collectClaudeEvents(home: string, pricing: Map<string, UnitPricing>) {
+export function collectClaudeEvents(home: string) {
   const result = emptyCollection(), requests = new Map<string, RawUsageEvent>();
   const blocked = new Set<string>();
   for (const file of walkFiles(join(home, '.claude', 'projects'), path => path.endsWith('.jsonl'),
@@ -34,7 +34,7 @@ export function collectClaudeEvents(home: string, pricing: Map<string, UnitPrici
           const event = usageEvent({ sourceId: 'claudeCode', sourceLabel: 'Claude Code', sourceFile: file,
             sessionId, modelName: msg.model, timestampMs, cwd: row.cwd, recordedCost: row.costUSD,
             inputTokens: Number(tokens.input_tokens ?? 0), outputTokens: Number(tokens.output_tokens ?? 0),
-            cacheReadTokens: Number(tokens.cache_read_input_tokens ?? 0), cacheCreationTokens: Number(tokens.cache_creation_input_tokens ?? 0) }, pricing);
+            cacheReadTokens: Number(tokens.cache_read_input_tokens ?? 0), cacheCreationTokens: Number(tokens.cache_creation_input_tokens ?? 0) });
           const key = sessionId + ':' + (msg.id ? [row.requestId ?? '', msg.id].join(':') : basename(file) + ':' + index);
           if (msg.id) event.eventId = hash(['claudeCode', sessionId, row.requestId ?? '', msg.id]);
           const previous = fileEvents.get(key);

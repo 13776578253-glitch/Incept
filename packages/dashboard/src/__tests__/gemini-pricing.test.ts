@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { loadLocalPricingMap, lookupPricing } from '../adapters/local/pricing';
 import { canonicalModelName, readLocalOverrides } from '../adapters/local/overrides';
-import { usageEvent } from '../adapters/local/collectors/common';
+import { priceLocalUsageEvent, usageEvent } from '../adapters/local/collectors/common';
 import { summarizeUsageEvents } from '../adapters/local/aggregation/summarize';
 
 const variants = ['gemini-3.8-flash-exp-a', 'gemini-3.8-flash-n', 'gemini-3.8-flash-tiered'];
@@ -37,11 +37,11 @@ describe('Gemini grey-model pricing without identity aliases', () => {
     try {
       const pricing = new Map([['gemini-3.8-flash', price]]);
       const at = Date.parse('2026-10-13T04:00:00Z');
-      const events = variants.map(modelName => usageEvent({
+      const events = variants.map(modelName => priceLocalUsageEvent(usageEvent({
         sourceId: 'antigravity', sourceLabel: 'Antigravity', sessionId: modelName,
         modelName, timestampMs: at, inputTokens: 1_000_000, outputTokens: 2_000_000,
         reasoningTokens: 500_000, cacheReadTokens: 10_000_000, cacheCreationTokens: 200_000,
-      }, pricing));
+      }), pricing));
       for (const event of events) {
         expect(event.cost).toBeCloseTo(7.3);
         expect(event.missingPricing).toBe(false);
