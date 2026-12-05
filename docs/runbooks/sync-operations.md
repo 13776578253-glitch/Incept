@@ -25,12 +25,6 @@ sh deployment/compose.sh --profile sync stop app sync-gateway
 sh deployment/compose.sh run --rm --no-deps --entrypoint node app \
   packages/dashboard/dist/sync-maintenance.mjs maintain \
   --owner-confirm=I_AM_THE_OWNER --reason=OWNER_APPROVED_MAINTENANCE
-
-# 一次性 V1 历史导入库迁移或离线比对（显式传入 --legacy=<absPath>，不再读取 INCEPT_DASHBOARD_IMPORTS_FILE）
-sh deployment/compose.sh run --rm --no-deps --entrypoint node app \
-  packages/dashboard/dist/sync-maintenance.mjs migrate-v1 \
-  --legacy=/data/dashboard/dashboard-imports.db \
-  --owner-confirm=I_AM_THE_OWNER --reason=OWNER_APPROVED_V1_MIGRATION
 ```
 
 > 本地覆盖配置固定读取 `$INCEPT_DASHBOARD_HOME/overrides.json`（生产容器内即 `/data/dashboard/overrides.json`）；历史覆盖文件若曾位于自定义路径，升级前需迁至该路径。
