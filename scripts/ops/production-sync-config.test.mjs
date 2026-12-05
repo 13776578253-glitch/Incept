@@ -14,9 +14,77 @@ test('sync defaults are disabled and activation requires an explicit database an
   assert.doesNotThrow(()=>validateSyncConfiguration({...env,INCEPT_SYNC_DEVICE_ALLOWLIST:'00000000-0000-4000-8000-000000000001'}));
   assert.doesNotThrow(()=>validateSyncConfiguration({...env,INCEPT_SYNC_DEVICE_ALLOWLIST:'00000000-0000-4000-8000-000000000001,00000000-0000-4000-8000-000000000002'}));
   assert.throws(()=>validateSyncConfiguration({...env,INCEPT_SYNC_DATABASE_FILE:'relative.db'}),/SYNC_DATABASE_REQUIRED/);
-  assert.throws(()=>validateSyncConfiguration({INCEPT_SYNC_ENABLED:'0',INCEPT_SYNC_DATABASE_FILE:''}),/SYNC_DATABASE_REQUIRED/);
+  assert.throws(()=>validateSyncConfiguration({INCEPT_SYNC_ENABLED:'1',INCEPT_SYNC_DATABASE_FILE:''}),/SYNC_DATABASE_REQUIRED/);
+  assert.throws(()=>validateSyncConfiguration({INCEPT_SYNC_ENABLED:'1'}),/SYNC_DATABASE_REQUIRED/);
+  assert.doesNotThrow(()=>validateSyncConfiguration({INCEPT_SYNC_ENABLED:'0',INCEPT_SYNC_DATABASE_FILE:''}));
+  assert.doesNotThrow(()=>validateSyncConfiguration({INCEPT_SYNC_ENABLED:'0',INCEPT_SYNC_DATABASE_FILE:'   '}));
   assert.throws(()=>validateSyncConfiguration({INCEPT_SYNC_ENABLED:'0',INCEPT_SYNC_DATABASE_FILE:'relative.db'}),/SYNC_DATABASE_REQUIRED/);
   assert.doesNotThrow(()=>validateSyncConfiguration({INCEPT_SYNC_ENABLED:'0',INCEPT_SYNC_DATABASE_FILE:env.INCEPT_SYNC_DATABASE_FILE}));
+});
+
+test('startup matrix: fresh install without DB allows boot, active sync without DB fails, write-stop enforces watermark',()=>{
+  const directory=mkdtempSync(join(tmpdir(),'incept-startup-matrix-'));
+  try{
+    const dbPath=join(directory,'v2.db');
+    const watermarkPath=join(directory,'ledger-watermark.json');
+
+    // 1. Fresh install, Sync disabled, empty/unset DB path (exact Compose default) -> allowed
+    for(const freshEnv of [
+      {INCEPT_SYNC_ENABLED:'0'},
+      {INCEPT_SYNC_ENABLED:'0',INCEPT_SYNC_DATABASE_FILE:''},
+      {INCEPT_SYNC_ENABLED:'0',INCEPT_SYNC_DATABASE_FILE:'  '},
+    ]){
+      assert.doesNotThrow(()=>validateSyncConfiguration(freshEnv));
+      assert.doesNotThrow(()=>validateAuthoritativeLedgerGate(freshEnv));
+    }
+
+    // 2. Sync writes enabled without DB path -> rejected
+    for(const missingDbEnv of [
+      {INCEPT_SYNC_ENABLED:'1',INCEPT_SYNC_DEVICE_ALLOWLIST:'00000000-0000-4000-8000-000000000001'},
+      {INCEPT_SYNC_ENABLED:'1',INCEPT_SYNC_DATABASE_FILE:'',INCEPT_SYNC_DEVICE_ALLOWLIST:'00000000-0000-4000-8000-000000000001'},
+    ]){
+      assert.throws(()=>validateSyncConfiguration(missingDbEnv),/SYNC_DATABASE_REQUIRED/);
+      assert.throws(()=>validateAuthoritativeLedgerGate(missingDbEnv),/SYNC_DATABASE_NOT_CONFIGURED/);
+    }
+
+    // Prepare real V2 ledger + watermark for write-stop scenarios
+    const db=new DatabaseSync(dbPath);
+    db.exec(`
+      CREATE TABLE sync_meta (id INTEGER PRIMARY KEY, data_revision INTEGER NOT NULL);
+      CREATE TABLE sync_receipts (batch_id TEXT PRIMARY KEY, payload_hash TEXT NOT NULL);
+      CREATE TABLE sync_scopes (scope_id TEXT PRIMARY KEY, token_total INTEGER NOT NULL);
+      CREATE TABLE sync_current (scope_id TEXT, observation_id TEXT);
+      INSERT INTO sync_meta VALUES(1, 12);
+      INSERT INTO sync_receipts VALUES('b-12', 'h-12');
+      INSERT INTO sync_scopes VALUES('s-1', 500);
+      INSERT INTO sync_current VALUES('s-1', 'o-1');
+    `);
+    db.close();
+    generateLedgerWatermark(dbPath,watermarkPath);
+
+    // 3. Write-stop with intact ledger and watermark -> read-only startup allowed
+    const writeStopEnv={INCEPT_SYNC_ENABLED:'0',INCEPT_SYNC_DATABASE_FILE:dbPath};
+    assert.doesNotThrow(()=>validateSyncConfiguration(writeStopEnv));
+    assert.doesNotThrow(()=>validateAuthoritativeLedgerGate(writeStopEnv));
+
+    // 4. Write-stop with missing DB, missing watermark, or regressed revision -> fail closed
+    assert.throws(()=>validateAuthoritativeLedgerGate({INCEPT_SYNC_ENABLED:'0',INCEPT_SYNC_DATABASE_FILE:join(directory,'absent-dir','v2.db')}),/EXTERNAL_WATERMARK_MISSING/);
+    rmSync(dbPath);
+    assert.throws(()=>validateAuthoritativeLedgerGate(writeStopEnv),/LEDGER_DATABASE_NOT_FOUND/);
+
+    const regressed=new DatabaseSync(dbPath);
+    regressed.exec(`
+      CREATE TABLE sync_meta (id INTEGER PRIMARY KEY, data_revision INTEGER NOT NULL);
+      CREATE TABLE sync_receipts (batch_id TEXT PRIMARY KEY, payload_hash TEXT NOT NULL);
+      CREATE TABLE sync_scopes (scope_id TEXT PRIMARY KEY, token_total INTEGER NOT NULL);
+      CREATE TABLE sync_current (scope_id TEXT, observation_id TEXT);
+      INSERT INTO sync_meta VALUES(1, 5);
+    `);
+    regressed.close();
+    assert.throws(()=>validateAuthoritativeLedgerGate(writeStopEnv),/REVISION_BELOW_WATERMARK/);
+  }finally{
+    rmSync(directory,{recursive:true,force:true});
+  }
 });
 test('remote activation requires an injected secret file and the private Gateway identity',()=>{
   const directory=mkdtempSync(join(tmpdir(),'incept-sync-config-'));

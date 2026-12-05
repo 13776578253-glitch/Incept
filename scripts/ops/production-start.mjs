@@ -23,8 +23,9 @@ function requireConfiguration() {
   if (!process.env.INCEPT_DASHBOARD_CACHE_FILE || !path.isAbsolute(process.env.INCEPT_DASHBOARD_CACHE_FILE)) {
     throw new Error('Configure an absolute INCEPT_DASHBOARD_CACHE_FILE.');
   }
-  if (process.env.INCEPT_SYNC_DATABASE_FILE) {
-    fs.mkdirSync(path.dirname(process.env.INCEPT_SYNC_DATABASE_FILE), { recursive: true, mode: 0o700 });
+  const syncDbFile = (process.env.INCEPT_SYNC_DATABASE_FILE ?? '').trim();
+  if (syncDbFile) {
+    fs.mkdirSync(path.dirname(syncDbFile), { recursive: true, mode: 0o700 });
   }
 }
 

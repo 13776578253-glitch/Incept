@@ -325,3 +325,17 @@ it('runs projection-snapshots on a dedicated read-only worker without blocking c
   }
   expect(snapshots.all?.totals.totalTokens).toBe(200);
 });
+
+it('disables trusted V2 mode when INCEPT_SYNC_DATABASE_FILE is empty or unset (fresh install) and enables it for write-stop with an absolute ledger path', async () => {
+  const { trustedDashboardEnabled } = await import('../adapters/runtime/snapshot-store');
+  vi.stubEnv('INCEPT_SYNC_ENABLED', '0');
+  vi.stubEnv('INCEPT_SYNC_DATABASE_FILE', '');
+  expect(trustedDashboardEnabled()).toBe(false);
+  vi.stubEnv('INCEPT_SYNC_DATABASE_FILE', '   ');
+  expect(trustedDashboardEnabled()).toBe(false);
+  delete process.env.INCEPT_SYNC_DATABASE_FILE;
+  expect(trustedDashboardEnabled()).toBe(false);
+
+  vi.stubEnv('INCEPT_SYNC_DATABASE_FILE', database);
+  expect(trustedDashboardEnabled()).toBe(true);
+});

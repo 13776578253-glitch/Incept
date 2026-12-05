@@ -27,12 +27,16 @@ export function validateSyncConfiguration(env = process.env) {
     throw Error('SYNC_DISABLED_CONFIG_CONFLICT');
   }
 
-  // Trusted V2 Sync (active writes or write-stop read-only mode) requires an explicit absolute V2 ledger DB path.
-  const dbFile = env.INCEPT_SYNC_DATABASE_FILE;
-  if (enabled || dbFile !== undefined) {
+  // Fresh install / sync-disabled deployments may leave INCEPT_SYNC_DATABASE_FILE empty or unset.
+  // When Sync writes are enabled, or when an explicit ledger path is configured (read-only write-stop),
+  // the path must be absolute.
+  const dbFile = (env.INCEPT_SYNC_DATABASE_FILE ?? '').trim();
+  if (enabled) {
     if (!dbFile || !isAbsolute(dbFile)) {
       throw Error('SYNC_DATABASE_REQUIRED');
     }
+  } else if (dbFile && !isAbsolute(dbFile)) {
+    throw Error('SYNC_DATABASE_REQUIRED');
   }
 
   if (!enabled) return;
@@ -85,7 +89,8 @@ export function validateSyncConfiguration(env = process.env) {
 
 export function validateAuthoritativeLedgerGate(env = process.env, watermarkFile) {
   // Enforce ledger integrity & watermark for both active Sync writes AND V2 read-only (write-stop) mode.
-  const dbFile = env.INCEPT_SYNC_DATABASE_FILE;
+  // A fresh install with INCEPT_SYNC_ENABLED=0 and an empty/unset INCEPT_SYNC_DATABASE_FILE skips the gate.
+  const dbFile = (env.INCEPT_SYNC_DATABASE_FILE ?? '').trim();
   if (env.INCEPT_SYNC_ENABLED !== '1' && !dbFile) return;
   if (!dbFile || !isAbsolute(dbFile)) throw Error('SYNC_DATABASE_NOT_CONFIGURED');
   const resolvedWatermark = watermarkFile ? resolve(watermarkFile) : resolve(dbFile, '..', 'ledger-watermark.json');

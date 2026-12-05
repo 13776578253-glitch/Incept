@@ -73,13 +73,13 @@ function scheduleTrustedDashboardRefresh(context: Context) {
 }
 
 export function trustedDashboardEnabled() {
-  const file = process.env.INCEPT_SYNC_DATABASE_FILE;
+  const file = process.env.INCEPT_SYNC_DATABASE_FILE?.trim();
   return Boolean(file && isAbsolute(file));
 }
 export function snapshotContext() {
   const home = resolve(process.env.INCEPT_DASHBOARD_HOME ?? homedir());
   const path = resolve(process.env.INCEPT_DASHBOARD_CACHE_FILE ?? join(home, '.incept', 'dashboard-snapshots.json'));
-  const database = trustedDashboardEnabled() ? resolve(process.env.INCEPT_SYNC_DATABASE_FILE!) : undefined;
+  const database = trustedDashboardEnabled() ? resolve(process.env.INCEPT_SYNC_DATABASE_FILE!.trim()) : undefined;
   const scope = createHash('sha256').update(JSON.stringify(['commandcode-peak-v1', 'hourly-v1', 'view-stamp-v2', PRICING_POLICY_SCOPE, home,
     overridesPath(), ...(database ? ['trusted-v2', database] : [])])).digest('hex');
   return { home, path, scope, key: path + ':' + scope, database };
