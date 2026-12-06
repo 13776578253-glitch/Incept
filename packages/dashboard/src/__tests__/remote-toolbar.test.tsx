@@ -73,31 +73,36 @@ it('hides the registered device name while a single device is bound',()=>{
   expect(document.body.textContent).toContain('同步设备 · 设备在线');
   expect(document.body.textContent).not.toContain('Phase 5');
 });
-it('lists every bound device by name once more than one exists',()=>{
+it('keeps toolbar compact with nameless popover device switcher and anchors update popover to ring button',()=>{
+  const setRemoteDevice = vi.fn();
   render(<NextIntlClientProvider locale="zh" messages={{dashboard:zh}}><DashboardToolbar
     rangePreset="7d" setRangePreset={()=>{}} setSelectedTrendIndex={()=>{}} data={emptyDashboard('7d')}
     isRefreshing={false} refreshError={false} onRefresh={()=>{}} refreshCycle={1} isPollingPaused={false}
     remoteInfo={{remoteEnabled:true,readMode:'v2',intervalMs:300000,devices:[
       {id:'a',name:'Windows DESKTOP-4SPOU3F',online:true},{id:'b',name:'笔记本',online:false}]}}
-    remoteDevice="a" setRemoteDevice={()=>{}} remoteState="idle" refreshInterval={300000}/>
+    remoteDevice="a" setRemoteDevice={setRemoteDevice} remoteState="idle" refreshInterval={300000}/>
   </NextIntlClientProvider>);
-  const select=screen.getByRole('combobox');
-  expect(select.getAttribute('title')).toBe('Windows DESKTOP-4SPOU3F · 设备在线');
-  expect(select.className).toContain('max-w-40');
-  expect(select.className).toContain('sm:max-w-60');
-  expect(select.textContent).toContain('Windows DESKTOP-4SPOU3F · 设备在线');
-  expect(select.textContent).toContain('笔记本 · 设备离线');
+  expect(screen.queryByRole('combobox')).toBeNull();
+  expect(document.body.textContent).not.toContain('DESKTOP-4SPOU3F');
+  expect(document.body.textContent).not.toContain('笔记本');
+
+  const device1 = screen.getByRole('button', { name: '设备 1' });
+  const device2 = screen.getByRole('button', { name: '设备 2' });
+  expect(device1.getAttribute('aria-pressed')).toBe('true');
+  expect(device2.getAttribute('aria-pressed')).toBe('false');
+  fireEvent.click(device2);
+  expect(setRemoteDevice).toHaveBeenCalledWith('b');
+
+  const ringBtn = screen.getByRole('progressbar', { name: zh.page.autoRefresh }).closest('button');
+  expect(ringBtn?.parentElement?.className).toContain('relative');
 
   const css = readFileSync(resolve(process.cwd(), 'src/react/dashboard.css'), 'utf8');
-  const selectRule = css.slice(
-    css.indexOf('select.dashboard-refresh-button {'),
-    css.indexOf('/* A single sync device'),
+  const popoverRule = css.slice(
+    css.indexOf('.dashboard-update-popover {'),
+    css.indexOf('.dashboard-refresh-icon-btn {'),
   );
-  expect(selectRule).toContain('justify-content: space-between;');
-  expect(selectRule).toContain('text-align: left;');
-  expect(selectRule).toContain('text-overflow: ellipsis;');
-  expect(selectRule).toContain('select.dashboard-refresh-button::picker-icon');
-  expect(selectRule).toContain('position: absolute;');
+  expect(popoverRule).toContain('left: 50%;');
+  expect(popoverRule).toContain('translate(-50%, 0)');
 });
 it('splits chart refresh from remote capture and shows separate job and chart revisions',()=>{
   const onRefreshCharts=vi.fn(),onTriggerRemoteSync=vi.fn();

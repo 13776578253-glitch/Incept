@@ -52,19 +52,36 @@ function parseRetryAfterMs(response: Response, fallbackMs = SNAPSHOT_LAG_DEFAULT
   return fallbackMs;
 }
 
+function pickPreferredDevice(
+  devices: RemoteStatus['devices'],
+  currentId: string,
+  pinned: boolean,
+): RemoteStatus['devices'][number] | undefined {
+  const existing = currentId ? devices.find((device) => device.id === currentId) : undefined;
+  if (pinned && existing) return existing;
+  if (existing?.online) return existing;
+  return devices.find((device) => device.online) ?? existing ?? devices[0];
+}
+
 export function useDashboardWindow(initialData: TokenDashboardData, options: { refreshOnMount?: boolean; initialHasSnapshot?: boolean; owner?: boolean; canViewDetails?: boolean; initialValidator?: string; loadRemoteOnMount?: boolean } = {}) {
   const remoteEnabled = !!options.owner && !!initialData.sync?.remote;
   const scope = (options.owner ? 'owner' : options.canViewDetails ? 'pro' : 'public') + (remoteEnabled ? ':remote:' + initialData.sync?.readMode : '');
   const [persistedJob] = useState(() => remoteEnabled ? loadActiveRemoteJob() : null);
   const [remoteInfo, setRemoteInfo] = useState<RemoteStatus | null>(null);
-  const [remoteDevice, setRemoteDevice] = useState(persistedJob?.deviceId ?? '');
+  const [remoteDevice, setRemoteDeviceState] = useState(persistedJob?.deviceId ?? '');
   const [remoteState, setRemoteState] = useState('idle');
   const [isRemoteSyncing, setIsRemoteSyncing] = useState(false);
   const [activeRemoteJobId, setActiveRemoteJobId] = useState(persistedJob?.jobId ?? null);
   const [snapshotLag, setSnapshotLag] = useState<SnapshotLagState | null>(null);
   const remoteInfoRef = useRef<RemoteStatus | null>(null);
   const deviceRef = useRef(remoteDevice);
+  const userPinnedDeviceRef = useRef(!!persistedJob?.deviceId);
   useEffect(() => { deviceRef.current = remoteDevice; }, [remoteDevice]);
+  const setRemoteDevice = useCallback((id: string) => {
+    userPinnedDeviceRef.current = true;
+    deviceRef.current = id;
+    setRemoteDeviceState(id);
+  }, []);
   const activeJobRef = useRef<PersistedRemoteJob | null>(persistedJob);
   const failedDispatchDevice = useRef<string | null>(null);
   const remoteStatusEpoch = useRef(0);
@@ -112,10 +129,10 @@ export function useDashboardWindow(initialData: TokenDashboardData, options: { r
       if (controller.signal.aborted || statusEpoch !== remoteStatusEpoch.current) return;
       remoteInfoRef.current = info;
       setRemoteInfo(info);
-      const nextDevice = info.devices.find(device => device.id === deviceRef.current) ?? info.devices[0];
-      if (!deviceRef.current && nextDevice) {
+      const nextDevice = pickPreferredDevice(info.devices, deviceRef.current, userPinnedDeviceRef.current);
+      if (nextDevice && nextDevice.id !== deviceRef.current) {
         deviceRef.current = nextDevice.id;
-        setRemoteDevice(nextDevice.id);
+        setRemoteDeviceState(nextDevice.id);
       }
       const serverActiveJob = nextDevice?.lastJob && !isTerminalRemoteJobStatus(nextDevice.lastJob.status) && nextDevice.lastJob.id
         ? { jobId: nextDevice.lastJob.id, deviceId: nextDevice.id, startedAt: Date.now() }
@@ -204,11 +221,11 @@ export function useDashboardWindow(initialData: TokenDashboardData, options: { r
     function applyRemoteInfo(info: RemoteStatus, keepCurrentPhase: boolean) {
       remoteInfoRef.current = info;
       setRemoteInfo(info);
-      if (!deviceRef.current && info.devices.length) {
-        deviceRef.current = info.devices[0].id;
-        setRemoteDevice(deviceRef.current);
+      const selected = pickPreferredDevice(info.devices, deviceRef.current, userPinnedDeviceRef.current);
+      if (selected && selected.id !== deviceRef.current) {
+        deviceRef.current = selected.id;
+        setRemoteDeviceState(selected.id);
       }
-      const selected = info.devices.find(device => device.id === deviceRef.current);
       if (selected?.lastJob && !isTerminalRemoteJobStatus(selected.lastJob.status) && selected.lastJob.id && !activeJobRef.current) {
         setTrackedJob({ jobId: selected.lastJob.id, deviceId: selected.id, startedAt: Date.now() });
         setRemoteState('still_syncing');

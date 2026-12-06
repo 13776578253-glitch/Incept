@@ -655,7 +655,7 @@ details[open] > .dashboard-disclosure-summary::before { rotate: 0deg; color: var
 .dashboard-update-popover {
   position: absolute;
   top: calc(100% + 8px);
-  right: 0;
+  left: 50%;
   z-index: 45;
   width: max-content;
   max-width: min(240px, calc(100vw - 32px));
@@ -667,7 +667,7 @@ details[open] > .dashboard-disclosure-summary::before { rotate: 0deg; color: var
   box-shadow: var(--shadow-nav-dropdown, 0 8px 24px rgba(15, 23, 42, 0.08));
   opacity: 0;
   pointer-events: none;
-  transform: translateY(-3px);
+  transform: translate(-50%, -3px);
   transition: opacity .15s ease, transform .15s ease;
 }
 
@@ -675,7 +675,7 @@ details[open] > .dashboard-disclosure-summary::before { rotate: 0deg; color: var
 .group:focus-within > .dashboard-update-popover {
   opacity: 1;
   pointer-events: auto;
-  transform: translateY(0);
+  transform: translate(-50%, 0);
 }
 
 .dashboard-refresh-icon-btn {

@@ -73,11 +73,10 @@ export function DashboardToolbar({
 }: DashboardToolbarProps) {
   const t = useTranslations('dashboard');
   const canUpload = remoteAvailable ?? Boolean(remoteInfo);
-  const selectedDevice = remoteInfo?.devices.find((d) => d.id === remoteDevice);
-  const titleDevice = selectedDevice ?? remoteInfo?.devices[0];
-  const selectedDeviceTitle = titleDevice
-    ? `${titleDevice.name} · ${t(titleDevice.online ? 'remote.online' : 'remote.offline')}`
-    : undefined;
+  const selectedDevice =
+    remoteInfo?.devices.find((d) => d.id === remoteDevice) ??
+    remoteInfo?.devices.find((d) => d.online) ??
+    remoteInfo?.devices[0];
   const lastJob = selectedDevice?.lastJob;
   const job = (activeRemoteJobId && lastJob?.id !== activeRemoteJobId) || (remoteState === 'failed' && lastJob?.status !== 'failed')
     ? undefined
@@ -180,7 +179,7 @@ export function DashboardToolbar({
         <div className="relative ml-auto flex max-w-full items-center justify-end gap-2">
           <span role="status" className="sr-only">{chartFailed ? t('page.refreshFailed') : ''}</span>
 
-          <div className="group flex shrink-0 items-center">
+          <div className="group relative flex shrink-0 items-center">
             <button
               type="button"
               aria-label={`${t('page.autoRefreshInterval', { seconds: refreshIntervalSeconds })} · ${updatedTimeLabel}`}
@@ -247,24 +246,7 @@ export function DashboardToolbar({
             </button>
 
             {canUpload ? (
-              <div className="group flex min-w-0 items-center gap-2">
-                {remoteInfo && remoteInfo.devices.length > 1 ? (
-                  <select
-                    aria-label={t('remote.device')}
-                    title={selectedDeviceTitle}
-                    className="dashboard-refresh-button min-w-0 max-w-40 truncate sm:max-w-60"
-                    value={remoteDevice}
-                    disabled={remoteBusy}
-                    onChange={(e) => setRemoteDevice?.(e.target.value)}
-                  >
-                    {remoteInfo.devices.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.name} · {t(d.online ? 'remote.online' : 'remote.offline')}
-                      </option>
-                    ))}
-                  </select>
-                ) : null}
-
+              <div className="group relative flex min-w-0 items-center gap-2">
                 <button
                   type="button"
                   aria-label={remoteActionLabel}
@@ -289,6 +271,41 @@ export function DashboardToolbar({
                     </span>
                     <span className="truncate text-right text-[var(--color-text-soft)]" title={refreshState}>{refreshState}</span>
                   </div>
+                  {remoteInfo && remoteInfo.devices.length > 1 ? (
+                    <div
+                      role="group"
+                      aria-label={t('remote.device')}
+                      className="flex flex-wrap items-center gap-1 border-b border-[var(--color-border-faint)] pb-1.5"
+                    >
+                      {remoteInfo.devices.map((device, index) => {
+                        const active = device.id === selectedDevice?.id;
+                        return (
+                          <button
+                            key={device.id}
+                            type="button"
+                            aria-pressed={active}
+                            disabled={remoteBusy}
+                            onClick={() => setRemoteDevice?.(device.id)}
+                            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2 py-0.5 text-[0.65rem] font-medium transition-colors disabled:cursor-default disabled:opacity-50 ${
+                              active
+                                ? 'border-[var(--color-border-strong,var(--color-border))] bg-[var(--color-row-bg)] text-[var(--color-text)]'
+                                : 'border-transparent text-[var(--color-text-muted)] hover:bg-[var(--color-row-bg)] hover:text-[var(--color-text)]'
+                            }`}
+                          >
+                            <span
+                              aria-hidden="true"
+                              className={`size-1.5 shrink-0 rounded-full ${
+                                device.online
+                                  ? 'bg-[var(--badge-emerald-dot)]'
+                                  : 'bg-[var(--color-text-soft)] opacity-60'
+                              }`}
+                            />
+                            <span>{t('remote.deviceSlot', { index: index + 1 })}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : null}
                   <div className="flex items-baseline justify-between gap-4">
                     <span className="shrink-0 whitespace-nowrap">{t('remote.collected')} </span>
                     <span className="text-right font-mono text-[var(--color-text)]">

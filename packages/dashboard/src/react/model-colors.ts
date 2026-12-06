@@ -12,6 +12,10 @@ export const MODEL_COLORS = [
 export const CHART_MUTED_COLOR = 'var(--chart-muted, var(--color-nav-muted))';
 export const CHART_TOTAL_COLOR = 'var(--chart-total, #334155)';
 export const CHART_TOTAL_LINE_COLOR = 'var(--chart-total-line, #0ea5e9)';
+export const CHART_COST_BAR_COLOR =
+  'var(--chart-cost-bar, color-mix(in oklab, var(--color-accent, #64748b) 72%, var(--color-surface-card, #ffffff)))';
+export const CHART_COST_LINE_COLOR =
+  'var(--chart-cost-line, color-mix(in oklab, var(--color-accent, #0f172a) 68%, var(--color-text, #0f172a)))';
 
 export const TOKEN_TYPE_COLORS = {
   input: 'var(--chart-token-input, var(--chart-3, var(--badge-indigo-dot)))',

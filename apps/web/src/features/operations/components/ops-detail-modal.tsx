@@ -174,7 +174,7 @@ export function OpsDetailModal({
         className="flex h-[min(640px,86vh)] w-[min(920px,94vw)] flex-col overflow-hidden rounded-[18px] border border-[var(--color-border-strong)] bg-[var(--color-bg)] shadow-[var(--shadow-nav-dropdown)] md:flex-row lg:h-[min(700px,86vh)] lg:w-[min(1060px,90vw)] xl:h-[min(780px,88vh)] xl:w-[min(1200px,88vw)] 2xl:h-[min(830px,88vh)] 2xl:w-[min(1300px,84vw)]"
       >
         {/* Left Navigation Rail (Desktop) */}
-        <aside className="hidden w-[192px] shrink-0 flex-col justify-between border-r border-[var(--color-border-divider)] bg-[var(--color-surface)] p-4 md:flex xl:w-[204px] xl:p-5">
+        <aside className="hidden w-[216px] shrink-0 flex-col justify-between border-r border-[var(--color-border-divider)] bg-[var(--color-surface)] p-4 md:flex xl:w-[228px] xl:p-5">
           <div className="space-y-5">
             <div className="space-y-1 px-1">
               <div className="flex items-center justify-between gap-2">
@@ -216,12 +216,12 @@ export function OpsDetailModal({
                         : 'text-[var(--color-text-muted)] hover:bg-[var(--color-nav-item-hover)] hover:text-[var(--color-text)]'
                     }`}
                   >
-                    <span className="flex items-center gap-2">
+                    <span className="flex min-w-0 items-center gap-2">
                       <Icon aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={1.75} />
-                      <span>{item.label}</span>
+                      <span className="whitespace-nowrap">{item.label}</span>
                     </span>
                     {item.badge !== undefined && (
-                      <span className="rounded-full bg-[var(--surface-chip-bg)] px-1.5 text-[10px] tabular-nums text-[var(--color-text-muted)]">
+                      <span className="shrink-0 rounded-full bg-[var(--surface-chip-bg)] px-1.5 text-[10px] tabular-nums text-[var(--color-text-muted)]">
                         {item.badge}
                       </span>
                     )}

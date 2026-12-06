@@ -356,5 +356,11 @@ describe('OpsHeaderTrigger', () => {
     });
     expect(screen.queryByText('HOST_TELEMETRY_STALE')).toBeNull();
     expect(screen.queryByText(/Last host sample/)).toBeNull();
+
+    const dialog = screen.getByRole('dialog');
+    const sidebar = dialog.querySelector('aside');
+    expect(sidebar?.className).toContain('w-[216px]');
+    const servicesTab = screen.getByRole('tab', { name: /服务与容器/ });
+    expect(servicesTab.querySelector('.whitespace-nowrap')).not.toBeNull();
   });
 });

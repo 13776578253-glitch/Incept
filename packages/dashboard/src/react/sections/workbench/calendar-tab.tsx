@@ -11,16 +11,14 @@ type CalendarTabProps = {
 };
 
 export function CalendarTab({ ctx, selectedDate }: CalendarTabProps) {
-  const { locale, sortedDaily, isSevenDayWeekly, defaultSpan, onSelectDate } = ctx;
+  const { locale, sortedDaily, defaultSpan, onSelectDate } = ctx;
   const t = useTranslations('dashboard');
 
   return (
     <>
-      {!isSevenDayWeekly ? (
-        <WorkbenchReadoutBar readout={{ kind: 'default', primary: defaultSpan }} />
-      ) : null}
+      <WorkbenchReadoutBar readout={{ kind: 'default', primary: defaultSpan }} />
 
-      <div className={`${isSevenDayWeekly ? 'mt-3.5' : 'mt-2.5'} flex flex-1 min-h-0 flex-col`}>
+      <div className="mt-2.5 flex flex-1 min-h-0 flex-col">
         <CompactCalendarPicker
           points={sortedDaily}
           selectedDate={selectedDate}

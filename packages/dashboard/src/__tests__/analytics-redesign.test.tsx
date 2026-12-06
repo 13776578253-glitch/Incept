@@ -1244,4 +1244,107 @@ describe('dashboard analytics derivation & workbench redesign', () => {
       cafSpy.mockRestore();
     }
   });
+
+  it('keeps Calendar readout bar consistent in 7D Weekly and uses theme-adaptive colors in Ref. Cost', () => {
+    const base = emptyDashboard('7d');
+    const data7d: TokenDashboardData = {
+      ...base,
+      range: '7d',
+      dateRange: { from: '2026-11-30', to: '2026-12-06', activeDays: 2, calendarDays: 7 },
+      totals: {
+        ...base.totals,
+        inputTokens: 300_000,
+        cacheReadTokens: 700_000,
+        outputTokens: 200_000,
+        totalTokens: 1_200_000,
+        cost: 2.5,
+        cacheHitRate: 0.7,
+        sessionCount: 4,
+      },
+      daily: [
+        {
+          ...emptyDayTokens,
+          date: '2026-11-30',
+          inputTokens: 100_000,
+          cacheReadTokens: 300_000,
+          totalTokens: 400_000,
+          cost: 1.0,
+          modelsUsed: ['claude-sonnet'],
+          modelBreakdowns: [
+            {
+              ...emptyDayTokens,
+              modelName: 'claude-sonnet',
+              inputTokens: 100_000,
+              cacheReadTokens: 300_000,
+              totalTokens: 400_000,
+              cost: 1.0,
+            },
+          ],
+        },
+        {
+          ...emptyDayTokens,
+          date: '2026-12-06',
+          inputTokens: 200_000,
+          cacheReadTokens: 400_000,
+          outputTokens: 200_000,
+          totalTokens: 800_000,
+          cost: 1.5,
+          modelsUsed: ['gpt-5'],
+          modelBreakdowns: [
+            {
+              ...emptyDayTokens,
+              modelName: 'gpt-5',
+              inputTokens: 200_000,
+              cacheReadTokens: 400_000,
+              outputTokens: 200_000,
+              totalTokens: 800_000,
+              cost: 1.5,
+            },
+          ],
+        },
+      ],
+      models: [
+        {
+          ...emptyDayTokens,
+          inputTokens: 200_000,
+          cacheReadTokens: 400_000,
+          outputTokens: 200_000,
+          totalTokens: 800_000,
+          cost: 1.5,
+          modelName: 'gpt-5',
+          displayName: 'GPT-5',
+          provider: 'openai',
+          source: 'Codex',
+          shareOfTokens: 800 / 1200,
+          shareOfCost: 0.6,
+          cacheHitRate: 400 / 600,
+          missingPricing: false,
+          slotStatus: 'measured',
+          sessionCount: 2,
+          activeDays: 1,
+        },
+      ],
+    };
+
+    writeDashboardPreferences({
+      modules: { cacheHitRate: true, performance: false, referenceCost: true },
+    });
+    const { container } = render(wrap(<TokenDashboardFeature data={data7d} canImport />));
+
+    // Switch to 7D + Weekly -> Calendar must still show the top readout date span
+    fireEvent.click(screen.getByRole('button', { name: zh.workbench.grainWeek }));
+    fireEvent.click(screen.getByRole('tab', { name: zh.workbench.tabCalendar }));
+    expect(screen.getByText('2026-11-30 — 2026-12-06')).toBeDefined();
+
+    // Switch to Ref. Cost + Daily -> bars & EWMA line use theme-adaptive --chart-cost-* tokens
+    fireEvent.click(screen.getByRole('tab', { name: zh.workbench.tabCost }));
+    fireEvent.click(screen.getByRole('button', { name: zh.workbench.grainDay }));
+    const ewmaBtn = screen.getByRole('button', { name: zh.workbench.costTrendLine });
+    const ewmaSwatch = ewmaBtn.querySelector('span[aria-hidden="true"]') as HTMLElement | null;
+    expect(ewmaSwatch?.style.borderColor).toContain('--chart-cost-line');
+
+    const costBarsHtml = container.innerHTML;
+    expect(costBarsHtml).toContain('--chart-cost-bar');
+    expect(costBarsHtml).not.toContain('--chart-token-cache-write');
+  });
 });
