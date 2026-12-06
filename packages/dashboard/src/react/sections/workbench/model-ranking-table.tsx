@@ -246,10 +246,12 @@ export function ModelRankingTable({
               {isSlot ? (
                 <span className="font-mono text-[var(--color-text-soft)]">—</span>
               ) : (
-                <div className="flex items-center gap-2.5 overflow-hidden">
+                <div className="flex min-w-0 items-center gap-2.5 overflow-hidden">
                   <div
-                    className={`h-2 shrink-0 overflow-hidden rounded-full bg-[var(--surface-recessed-bg,var(--color-row-bg))] transition-[width] duration-300 ease-out ${
-                      performanceExpanded ? 'w-20 lg:w-24 xl:w-28' : 'w-44 lg:w-52 xl:w-60'
+                    className={`h-2 flex-1 overflow-hidden rounded-full bg-[var(--surface-recessed-bg,var(--color-row-bg))] transition-[width] duration-300 ease-out ${
+                      performanceExpanded
+                        ? 'min-w-[48px] max-w-24 xl:max-w-28'
+                        : 'min-w-[68px] max-w-44 lg:max-w-52 xl:max-w-60'
                     }`}
                   >
                     <div
@@ -263,7 +265,7 @@ export function ModelRankingTable({
                   <span className="shrink-0 font-mono text-[0.73rem] font-medium text-[var(--color-text)]">
                     {formatCompactTokens(model.totalTokens)}
                   </span>
-                  <span className="truncate font-mono text-[0.67rem] text-[var(--color-text-muted)]">
+                  <span className="shrink-0 whitespace-nowrap font-mono text-[0.67rem] text-[var(--color-text-muted)]">
                     {formatPercent(model.shareOfTokens)}
                   </span>
                 </div>
@@ -347,8 +349,9 @@ export function ModelRankingTable({
         </div>
       ) : null}
       <div
+        tabIndex={0}
         onScroll={handleScrollReveal}
-        className="dashboard-subtle-scrollbar min-h-0 flex-1 overflow-x-auto overflow-y-visible"
+        className="dashboard-subtle-scrollbar min-h-0 flex-1 overflow-x-auto overflow-y-visible focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-ring-focus,var(--color-accent))]"
       >
         {visibleModels.length === 0 ? (
           <div className="flex h-[260px] flex-col items-center justify-center gap-2.5 text-[0.78rem] text-[var(--color-text-soft)]">
@@ -368,17 +371,21 @@ export function ModelRankingTable({
             ) : null}
           </div>
         ) : (
-          <table className="dashboard-data-table w-full min-w-[860px] table-fixed text-left text-[0.75rem]">
+          <table
+            className={`dashboard-data-table w-full table-fixed text-left text-[0.75rem] ${
+              performanceExpanded ? 'min-w-[1200px]' : 'min-w-[1060px]'
+            }`}
+          >
             <colgroup>
-              <col className="w-[23%]" />
-              <col className="w-[29.5%]" />
-              <col className="w-[6.5%]" />
-              <col className="w-[6%]" />
+              <col className="w-[17.5%]" />
+              <col className="w-[24%]" />
               <col className="w-[7%]" />
-              <col className="w-[5.5%]" />
-              <col className="w-[6%]" />
-              <col className="w-[7.5%]" />
-              <col className="w-[9%]" />
+              <col className="w-[7%]" />
+              <col className="w-[9.5%]" />
+              <col className="w-[9.5%]" />
+              <col className="w-[8.5%]" />
+              <col className="w-[8.5%]" />
+              <col className="w-[8.5%]" />
             </colgroup>
             <thead>
               <tr className="border-b border-[var(--color-border-faint)] text-[0.73rem] font-medium text-[var(--color-text-soft)]">

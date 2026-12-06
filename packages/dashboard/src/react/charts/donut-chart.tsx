@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { formatCompactTokens, formatPercent } from '../formatters';
 
 export type DonutSlice = {
@@ -26,15 +26,57 @@ type DonutChartProps = {
 const RADIUS = 54;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
+function subscribeReducedMotion(onStoreChange: () => void): () => void {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return () => {};
+  }
+  const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  if (typeof mediaQuery.addEventListener === 'function') {
+    mediaQuery.addEventListener('change', onStoreChange);
+    return () => mediaQuery.removeEventListener('change', onStoreChange);
+  }
+  return () => {};
+}
+
+function getReducedMotionSnapshot(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
+
+function getReducedMotionServerSnapshot(): boolean {
+  return false;
+}
+
 export function DonutChart({
   slices,
   centerLabel,
   centerValue,
   emptyLabel,
   ariaLabel,
+  modeTransitionKey,
   formatValue = formatCompactTokens,
 }: DonutChartProps) {
   const [activeId, setActiveId] = useState<string | null>(null);
+  const transitionKey = modeTransitionKey ?? '';
+  const reducedMotion = useSyncExternalStore(
+    subscribeReducedMotion,
+    getReducedMotionSnapshot,
+    getReducedMotionServerSnapshot,
+  );
+  const [animatedKey, setAnimatedKey] = useState<string | null>(null);
+  const arcsReady = reducedMotion || animatedKey === transitionKey;
+
+  useEffect(() => {
+    if (reducedMotion) return;
+    const rafId = window.requestAnimationFrame(() => {
+      setAnimatedKey(transitionKey);
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [reducedMotion, transitionKey]);
+
   const nonZeroSlices = slices.filter((s) => s.value > 0);
   const activeSlice = nonZeroSlices.find((s) => s.id === activeId) ?? null;
 
@@ -61,7 +103,7 @@ export function DonutChart({
       className="flex h-[352px] w-full flex-col items-center gap-5 sm:h-[184px] sm:flex-row sm:items-center"
     >
       <div className="relative size-[148px] shrink-0">
-        <svg viewBox="0 0 148 148" className="size-full -rotate-90">
+        <svg viewBox="0 0 148 148" className="size-full -rotate-90" data-ready={arcsReady ? 'true' : 'false'}>
           <circle
             cx="74"
             cy="74"
@@ -73,6 +115,7 @@ export function DonutChart({
           {arcData.map((arc) => {
             const isDimmed = activeSlice !== null && activeSlice.id !== arc.id;
             const arcGap = arcData.length > 1 && arc.length > 3 ? 1.5 : 0;
+            const targetLength = Math.max(0.5, arc.length - arcGap);
             return (
               <circle
                 key={arc.id}
@@ -82,9 +125,9 @@ export function DonutChart({
                 fill="none"
                 stroke={arc.color}
                 strokeWidth={activeSlice?.id === arc.id ? '19' : '16'}
-                strokeDasharray={`${Math.max(0.5, arc.length - arcGap)} ${CIRCUMFERENCE}`}
-                strokeDashoffset={-arc.offset}
-                className="dashboard-donut-arc cursor-pointer transition-[stroke-dasharray,stroke-dashoffset,stroke-width,opacity] duration-300 ease-out"
+                strokeDasharray={`${arcsReady ? targetLength : 0} ${CIRCUMFERENCE}`}
+                strokeDashoffset={arcsReady ? -arc.offset : 0}
+                className="dashboard-donut-arc cursor-pointer transition-[stroke-dasharray,stroke-dashoffset,stroke-width,opacity] duration-500 ease-out"
                 style={{ opacity: isDimmed ? 0.38 : 1 }}
                 onMouseEnter={() => setActiveId(arc.id)}
                 onMouseLeave={() => setActiveId(null)}

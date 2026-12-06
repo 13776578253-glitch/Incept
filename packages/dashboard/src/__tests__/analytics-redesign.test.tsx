@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DailyUsagePoint, TokenDashboardData } from '../domain';
 import { emptyDashboard } from '../domain';
 import zh from '../messages/zh.json';
@@ -997,5 +997,251 @@ describe('dashboard analytics derivation & workbench redesign', () => {
     fireEvent.click(screen.getByRole('button', { name: zh.workbench.prevDay }));
     expect(container.querySelectorAll('button[data-hour]')).toHaveLength(0);
     expect(screen.getByText(zh.workbench.hourlyReadyDesc)).toBeDefined();
+  });
+
+  it('uses non-overlapping Models table column widths and elastic Usage/Share bars', () => {
+    const base = emptyDashboard('30d');
+    const data: TokenDashboardData = {
+      ...base,
+      dateRange: { from: '2026-11-01', to: '2026-11-30', activeDays: 1, calendarDays: 30 },
+      totals: {
+        ...base.totals,
+        inputTokens: 103_470_000,
+        outputTokens: 4_280_000,
+        cacheReadTokens: 958_840_000,
+        cacheCreationTokens: 12_000_000,
+        reasoningTokens: 3_070_000,
+        totalTokens: 1_081_660_000,
+        cost: 282.18,
+        cacheHitRate: 0.903,
+        sessionCount: 10,
+      },
+      models: [
+        {
+          ...emptyDayTokens,
+          inputTokens: 103_470_000,
+          outputTokens: 4_280_000,
+          cacheReadTokens: 958_840_000,
+          cacheCreationTokens: 12_000_000,
+          reasoningTokens: 3_070_000,
+          totalTokens: 1_081_660_000,
+          cost: 282.18,
+          modelName: 'gemini-4-hydrogen',
+          displayName: 'Gemini 4 Hydrogen',
+          provider: 'gemini',
+          source: 'Antigravity',
+          shareOfTokens: 1,
+          shareOfCost: 1,
+          cacheHitRate: 0.903,
+          missingPricing: false,
+          slotStatus: 'measured',
+          sessionCount: 10,
+          activeDays: 1,
+        },
+      ],
+    };
+
+    const { container } = render(wrap(<TokenDashboardFeature data={data} canImport />));
+    const table = screen.getByRole('table');
+    expect(table.className).toContain('min-w-[1060px]');
+    expect(table.parentElement?.getAttribute('tabindex')).toBe('0');
+
+    const colWidths = Array.from(table.querySelectorAll('colgroup col')).map((col) => {
+      const match = col.className.match(/w-\[([\d.]+)%\]/);
+      return match ? Number(match[1]) : 0;
+    });
+    expect(colWidths).toHaveLength(9);
+    expect(colWidths.reduce((sum, w) => sum + w, 0)).toBeCloseTo(100, 5);
+    for (const metricWidth of colWidths.slice(2)) {
+      expect(metricWidth).toBeGreaterThanOrEqual(7);
+    }
+
+    const row = within(table).getByText('Gemini 4 Hydrogen').closest('tr');
+    const usageCell = row?.querySelectorAll('td')[1];
+    const elasticBarTrack = usageCell?.querySelector('.min-w-\\[68px\\]');
+    expect(elasticBarTrack).not.toBeNull();
+    expect(elasticBarTrack?.className).toContain('flex-1');
+    expect(elasticBarTrack?.className).toContain('max-w-44');
+    const shareLabel = within(usageCell as HTMLElement).getByText('100.0%');
+    expect(shareLabel.className).toContain('shrink-0');
+    expect(container.querySelector('table .w-44.shrink-0')).toBeNull();
+  });
+
+  it('animates 7D weekly Model Trends bars and DonutChart via rAF and respects reduced motion', () => {
+    const base = emptyDashboard('7d');
+    const data7d: TokenDashboardData = {
+      ...base,
+      range: '7d',
+      dateRange: { from: '2026-11-30', to: '2026-12-06', activeDays: 2, calendarDays: 7 },
+      totals: {
+        ...base.totals,
+        inputTokens: 300_000,
+        cacheReadTokens: 700_000,
+        outputTokens: 200_000,
+        totalTokens: 1_200_000,
+        cost: 2.5,
+        cacheHitRate: 0.7,
+        sessionCount: 4,
+      },
+      daily: [
+        {
+          ...emptyDayTokens,
+          date: '2026-11-30',
+          inputTokens: 100_000,
+          cacheReadTokens: 300_000,
+          totalTokens: 400_000,
+          cost: 1.0,
+          modelsUsed: ['claude-sonnet'],
+          modelBreakdowns: [
+            {
+              ...emptyDayTokens,
+              modelName: 'claude-sonnet',
+              inputTokens: 100_000,
+              cacheReadTokens: 300_000,
+              totalTokens: 400_000,
+              cost: 1.0,
+            },
+          ],
+        },
+        {
+          ...emptyDayTokens,
+          date: '2026-12-06',
+          inputTokens: 200_000,
+          cacheReadTokens: 400_000,
+          outputTokens: 200_000,
+          totalTokens: 800_000,
+          cost: 1.5,
+          modelsUsed: ['gpt-5'],
+          modelBreakdowns: [
+            {
+              ...emptyDayTokens,
+              modelName: 'gpt-5',
+              inputTokens: 200_000,
+              cacheReadTokens: 400_000,
+              outputTokens: 200_000,
+              totalTokens: 800_000,
+              cost: 1.5,
+            },
+          ],
+        },
+      ],
+      models: [
+        {
+          ...emptyDayTokens,
+          inputTokens: 200_000,
+          cacheReadTokens: 400_000,
+          outputTokens: 200_000,
+          totalTokens: 800_000,
+          cost: 1.5,
+          modelName: 'gpt-5',
+          displayName: 'GPT-5',
+          provider: 'openai',
+          source: 'Codex',
+          shareOfTokens: 800 / 1200,
+          shareOfCost: 0.6,
+          cacheHitRate: 400 / 600,
+          missingPricing: false,
+          slotStatus: 'measured',
+          sessionCount: 2,
+          activeDays: 1,
+        },
+        {
+          ...emptyDayTokens,
+          inputTokens: 100_000,
+          cacheReadTokens: 300_000,
+          totalTokens: 400_000,
+          cost: 1.0,
+          modelName: 'claude-sonnet',
+          displayName: 'Claude Sonnet',
+          provider: 'claude',
+          source: 'Claude Code',
+          shareOfTokens: 400 / 1200,
+          shareOfCost: 0.4,
+          cacheHitRate: 0.75,
+          missingPricing: false,
+          slotStatus: 'measured',
+          sessionCount: 2,
+          activeDays: 1,
+        },
+      ],
+    };
+
+    const rafQueue: FrameRequestCallback[] = [];
+    const rafSpy = vi
+      .spyOn(window, 'requestAnimationFrame')
+      .mockImplementation((cb: FrameRequestCallback) => {
+        rafQueue.push(cb);
+        return rafQueue.length;
+      });
+    const cafSpy = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {});
+    const flushRaf = () => {
+      act(() => {
+        while (rafQueue.length > 0) {
+          const next = rafQueue.shift();
+          next?.(16);
+        }
+      });
+    };
+
+    try {
+      const { container, unmount } = render(wrap(<TokenDashboardFeature data={data7d} canImport />));
+      fireEvent.click(screen.getByRole('button', { name: zh.workbench.grainWeek }));
+      flushRaf();
+
+      fireEvent.click(screen.getByRole('tab', { name: zh.workbench.tabMigration }));
+      const donutRegion = screen.getByRole('region', { name: zh.workbench.weeklyFamilyTitle });
+      const donutSvg = donutRegion.querySelector('svg');
+      const donutArcs = donutRegion.querySelectorAll('circle.dashboard-donut-arc');
+      expect(donutSvg?.getAttribute('data-ready')).toBe('false');
+      expect(donutArcs.length).toBeGreaterThan(0);
+      expect(donutArcs[0].getAttribute('stroke-dasharray')?.startsWith('0 ')).toBe(true);
+
+      const barFills = container.querySelectorAll('.h-1\\.5 > div');
+      expect(barFills.length).toBeGreaterThan(0);
+      expect((barFills[0] as HTMLElement).style.width).toBe('0%');
+
+      flushRaf();
+      expect(donutSvg?.getAttribute('data-ready')).toBe('true');
+      expect(donutArcs[0].getAttribute('stroke-dasharray')?.startsWith('0 ')).toBe(false);
+      expect(Number.parseFloat((barFills[0] as HTMLElement).style.width)).toBeGreaterThan(0);
+
+      // Switching Family -> Stage Heroes replays both bar and donut sweep-in transitions
+      fireEvent.click(screen.getByRole('button', { name: zh.workbench.migrationByModel }));
+      const heroDonutRegion = screen.getByRole('region', { name: zh.workbench.weeklyHeroTitle });
+      const heroSvg = heroDonutRegion.querySelector('svg');
+      expect(heroSvg?.getAttribute('data-ready')).toBe('false');
+      flushRaf();
+      expect(heroSvg?.getAttribute('data-ready')).toBe('true');
+
+      unmount();
+
+      // Reduced motion renders full donut arcs immediately without waiting for rAF
+      const originalMatchMedia = window.matchMedia;
+      window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+        matches: query === '(prefers-reduced-motion: reduce)',
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      }));
+      try {
+        render(wrap(<TokenDashboardFeature data={data7d} canImport />));
+        fireEvent.click(screen.getByRole('button', { name: zh.workbench.grainWeek }));
+        fireEvent.click(screen.getByRole('tab', { name: zh.workbench.tabMigration }));
+        const reducedRegion = screen.getByRole('region', { name: zh.workbench.weeklyFamilyTitle });
+        const reducedSvg = reducedRegion.querySelector('svg');
+        const reducedArcs = reducedRegion.querySelectorAll('circle.dashboard-donut-arc');
+        expect(reducedSvg?.getAttribute('data-ready')).toBe('true');
+        expect(reducedArcs[0].getAttribute('stroke-dasharray')?.startsWith('0 ')).toBe(false);
+      } finally {
+        window.matchMedia = originalMatchMedia;
+      }
+    } finally {
+      rafSpy.mockRestore();
+      cafSpy.mockRestore();
+    }
   });
 });

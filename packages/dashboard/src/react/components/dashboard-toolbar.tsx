@@ -74,6 +74,10 @@ export function DashboardToolbar({
   const t = useTranslations('dashboard');
   const canUpload = remoteAvailable ?? Boolean(remoteInfo);
   const selectedDevice = remoteInfo?.devices.find((d) => d.id === remoteDevice);
+  const titleDevice = selectedDevice ?? remoteInfo?.devices[0];
+  const selectedDeviceTitle = titleDevice
+    ? `${titleDevice.name} · ${t(titleDevice.online ? 'remote.online' : 'remote.offline')}`
+    : undefined;
   const lastJob = selectedDevice?.lastJob;
   const job = (activeRemoteJobId && lastJob?.id !== activeRemoteJobId) || (remoteState === 'failed' && lastJob?.status !== 'failed')
     ? undefined
@@ -247,7 +251,8 @@ export function DashboardToolbar({
                 {remoteInfo && remoteInfo.devices.length > 1 ? (
                   <select
                     aria-label={t('remote.device')}
-                    className="dashboard-refresh-button min-w-0 max-w-24 truncate sm:max-w-40"
+                    title={selectedDeviceTitle}
+                    className="dashboard-refresh-button min-w-0 max-w-40 truncate sm:max-w-60"
                     value={remoteDevice}
                     disabled={remoteBusy}
                     onChange={(e) => setRemoteDevice?.(e.target.value)}

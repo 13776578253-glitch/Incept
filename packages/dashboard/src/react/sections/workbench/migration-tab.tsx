@@ -19,7 +19,7 @@ import {
   type MigrationMode,
   type WorkbenchTabContext,
 } from './hover-inspector';
-import { WorkbenchReadoutBar } from './workbench-primitives';
+import { AnimatedUsageBarList, WorkbenchReadoutBar } from './workbench-primitives';
 
 type MigrationTabToolbarProps = {
   isSevenDayWeekly: boolean;
@@ -180,37 +180,20 @@ export function MigrationTab({
               {t('workbench.noData')}
             </p>
           ) : (
-            <div className="min-h-0 flex-1 space-y-3 overflow-hidden">
-              {weeklyMigrationSlices.slice(0, 7).map((row) => {
+            <AnimatedUsageBarList
+              key={`weekly-migration-bars-${migrationGroup}`}
+              className="min-h-0 flex-1 space-y-3 overflow-hidden"
+              rows={weeklyMigrationSlices.slice(0, 7).map((row) => {
                 const pct = Math.max(0, Math.min(100, row.share * 100));
-                return (
-                  <div key={row.id} className="space-y-1">
-                    <div className="flex items-center justify-between gap-2 text-[0.74rem] leading-[18px]">
-                      <span className="flex min-w-0 items-center gap-2">
-                        <span
-                          aria-hidden="true"
-                          className="size-2 shrink-0 rounded-full"
-                          style={{ backgroundColor: row.color }}
-                        />
-                        <span className="truncate text-[var(--color-text)]">{row.label}</span>
-                      </span>
-                      <span className="shrink-0 font-mono text-[0.71rem] tabular-nums text-[var(--color-text-muted)]">
-                        {formatCompactTokens(row.value)} ({pct.toFixed(1)}%)
-                      </span>
-                    </div>
-                    <div className="h-1.5 overflow-hidden rounded-full bg-[var(--surface-recessed-bg,var(--color-row-bg))]">
-                      <div
-                        className="h-full rounded-full transition-[width] duration-300 ease-out"
-                        style={{
-                          width: `${Math.max(2, pct)}%`,
-                          backgroundColor: row.color,
-                        }}
-                      />
-                    </div>
-                  </div>
-                );
+                return {
+                  id: row.id,
+                  label: row.label,
+                  color: row.color,
+                  pct,
+                  rightText: `${formatCompactTokens(row.value)} (${pct.toFixed(1)}%)`,
+                };
               })}
-            </div>
+            />
           )}
         </div>
 

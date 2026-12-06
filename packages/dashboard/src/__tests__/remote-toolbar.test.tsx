@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import {readFileSync} from 'node:fs';
+import {resolve} from 'node:path';
 import {cleanup,fireEvent,render,screen} from '@testing-library/react';
 import {NextIntlClientProvider} from 'next-intl';
 import {afterEach,expect,it,vi} from 'vitest';
@@ -76,12 +78,26 @@ it('lists every bound device by name once more than one exists',()=>{
     rangePreset="7d" setRangePreset={()=>{}} setSelectedTrendIndex={()=>{}} data={emptyDashboard('7d')}
     isRefreshing={false} refreshError={false} onRefresh={()=>{}} refreshCycle={1} isPollingPaused={false}
     remoteInfo={{remoteEnabled:true,readMode:'v2',intervalMs:300000,devices:[
-      {id:'a',name:'台式机',online:true},{id:'b',name:'笔记本',online:false}]}}
+      {id:'a',name:'Windows DESKTOP-4SPOU3F',online:true},{id:'b',name:'笔记本',online:false}]}}
     remoteDevice="a" setRemoteDevice={()=>{}} remoteState="idle" refreshInterval={300000}/>
   </NextIntlClientProvider>);
   const select=screen.getByRole('combobox');
-  expect(select.textContent).toContain('台式机 · 设备在线');
+  expect(select.getAttribute('title')).toBe('Windows DESKTOP-4SPOU3F · 设备在线');
+  expect(select.className).toContain('max-w-40');
+  expect(select.className).toContain('sm:max-w-60');
+  expect(select.textContent).toContain('Windows DESKTOP-4SPOU3F · 设备在线');
   expect(select.textContent).toContain('笔记本 · 设备离线');
+
+  const css = readFileSync(resolve(process.cwd(), 'src/react/dashboard.css'), 'utf8');
+  const selectRule = css.slice(
+    css.indexOf('select.dashboard-refresh-button {'),
+    css.indexOf('/* A single sync device'),
+  );
+  expect(selectRule).toContain('justify-content: space-between;');
+  expect(selectRule).toContain('text-align: left;');
+  expect(selectRule).toContain('text-overflow: ellipsis;');
+  expect(selectRule).toContain('select.dashboard-refresh-button::picker-icon');
+  expect(selectRule).toContain('position: absolute;');
 });
 it('splits chart refresh from remote capture and shows separate job and chart revisions',()=>{
   const onRefreshCharts=vi.fn(),onTriggerRemoteSync=vi.fn();

@@ -73,7 +73,16 @@
 select.dashboard-refresh-button {
   appearance: none;
   -webkit-appearance: none;
+  position: relative;
+  display: inline-block;
+  min-width: 0;
+  max-width: 100%;
+  justify-content: space-between;
   padding-right: 34px;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%238b93a1' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6.5 8 10.5 12 6.5'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 12px center;
@@ -90,10 +99,21 @@ select.dashboard-refresh-button:focus-visible {
     appearance: base-select;
   }
   select.dashboard-refresh-button {
-    padding-right: 12px;
+    display: inline-block;
+    padding-right: 30px;
+    line-height: 34px;
+    overflow: hidden;
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     background-image: none;
   }
   select.dashboard-refresh-button::picker-icon {
+    position: absolute;
+    inset-inline-end: 12px;
+    inset-block-start: 50%;
+    translate: 0 -50%;
+    pointer-events: none;
     color: var(--color-nav-muted);
     transition: rotate .15s ease;
   }
