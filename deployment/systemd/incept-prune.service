@@ -1,0 +1,13 @@
+[Unit]
+Description=Prune expired Incept Docker release images and old release directories
+Requires=docker.service
+After=docker.service incept-backup.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/srv/incept/current
+Environment="NODE_OPTIONS=--max-old-space-size=64 --max-semi-space-size=4"
+ExecStart=/bin/sh deployment/prune-releases.sh
+TimeoutStartSec=5min
+StandardOutput=journal
+StandardError=journal

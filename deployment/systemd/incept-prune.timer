@@ -1,0 +1,11 @@
+[Unit]
+Description=Weekly pruning of expired Incept Docker release images and release directories
+
+[Timer]
+OnCalendar=Sun *-*-* 04:30:00
+RandomizedDelaySec=15min
+Persistent=true
+Unit=incept-prune.service
+
+[Install]
+WantedBy=timers.target

@@ -61,7 +61,7 @@ sh deployment/compose.sh up -d --wait --wait-timeout 120
 
 ## 6. 监控与定时任务
 
-安装 `deployment/systemd/` 下的 `incept.service`、`incept-backup.{service,timer}`、`incept-monitor.{service,timer}`、`incept-offsite.service`（启用参考计价时另装 `incept-pricing.{service,timer}`）。`daemon-reload` 前逐一核对 unit 路径与监控只读权限。探针覆盖 HTTPS readiness、磁盘、备份与离机回执、Sync 504/滞后、Docker/主机/网络/SSH；配置告警接收端后需实测 failure 与 recovered 闭环。
+安装 `deployment/systemd/` 下的 `incept.service`、`incept-backup.{service,timer}`、`incept-monitor.{service,timer}`、`incept-offsite.service`、`incept-prune.{service,timer}`（启用参考计价时另装 `incept-pricing.{service,timer}`）。`daemon-reload` 前逐一核对 unit 路径与监控只读权限。探针覆盖 HTTPS readiness、磁盘、备份与离机回执、Sync 504/滞后、Docker/主机/网络/SSH；配置告警接收端后需实测 failure 与 recovered 闭环。
 
 ## 7. 备份、离机与本机副本
 
@@ -70,6 +70,9 @@ sh deployment/compose.sh up -d --wait --wait-timeout 120
 ```sh
 # 服务端旧备份清理演练（默认保留 3 个已识别日备份；去掉 --dry-run 执行）
 node scripts/ops/production-backup-prune.mjs --dir /srv/incept/backups --keep 3 --dry-run
+
+# 服务端旧发布镜像与 release 目录清理演练（保留运行中与最新 2 版；去掉 --dry-run 执行）
+sh deployment/prune-releases.sh --dry-run
 
 # Windows 本机拉取最新原始备份并校验（去掉 --dry-run 执行）
 node scripts/ops/production-backup-pull.mjs --dest 'D:\web-backup\incept' --max-gib 50 --min-keep 4 --dry-run
