@@ -147,8 +147,13 @@ it('supports summary and isListed editing in the metadata dialog',async()=>{
     renderTable([{...entry,summary:'旧摘要',isListed:true}]);
     fireEvent.click(screen.getByRole('button',{name:'编辑'}));
     await new Promise((resolve)=>setTimeout(resolve,0));
+    expect(screen.getByText('编辑文档信息')).toBeTruthy();
+    const activeRoleButton=screen.getByRole('radio',{name:'私人'});
+    expect(activeRoleButton.className).not.toContain('bg-[var(--color-accent)]');
+    expect(activeRoleButton.className).toContain('bg-[var(--color-pill-active-bg');
     fireEvent.change(screen.getByLabelText('摘要'),{target:{value:'新的摘要内容'}});
-    fireEvent.click(screen.getByLabelText('在列表中展示'));
+    const listedSwitch=screen.getByRole('switch',{name:'在列表中展示'});
+    fireEvent.click(listedSwitch);
     fireEvent.click(screen.getByRole('button',{name:'保存'}));
     await screen.findByText(/未列出/);
     expect(fetchMock).toHaveBeenCalledWith('/api/internal/docs/metadata',expect.objectContaining({
@@ -221,6 +226,8 @@ it('filters published vs archived articles and supports archive, restore, and co
       body:JSON.stringify({action:'delete',locale:'zh',slug:'archived-note'}),
     }));
     expect(screen.queryByText('已归档笔记')).toBeNull();
+    const region=screen.getByRole('region',{name:'已发布 docs 条目'});
+    expect(region.className).toContain('min-h-[488px]');
   }finally{
     vi.unstubAllGlobals();
   }

@@ -57,14 +57,14 @@ export function OpsServicesSection({
                   className="space-y-2 rounded-[10px] border border-[var(--color-border-faint)] bg-[var(--color-surface)] p-3"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="inline-flex size-5 items-center justify-center rounded-[5px] bg-[var(--surface-chip-bg)] text-[10px] font-medium tabular-nums text-[var(--color-text-muted)]">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-[5px] bg-[var(--surface-chip-bg)] text-[10px] font-medium tabular-nums text-[var(--color-text-muted)]">
                         {idx + 1}
                       </span>
-                      <span className="font-mono text-[12px] font-medium text-[var(--color-text)]">
+                      <span className="truncate font-mono text-[12px] font-medium text-[var(--color-text)]">
                         {container.name}
                       </span>
-                      <span className="rounded bg-[var(--surface-chip-bg)] px-1.5 py-0.5 text-[10px] text-[var(--color-text-soft)]">
+                      <span className="shrink-0 rounded bg-[var(--surface-chip-bg)] px-1.5 py-0.5 text-[10px] text-[var(--color-text-soft)]">
                         docker · {container.role}
                       </span>
                     </div>

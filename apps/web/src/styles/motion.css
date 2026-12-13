@@ -48,7 +48,8 @@
 @media (prefers-reduced-motion: reduce) {
   .animate-music-bar-1,
   .animate-music-bar-2,
-  .animate-music-bar-3 {
+  .animate-music-bar-3,
+  .docs-chapters-sheet-enter {
     animation: none;
   }
 
@@ -76,4 +77,20 @@
 [data-settings-highlight='true'] {
   border-radius: 10px;
   animation: settings-anchor-flash 1.6s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes docs-chapters-sheet-in {
+  from {
+    opacity: 0;
+    transform: translate3d(12px, -6px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.docs-chapters-sheet-enter {
+  transform-origin: top right;
+  animation: docs-chapters-sheet-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }

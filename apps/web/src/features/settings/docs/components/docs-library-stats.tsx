@@ -58,14 +58,9 @@ export function DocsLibraryStats({
 
   return (
     <section id="docs-overview" className="space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <h3 className="text-[length:var(--text-sm)] font-medium text-[var(--color-text)]">
-          {isZh ? '全库概览' : 'Overview'}
-        </h3>
-        <span className="text-[length:var(--text-xs)] text-[var(--color-text-soft)]">
-          {isZh ? '文档与合集分布统计' : 'Published content & collection distribution'}
-        </span>
-      </div>
+      <h3 className="text-[length:var(--text-sm)] font-medium text-[var(--color-text)]">
+        {isZh ? '全库概览' : 'Overview'}
+      </h3>
 
       <div className="grid grid-cols-2 gap-y-4 border-y border-[var(--color-border-faint)] py-3.5 sm:grid-cols-5 sm:gap-y-0 sm:divide-x sm:divide-[var(--color-border-faint)]">
         <StatItem

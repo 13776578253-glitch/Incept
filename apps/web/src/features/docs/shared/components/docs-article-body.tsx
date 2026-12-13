@@ -1,3 +1,4 @@
+import { ArrowLeft } from 'lucide-react';
 import { NavigationLink as Link } from '@/components/layouts/navigation-link';
 import { useLocale, useTranslations } from 'next-intl';
 import type { DocsArticlePageModel } from '@/features/docs/shared/types';
@@ -53,12 +54,10 @@ export function DocsArticleBody({
           >
             <Link
               href={backToListHref}
-              className="inline-flex items-center gap-2 rounded-[8px] px-1.5 py-1 text-[0.8125rem] font-medium text-[var(--color-nav-dropdown-description)] transition-colors hover:bg-[var(--color-nav-item-hover)] hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-text-soft)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--color-bg)]"
+              className="inline-flex items-center gap-1.5 rounded-[8px] px-1.5 py-1 text-[0.8125rem] font-medium text-[var(--color-nav-dropdown-description)] transition-colors hover:bg-[var(--color-nav-item-hover)] hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring-focus)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--color-bg)]"
             >
-              <span aria-hidden="true" className="text-[1.125rem] leading-none">
-                &larr;
-              </span>
-              {backToListLabel}
+              <ArrowLeft aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={1.75} />
+              <span>{backToListLabel}</span>
             </Link>
             <p className="text-right text-[0.75rem] tabular-nums text-[var(--color-nav-muted)]">
               {readingMeta}

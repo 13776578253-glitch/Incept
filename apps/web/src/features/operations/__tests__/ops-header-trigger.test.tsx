@@ -358,6 +358,18 @@ describe('OpsHeaderTrigger', () => {
     expect(screen.queryByText(/Last host sample/)).toBeNull();
 
     const dialog = screen.getByRole('dialog');
+    expect(dialog.className).toContain('h-[100dvh]');
+    expect(dialog.className).toContain('w-full');
+    expect(dialog.className).toContain('rounded-none');
+    expect(dialog.className).toContain('md:rounded-[18px]');
+    expect(dialog.parentElement?.className).toContain('p-0');
+    expect(dialog.parentElement?.className).toContain('md:p-6');
+    const kpiGrid = dialog.querySelector('[data-ops-kpi-grid]');
+    expect(kpiGrid?.className).toContain('grid-cols-2');
+    const trendCard = dialog.querySelector('[data-ops-rolling-trend]');
+    expect(trendCard?.className).toContain('shrink-0');
+    expect(trendCard?.className).toContain('md:flex-1');
+    expect(trendCard?.className).not.toMatch(/(?:^|\s)flex-1(?:\s|$)/);
     const sidebar = dialog.querySelector('aside');
     expect(sidebar?.className).toContain('w-[216px]');
     const servicesTab = screen.getByRole('tab', { name: /服务与容器/ });

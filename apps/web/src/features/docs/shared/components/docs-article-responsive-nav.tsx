@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -82,6 +83,9 @@ export function DocsArticleNavProvider({
   children,
 }: DocsArticleNavProviderProps) {
   const [activeDrawer, setActiveDrawer] = useState<DrawerKind>(null);
+  const chaptersButtonRef = useRef<HTMLButtonElement>(null);
+  const outlineButtonRef = useRef<HTMLButtonElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
 
   const hasSidebar = layoutMode === 'sidebar' && sidebarGroups.length > 0;
   const hasOutline = outline.length > 0;
@@ -91,7 +95,14 @@ export function DocsArticleNavProvider({
   }, []);
 
   const closeDrawer = useCallback(() => {
-    setActiveDrawer(null);
+    setActiveDrawer((current) => {
+      if (current === 'chapters') {
+        chaptersButtonRef.current?.focus();
+      } else if (current === 'outline') {
+        outlineButtonRef.current?.focus();
+      }
+      return null;
+    });
   }, []);
 
   useEffect(() => {
@@ -99,13 +110,25 @@ export function DocsArticleNavProvider({
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        setActiveDrawer(null);
+        closeDrawer();
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [activeDrawer, closeDrawer]);
+
+  useEffect(() => {
+    if (activeDrawer !== 'chapters') return;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    closeButtonRef.current?.focus();
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
     };
   }, [activeDrawer]);
 
@@ -126,6 +149,7 @@ export function DocsArticleNavProvider({
       >
         {hasSidebar ? (
           <button
+            ref={chaptersButtonRef}
             type="button"
             title={chaptersLabel}
             aria-label={chaptersLabel}
@@ -151,6 +175,7 @@ export function DocsArticleNavProvider({
 
         {hasOutline ? (
           <button
+            ref={outlineButtonRef}
             type="button"
             title={outlineLabel}
             aria-label={outlineLabel}
@@ -168,7 +193,46 @@ export function DocsArticleNavProvider({
         ) : null}
       </div>
 
-      {activeDrawer ? (
+      {activeDrawer === 'chapters' ? (
+        <div
+          className="fixed inset-x-0 bottom-0 top-[var(--navbar-height)] z-[var(--z-modal,60)] lg:hidden"
+          role="presentation"
+        >
+          <div
+            id="docs-responsive-nav-popover"
+            role="dialog"
+            aria-modal="true"
+            aria-label={chaptersLabel}
+            data-nav-mode="sheet"
+            className="docs-chapters-sheet-enter flex h-full w-full flex-col border-t border-[var(--color-border-subtle)] bg-[var(--color-bg)]"
+          >
+            <div className="flex shrink-0 items-center justify-between border-b border-[var(--color-border-faint)] px-5 py-3">
+              <span className="inline-flex items-center gap-2 text-[0.875rem] font-semibold text-[var(--color-text)]">
+                <span className="text-[var(--color-text-soft)]">
+                  <ChaptersIcon />
+                </span>
+                <span>{chaptersLabel}</span>
+              </span>
+              <button
+                ref={closeButtonRef}
+                type="button"
+                aria-label={closeLabel}
+                onClick={closeDrawer}
+                className="inline-flex size-8 cursor-pointer items-center justify-center rounded-[8px] text-[var(--color-text-soft)] transition-colors hover:bg-[var(--color-nav-item-hover)] hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring-focus)]"
+              >
+                <CloseIcon />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto px-5 py-4 pb-[max(2rem,env(safe-area-inset-bottom))]">
+              <DocsArticleSidebar
+                groups={sidebarGroups}
+                variant="drawer"
+                onNavigate={closeDrawer}
+              />
+            </div>
+          </div>
+        </div>
+      ) : activeDrawer === 'outline' ? (
         <div
           className="fixed inset-0 z-[var(--z-modal,60)] xl:hidden"
           role="presentation"
@@ -183,6 +247,7 @@ export function DocsArticleNavProvider({
             role="dialog"
             aria-modal="true"
             aria-label={drawerTitle}
+            data-nav-mode="popover"
             className="fixed right-3 top-[clamp(76px,18vh,160px)] flex max-h-[min(65vh,calc(100dvh-7rem))] w-[min(18.5rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-[14px] border border-[var(--color-nav-dropdown-border)] bg-[var(--color-nav-dropdown-bg)] shadow-[var(--shadow-nav-dropdown)] sm:right-11"
           >
             <div className="flex items-center justify-between border-b border-[var(--color-border-faint)] px-4 py-2.5">
@@ -199,20 +264,12 @@ export function DocsArticleNavProvider({
               </button>
             </div>
             <div className="overflow-y-auto px-4 py-3">
-              {activeDrawer === 'chapters' ? (
-                <DocsArticleSidebar
-                  groups={sidebarGroups}
-                  variant="drawer"
-                  onNavigate={closeDrawer}
-                />
-              ) : (
-                <DocsArticleRightRail
-                  items={outline}
-                  label={outlineLabel}
-                  variant="drawer"
-                  onSelect={closeDrawer}
-                />
-              )}
+              <DocsArticleRightRail
+                items={outline}
+                label={outlineLabel}
+                variant="drawer"
+                onSelect={closeDrawer}
+              />
             </div>
           </div>
         </div>

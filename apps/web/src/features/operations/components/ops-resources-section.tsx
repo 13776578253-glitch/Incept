@@ -159,16 +159,19 @@ export function OpsResourcesSection({
       : null;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3.5 xl:gap-4">
-      <div className="grid shrink-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4 xl:gap-3">
+    <div className="flex flex-col gap-3 sm:gap-3.5 md:min-h-0 md:flex-1 xl:gap-4">
+      <div
+        data-ops-kpi-grid=""
+        className="grid shrink-0 grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-4"
+      >
         {/* CPU */}
-        <article className="flex flex-col justify-between gap-2.5 rounded-[13px] border border-[var(--color-border-card)] bg-[var(--color-surface-card)] p-3.5 shadow-[var(--shadow-card-sm)]">
+        <article className="flex min-w-0 flex-col justify-between gap-2 rounded-[13px] border border-[var(--color-border-card)] bg-[var(--color-surface-card)] p-3 shadow-[var(--shadow-card-sm)] sm:gap-2.5 sm:p-3.5">
           <div className="flex items-center justify-between gap-1 text-[11px]">
-            <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-medium text-[var(--color-text-muted)]">
+            <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-[var(--color-text-muted)]">
               <Cpu aria-hidden="true" className="size-3.5 shrink-0" />
-              {t('CPU 与负载', 'CPU & load')}
+              <span className="truncate">{t('CPU 与负载', 'CPU & load')}</span>
             </span>
-            <span className="whitespace-nowrap tabular-nums text-[var(--color-text-soft)]">
+            <span className="shrink-0 whitespace-nowrap tabular-nums text-[var(--color-text-soft)]">
               {data.runtime.host.cpuCount} vCPU
             </span>
           </div>
@@ -194,7 +197,7 @@ export function OpsResourcesSection({
             </div>
           )}
           <div className="flex items-center justify-between gap-1 text-[11px] tabular-nums text-[var(--color-text-soft)]">
-            <span className="whitespace-nowrap">{t('负载', 'Load')}</span>
+            <span className="shrink-0 whitespace-nowrap">{t('负载', 'Load')}</span>
             <span className="truncate font-mono text-[10px]">
               {data.runtime.host.loadAvg.map((v) => v.toFixed(2)).join(' / ')}
             </span>
@@ -202,14 +205,14 @@ export function OpsResourcesSection({
         </article>
 
         {/* Memory */}
-        <article className="flex flex-col justify-between gap-2.5 rounded-[13px] border border-[var(--color-border-card)] bg-[var(--color-surface-card)] p-3.5 shadow-[var(--shadow-card-sm)]">
+        <article className="flex min-w-0 flex-col justify-between gap-2 rounded-[13px] border border-[var(--color-border-card)] bg-[var(--color-surface-card)] p-3 shadow-[var(--shadow-card-sm)] sm:gap-2.5 sm:p-3.5">
           <div className="flex items-center justify-between gap-1 text-[11px]">
             <span className="truncate font-medium text-[var(--color-text-muted)]">
               {data.runtime.cgroupMemory
                 ? t('容器工作集', 'Container RAM')
                 : t('内存与 Swap', 'Memory & Swap')}
             </span>
-            <span className="whitespace-nowrap font-medium tabular-nums text-[var(--color-text)]">
+            <span className="shrink-0 whitespace-nowrap font-medium tabular-nums text-[var(--color-text)]">
               {memPercent.toFixed(1)}%
             </span>
           </div>
@@ -218,18 +221,18 @@ export function OpsResourcesSection({
             <span className="truncate">
               {t('可用', 'Avail')} {formatBytes(data.runtime.host.memAvailableBytes)}
             </span>
-            <span className="whitespace-nowrap">Swap {formatBytes(data.runtime.host.swapUsedBytes)}</span>
+            <span className="shrink-0 whitespace-nowrap">Swap {formatBytes(data.runtime.host.swapUsedBytes)}</span>
           </div>
         </article>
 
         {/* Disk */}
-        <article className="flex flex-col justify-between gap-2.5 rounded-[13px] border border-[var(--color-border-card)] bg-[var(--color-surface-card)] p-3.5 shadow-[var(--shadow-card-sm)]">
+        <article className="flex min-w-0 flex-col justify-between gap-2 rounded-[13px] border border-[var(--color-border-card)] bg-[var(--color-surface-card)] p-3 shadow-[var(--shadow-card-sm)] sm:gap-2.5 sm:p-3.5">
           <div className="flex items-center justify-between gap-1 text-[11px]">
-            <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-medium text-[var(--color-text-muted)]">
+            <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-[var(--color-text-muted)]">
               <HardDrive aria-hidden="true" className="size-3.5 shrink-0" />
-              {t('磁盘余量', 'Disk space')}
+              <span className="truncate">{t('磁盘余量', 'Disk space')}</span>
             </span>
-            <span className={`whitespace-nowrap font-medium tabular-nums ${statusTextClass(data.storage.diskStatus)}`}>
+            <span className={`shrink-0 whitespace-nowrap font-medium tabular-nums ${statusTextClass(data.storage.diskStatus)}`}>
               {data.storage.diskFreePercent !== null
                 ? t(`余 ${data.storage.diskFreePercent.toFixed(1)}%`, `${data.storage.diskFreePercent.toFixed(1)}% free`)
                 : '—'}
@@ -242,20 +245,20 @@ export function OpsResourcesSection({
             <span className="truncate">
               {t('可用', 'Free')} {formatBytes(data.storage.diskFreeBytes)}
             </span>
-            <span className="whitespace-nowrap">
+            <span className="shrink-0 whitespace-nowrap">
               {t('总', 'Tot')} {formatBytes(data.storage.diskTotalBytes)}
             </span>
           </div>
         </article>
 
         {/* Network Traffic & Bandwidth */}
-        <article className="flex flex-col justify-between gap-2.5 rounded-[13px] border border-[var(--color-border-card)] bg-[var(--color-surface-card)] p-3.5 shadow-[var(--shadow-card-sm)]">
+        <article className="flex min-w-0 flex-col justify-between gap-2 rounded-[13px] border border-[var(--color-border-card)] bg-[var(--color-surface-card)] p-3 shadow-[var(--shadow-card-sm)] sm:gap-2.5 sm:p-3.5">
           <div className="flex items-center justify-between gap-1 text-[11px]">
-            <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-medium text-[var(--color-text-muted)]">
+            <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-[var(--color-text-muted)]">
               <Network aria-hidden="true" className="size-3.5 shrink-0" />
-              {t('公网流量', 'Network')}
+              <span className="truncate">{t('公网流量', 'Network')}</span>
             </span>
-            <span className="font-mono text-[10px] text-[var(--color-text-soft)]">
+            <span className="shrink-0 font-mono text-[10px] text-[var(--color-text-soft)]">
               {net ? net.iface : t('待接入', 'Host only')}
             </span>
           </div>
@@ -284,7 +287,7 @@ export function OpsResourcesSection({
                 <span className="truncate">
                   {t('今日', 'Day')} {formatBytes(todayTotalBytes)}
                 </span>
-                <span className="whitespace-nowrap">
+                <span className="shrink-0 whitespace-nowrap">
                   {t('本月', 'Mon')} {formatBytes(monthTotalBytes)}
                 </span>
               </div>
@@ -420,7 +423,10 @@ export function OpsResourcesSection({
       </div>
 
       {/* Compressed (<1280px wide OR <680px tall): Single-Chart Switcher Card */}
-      <section className="flex min-h-[240px] flex-1 flex-col rounded-[13px] border border-[var(--color-border-card)] bg-[var(--color-surface-card)] p-4 shadow-[var(--shadow-card-sm)] [@media(min-width:1280px)_and_(min-height:680px)]:hidden">
+      <section
+        data-ops-rolling-trend=""
+        className="flex shrink-0 flex-col rounded-[13px] border border-[var(--color-border-card)] bg-[var(--color-surface-card)] p-3.5 shadow-[var(--shadow-card-sm)] sm:p-4 md:min-h-[240px] md:flex-1 [@media(min-width:1280px)_and_(min-height:680px)]:hidden"
+      >
         <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-2">
           <h3 className="text-[12px] font-semibold text-[var(--color-text)]">
             {t('24 小时滚动趋势', '24h rolling trend')}
@@ -498,20 +504,22 @@ export function OpsResourcesSection({
           </div>
         )}
 
-        <TelemetrySparkline
-          points={data.history}
-          series={mobileChartConfig.series}
-          locale={locale}
-          maxY={mobileChartConfig.maxY}
-          unit={mobileChartConfig.unit}
-          precision={mobileChartConfig.precision}
-          fillHeight
-          emptyLabel={
-            chartTarget === 'access'
-              ? t('启用反代日志与 SSH 探针后展示有效 PV/UV 与活跃连接', 'Requires proxy access & SSH probes')
-              : undefined
-          }
-        />
+        <div className="flex h-[196px] shrink-0 flex-col md:h-auto md:min-h-0 md:flex-1">
+          <TelemetrySparkline
+            points={data.history}
+            series={mobileChartConfig.series}
+            locale={locale}
+            maxY={mobileChartConfig.maxY}
+            unit={mobileChartConfig.unit}
+            precision={mobileChartConfig.precision}
+            fillHeight
+            emptyLabel={
+              chartTarget === 'access'
+                ? t('启用反代日志与 SSH 探针后展示有效 PV/UV 与活跃连接', 'Requires proxy access & SSH probes')
+                : undefined
+            }
+          />
+        </div>
       </section>
     </div>
   );

@@ -334,14 +334,12 @@ export function DocsLibraryTable({
         </p>
       ) : null}
 
-      {/* 紧凑现代表格 */}
+      {/* 紧凑现代表格：保持稳定高度，切换筛选或空态时不塌陷、不拉扯页面滚动 */}
       <div
         tabIndex={0}
         role="region"
         aria-labelledby="docs-table-heading"
-        className={`overflow-x-auto [overflow-anchor:none] [scrollbar-width:thin] [scrollbar-color:var(--color-border)_transparent] [&::-webkit-scrollbar]:h-1 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[var(--color-border)] [&::-webkit-scrollbar-button]:hidden ${
-          totalPages > 1 ? 'min-h-[488px]' : ''
-        }`}
+        className="min-h-[488px] overflow-x-auto [overflow-anchor:none] [scrollbar-width:thin] [scrollbar-color:var(--color-border)_transparent] [&::-webkit-scrollbar]:h-1 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[var(--color-border)] [&::-webkit-scrollbar-button]:hidden"
       >
         <table className="w-full min-w-[760px] table-fixed border-collapse text-left">
           <colgroup>
@@ -369,7 +367,7 @@ export function DocsLibraryTable({
               <tr>
                 <td
                   colSpan={7}
-                  className="py-8 text-center text-[length:var(--text-xs)] text-[var(--color-text-muted)]"
+                  className="h-[380px] align-middle text-center text-[length:var(--text-xs)] text-[var(--color-text-muted)]"
                 >
                   {t('table.empty')}
                 </td>
@@ -516,13 +514,15 @@ export function DocsLibraryTable({
           </tbody>
         </table>
       </div>
-      <DocsPaginationFooter
-        page={safePage}
-        totalPages={totalPages}
-        pageSize={LIBRARY_PAGE_SIZE}
-        totalItems={filteredEntries.length}
-        onPageChange={setPage}
-      />
+      <div className="min-h-[42px] [overflow-anchor:none]">
+        <DocsPaginationFooter
+          page={safePage}
+          totalPages={totalPages}
+          pageSize={LIBRARY_PAGE_SIZE}
+          totalItems={filteredEntries.length}
+          onPageChange={setPage}
+        />
+      </div>
 
       {editTarget ? (
         <DocsMetadataEditDialog

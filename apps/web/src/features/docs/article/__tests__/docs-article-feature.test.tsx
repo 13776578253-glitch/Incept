@@ -121,10 +121,15 @@ describe('DocsArticleFeature', () => {
     await user.click(chaptersButton);
     const chaptersDialog = screen.getByRole('dialog', { name: '合集目录' });
     expect(chaptersDialog).toBeInTheDocument();
+    expect(chaptersDialog).toHaveAttribute('data-nav-mode', 'sheet');
+    expect(chaptersDialog.className).toContain('docs-chapters-sheet-enter');
+    expect(chaptersDialog.className).toContain('w-full');
+    expect(document.body.style.overflow).toBe('hidden');
     expect(chaptersButton).toHaveAttribute('aria-expanded', 'true');
 
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.body.style.overflow).toBe('');
 
     await user.click(chaptersButton);
     const secondChapter = within(screen.getByRole('dialog', { name: '合集目录' }))
@@ -141,6 +146,7 @@ describe('DocsArticleFeature', () => {
     await user.click(outlineTrigger);
 
     const outlineDialog = screen.getByRole('dialog', { name: '本页目录' });
+    expect(outlineDialog).toHaveAttribute('data-nav-mode', 'popover');
     const outlineLink = within(outlineDialog).getByRole('link', { name: '模式地图' });
     expect(outlineLink).toHaveAttribute('href', '#sec-map');
 
@@ -195,6 +201,8 @@ describe('DocsArticleFeature', () => {
     expect(article).toHaveStyle({ fontFamily: 'var(--docs-font-family)' });
 
     const backLink = screen.getByRole('link', { name: /返回文章列表/ });
+    expect(backLink.textContent).not.toContain('←');
+    expect(backLink.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
     const metaRow = backLink.parentElement as HTMLElement;
     expect(metaRow).toHaveStyle({ fontFamily: 'var(--font-family-base)' });
 

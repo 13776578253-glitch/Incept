@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
+import { Switch } from '@incept/ui';
 import type { DocsMetadataUpdatePayload } from '../docs-settings-panel';
 
 export type DocsMetadataEditTarget = {
@@ -36,6 +37,8 @@ export function DocsMetadataEditDialog({
   const titleId = useId();
   const inputId = useId();
   const summaryId = useId();
+  const isListedLabelId = useId();
+  const applyToArticlesLabelId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const onCloseRef = useRef(onClose);
@@ -223,7 +226,9 @@ export function DocsMetadataEditDialog({
             >
               {target.targetType === 'collection'
                 ? t('edit.dialogTitleCollection')
-                : t('edit.dialogTitleDocument')}
+                : isZh
+                  ? '编辑文档信息'
+                  : 'Edit document'}
             </h1>
             <p className="truncate font-mono text-[length:var(--text-2xs)] text-[var(--color-text-subtle)]">
               {target.slug} · {target.locale.toUpperCase()}
@@ -269,7 +274,7 @@ export function DocsMetadataEditDialog({
             <div
               role="radiogroup"
               aria-label={t('edit.accessRoleLabel')}
-              className="grid grid-cols-3 gap-1.5 rounded-[10px] border border-[var(--color-border-faint)] bg-[var(--color-bg)] p-1"
+              className="grid grid-cols-3 gap-1 rounded-[10px] border border-[var(--color-border-subtle,var(--color-border-faint))] bg-[var(--surface-recessed-bg,var(--color-row-bg))] p-1"
             >
               {ROLE_OPTIONS.map((role) => {
                 const selected = draftRole === role;
@@ -281,10 +286,10 @@ export function DocsMetadataEditDialog({
                     aria-checked={selected}
                     disabled={isSaving}
                     onClick={() => setDraftRole(role)}
-                    className={`h-8 cursor-pointer rounded-[7px] px-2 text-[length:var(--text-xs)] font-medium whitespace-nowrap transition-colors ${
+                    className={`h-8 cursor-pointer rounded-[8px] px-2 text-[length:var(--text-xs)] whitespace-nowrap transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring-focus)] ${
                       selected
-                        ? 'bg-[var(--color-accent)] text-[color:var(--color-accent-fg,var(--color-primary-fg))] shadow-[var(--shadow-card-sm)]'
-                        : 'text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)]'
+                        ? 'border border-[var(--color-pill-active-border,var(--color-border))] bg-[var(--color-pill-active-bg,var(--color-surface-card))] font-medium text-[var(--color-text)] shadow-[var(--shadow-pill-active)]'
+                        : 'border border-transparent text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
                     }`}
                   >
                     {t(`roles.${role}`)}
@@ -315,30 +320,58 @@ export function DocsMetadataEditDialog({
                 />
               </div>
 
-              <label className="flex cursor-pointer items-center gap-2 rounded-[10px] border border-[var(--color-border-faint)] bg-[var(--color-bg)] px-3 py-2.5 text-[length:var(--text-xs)] text-[var(--color-text-muted)]">
-                <input
-                  type="checkbox"
+              <div className="flex items-center justify-between gap-3 rounded-[10px] border border-[var(--color-border-faint)] bg-[var(--color-bg)] px-3 py-2">
+                <span
+                  id={isListedLabelId}
+                  className="text-[length:var(--text-xs)] font-medium text-[var(--color-text-muted)]"
+                >
+                  {isZh ? '在列表中展示' : 'Show in public listings'}
+                </span>
+                <Switch
+                  variant="pill"
                   checked={draftIsListed}
                   disabled={isSaving}
-                  onChange={(event) => setDraftIsListed(event.target.checked)}
-                  className="size-3.5 shrink-0 rounded border-[var(--color-border)] accent-[var(--color-accent)]"
+                  ariaLabelledBy={isListedLabelId}
+                  stateLabel={
+                    draftIsListed
+                      ? isZh
+                        ? '已展示'
+                        : 'Listed'
+                      : isZh
+                        ? '已隐藏'
+                        : 'Hidden'
+                  }
+                  onCheckedChange={setDraftIsListed}
                 />
-                <span>{isZh ? '在列表中展示' : 'Show in public listings'}</span>
-              </label>
+              </div>
             </>
           ) : null}
 
           {target.targetType === 'collection' ? (
-            <label className="flex cursor-pointer items-center gap-2 rounded-[10px] border border-[var(--color-border-faint)] bg-[var(--color-bg)] px-3 py-2.5 text-[length:var(--text-xs)] text-[var(--color-text-muted)]">
-              <input
-                type="checkbox"
+            <div className="flex items-center justify-between gap-3 rounded-[10px] border border-[var(--color-border-faint)] bg-[var(--color-bg)] px-3 py-2">
+              <span
+                id={applyToArticlesLabelId}
+                className="text-[length:var(--text-xs)] font-medium text-[var(--color-text-muted)]"
+              >
+                {t('edit.applyToCollectionArticles')}
+              </span>
+              <Switch
+                variant="pill"
                 checked={applyToArticles}
                 disabled={isSaving}
-                onChange={(event) => setApplyToArticles(event.target.checked)}
-                className="size-3.5 shrink-0 rounded border-[var(--color-border)] accent-[var(--color-accent)]"
+                ariaLabelledBy={applyToArticlesLabelId}
+                stateLabel={
+                  applyToArticles
+                    ? isZh
+                      ? '同步'
+                      : 'Sync'
+                    : isZh
+                      ? '仅合集'
+                      : 'Series only'
+                }
+                onCheckedChange={setApplyToArticles}
               />
-              <span>{t('edit.applyToCollectionArticles')}</span>
-            </label>
+            </div>
           ) : null}
 
           {errorMessage ? (

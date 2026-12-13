@@ -117,27 +117,20 @@ function MobileSiteHeaderPanel({
                               href={navItem.href}
                               aria-current={subActive ? 'page' : undefined}
                               onClick={onClose}
-                              className={`flex items-start justify-between gap-3 rounded-[9px] px-2.5 py-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring-focus)] ${
+                              className={`flex items-center justify-between gap-3 rounded-[9px] px-2.5 py-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring-focus)] ${
                                 subActive
                                   ? 'bg-[var(--color-nav-item-active)] text-[var(--color-text)]'
                                   : 'text-[var(--color-nav-item)] hover:bg-[var(--color-nav-item-hover)] hover:text-[var(--color-text)]'
                               }`}
                             >
-                              <div className="min-w-0">
-                                <div className="text-[length:var(--text-sm)] font-medium leading-5">
-                                  {navItem.label}
-                                </div>
-                                {navItem.description ? (
-                                  <p className="mt-0.5 text-[length:var(--text-xs)] leading-4 text-[var(--color-nav-dropdown-description)]">
-                                    {navItem.description}
-                                  </p>
-                                ) : null}
-                              </div>
+                              <span className="truncate text-[length:var(--text-sm)] font-medium leading-5">
+                                {navItem.label}
+                              </span>
                               {subActive ? (
                                 <span
                                   aria-hidden="true"
                                   data-mobile-nav-active-dot="child"
-                                  className="mt-1.5 size-1.5 shrink-0 rounded-full bg-[var(--color-accent)]"
+                                  className="size-1.5 shrink-0 rounded-full bg-[var(--color-accent)]"
                                 />
                               ) : null}
                             </Link>

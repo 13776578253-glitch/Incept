@@ -162,7 +162,7 @@ export function OpsDetailModal({
 
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-center justify-center overscroll-contain bg-black/40 p-3 backdrop-blur-[2px] sm:p-6"
+      className="fixed inset-0 z-[70] flex items-center justify-center overscroll-contain bg-black/40 p-0 backdrop-blur-[2px] md:p-6"
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -171,7 +171,7 @@ export function OpsDetailModal({
         role="dialog"
         aria-modal="true"
         aria-label={t('服务器与同步运维', 'Server & Sync Operations')}
-        className="flex h-[min(640px,86vh)] w-[min(920px,94vw)] flex-col overflow-hidden rounded-[18px] border border-[var(--color-border-strong)] bg-[var(--color-bg)] shadow-[var(--shadow-nav-dropdown)] md:flex-row lg:h-[min(700px,86vh)] lg:w-[min(1060px,90vw)] xl:h-[min(780px,88vh)] xl:w-[min(1200px,88vw)] 2xl:h-[min(830px,88vh)] 2xl:w-[min(1300px,84vw)]"
+        className="flex h-[100dvh] max-h-none w-full max-w-none flex-col overflow-hidden rounded-none border-0 bg-[var(--color-bg)] shadow-none md:h-[min(640px,86vh)] md:w-[min(920px,94vw)] md:flex-row md:rounded-[18px] md:border md:border-[var(--color-border-strong)] md:shadow-[var(--shadow-nav-dropdown)] lg:h-[min(700px,86vh)] lg:w-[min(1060px,90vw)] xl:h-[min(780px,88vh)] xl:w-[min(1200px,88vw)] 2xl:h-[min(830px,88vh)] 2xl:w-[min(1300px,84vw)]"
       >
         {/* Left Navigation Rail (Desktop) */}
         <aside className="hidden w-[216px] shrink-0 flex-col justify-between border-r border-[var(--color-border-divider)] bg-[var(--color-surface)] p-4 md:flex xl:w-[228px] xl:p-5">
@@ -258,7 +258,7 @@ export function OpsDetailModal({
 
         {/* Right Fixed Canvas */}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <header className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--color-border-divider)] bg-[var(--color-surface-card)] px-5 py-3 xl:px-6 xl:py-3.5">
+          <header className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--color-border-divider)] bg-[var(--color-surface-card)] px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] md:px-5 md:py-3 xl:px-6 xl:py-3.5">
             <h2 className="text-[length:var(--text-sm)] font-semibold text-[var(--color-text)]">
               {activeNavTitle}
             </h2>
@@ -284,7 +284,7 @@ export function OpsDetailModal({
           </header>
 
           {/* Mobile Section Pills */}
-          <div className="flex shrink-0 items-center gap-1 border-b border-[var(--color-border-faint)] bg-[var(--color-surface)] px-4 py-2 md:hidden">
+          <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-[var(--color-border-faint)] bg-[var(--color-surface)] px-4 py-2 md:hidden">
             {navItems.map((item) => {
               const active = activeSection === item.id;
               return (
@@ -292,7 +292,7 @@ export function OpsDetailModal({
                   key={item.id}
                   type="button"
                   onClick={() => setActiveSection(item.id)}
-                  className={`cursor-pointer rounded-full px-3 py-1 text-[11px] transition-colors ${
+                  className={`shrink-0 cursor-pointer rounded-full px-3 py-1 text-[11px] whitespace-nowrap transition-colors ${
                     active
                       ? 'bg-[var(--color-nav-item-active)] font-medium text-[var(--color-text)]'
                       : 'text-[var(--color-text-muted)]'
@@ -304,7 +304,7 @@ export function OpsDetailModal({
             })}
           </div>
 
-          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-5 xl:gap-4 xl:p-6">
+          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-4 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] md:p-5 xl:gap-4 xl:p-6">
             {error && (
               <div
                 role="alert"

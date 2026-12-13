@@ -102,6 +102,8 @@ describe('SiteHeader', () => {
     expect(submenu).toHaveAttribute('aria-hidden', 'false');
     expect(submenu).not.toHaveAttribute('inert');
     expect(within(submenu!).getByRole('link', { name: /随笔/ })).toHaveAttribute('href', '/zh/notes');
+    expect(submenu!.textContent).toContain('技术文档与记录');
+    expect(submenu!.textContent).toContain('个人想法与随笔');
 
     fireEvent.keyDown(toggle.closest('li')!, { key: 'Escape' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -263,7 +265,9 @@ describe('SiteHeader', () => {
     expect(docsGroupButton).toHaveAttribute('aria-expanded', 'true');
     expect(mobileDropdown.querySelector('[data-mobile-nav-active-dot="parent"]')).toBeNull();
     expect(mobileDropdown.querySelectorAll('[data-mobile-nav-active-dot]')).toHaveLength(1);
-    expect(within(mobileDropdown).getByRole('link', { name: /文档/ })).toHaveAttribute('aria-current', 'page');
+    expect(within(mobileDropdown).getByRole('link', { name: '文档' })).toHaveAttribute('aria-current', 'page');
+    expect(mobileDropdown.textContent).not.toContain('技术文档与记录');
+    expect(mobileDropdown.textContent).not.toContain('个人想法与随笔');
 
     await user.click(within(mobileDropdown).getByRole('link', { name: /随笔/ }));
     expect(document.getElementById('mobile-site-navigation')).toBeNull();
