@@ -493,4 +493,174 @@ describe('multi-vendor pricing providers', () => {
       failureCount: 1,
     });
   });
+
+  it('parses real-world OpenAI markdown, Google Markdoc, Anthropic two-row thead, and DeepSeek rowSpan tables', () => {
+    const liveCatalog = {
+      openai: {
+        models: {
+          'gpt-6.3-astra': { name: 'GPT-6.3 Astra', cost: { input: 8, output: 40, cache_read: 0.4, cache_write: 10 } },
+          'gpt-6.3-astra-healthcare': { cost: { input: 8, output: 40, cache_read: 0.4 } },
+        },
+      },
+      google: {
+        models: {
+          'gemini-4-carbon': { name: 'Gemini 4 Carbon', cost: { input: 4, output: 20, cache_read: 0.2 } },
+          'gemini-4-hydrogen': { name: 'Gemini 4 Hydrogen', cost: { input: 1.5, output: 7.5, cache_read: 0.075 } },
+        },
+      },
+      anthropic: {
+        models: {
+          'claude-fable-5-2': { name: 'Claude Fable 5.2', cost: { input: 8, output: 40, cache_read: 0.2, cache_write: 10 } },
+          'claude-haiku-5-5': { name: 'Claude Haiku 5.5', cost: { input: 0.1, output: 0.5, cache_read: 0.01, cache_write: 0.125 } },
+        },
+      },
+      deepseek: {
+        models: {
+          'deepseek-flash': { cost: { input: 0.15, output: 0.6, cache_read: 0.003 } },
+          'deepseek-v4-pro': { cost: { input: 0.66, output: 1.98, cache_read: 0.022 } },
+        },
+      },
+    };
+
+    const liveOpenAiMd = `
+### Standard pricing data
+| Model | Short context input | Short context output | Short context cached input | Short context 30m write |
+| --- | --- | --- | --- | --- |
+| gpt-6.3-astra | $8.00 | $40.00 | $0.40 | $10.00 |
+
+### Fast pricing data
+| Model | Short context input | Short context output | Short context cached input |
+| --- | --- | --- | --- |
+| gpt-6.3-astra | $16.00 | $80.00 | $0.80 |
+
+### Ultrafast pricing data
+| Model | Short context input | Short context output | Short context cached input |
+| --- | --- | --- | --- |
+| gpt-6.3-astra | $24.00 | $120.00 | $1.20 |
+
+### Grouped Pricing Table data
+| Category | Model | Input | Output | Cached input |
+| --- | --- | --- | --- | --- |
+| Healthcare | gpt-6.3-astra-healthcare (short context) | $16.00 | $80.00 | $0.80 |
+`;
+    const oaiQuotes = openaiPricingProvider.validate(liveCatalog, liveOpenAiMd, observedAt);
+    expect(oaiQuotes.get('gpt-6.3-astra')?.perMillion).toEqual({
+      input: '8',
+      output: '40',
+      cacheRead: '0.4',
+      reasoning: '40',
+    });
+
+    const liveGoogleMarkdoc = `
+## Gemini 4 Carbon  {% id="gemini-4-carbon" %}
+{% tabs %}
+  {% tab title="Standard" %}
+  {% table %}
+  * Feature
+  * Free Tier
+  * Paid Tier, per 1M tokens in USD
+
+  ---
+
+  * Input price
+  * Not available
+  * $4.00
+
+  ---
+
+  * Output price (including thinking tokens)
+  * Not available
+  * $20.00
+
+  ---
+
+  * Context caching price
+  * Not available
+  * $0.20
+  Implicit caching only (explicit caching is not supported).
+  {% /table %}
+  {% /tab %}
+  {% tab title="Contributor" %}
+  {% table %}
+  * Feature
+  * Free Tier
+  * Paid Tier, per 1M tokens in USD
+
+  ---
+
+  * Input price
+  * Not available
+  * $2.00
+
+  ---
+
+  * Output price
+  * Not available
+  * $10.00
+
+  ---
+
+  * Context caching price
+  * Not available
+  * $0.10
+  {% /table %}
+  {% /tab %}
+{% /tabs %}
+`;
+    const googleQuotes = googlePricingProvider.validate(liveCatalog, liveGoogleMarkdoc, observedAt);
+    expect(googleQuotes.get('gemini-4-carbon')?.perMillion).toEqual({
+      input: '4',
+      output: '20',
+      cacheRead: '0.2',
+      reasoning: '20',
+    });
+
+    const liveAnthropicHtml = `
+<table>
+  <tr><th>Model</th><th colspan="2">Base tokens</th><th colspan="3">Prompt caching</th></tr>
+  <tr><th>Name</th><th>Input</th><th>Output</th><th>5m writes</th><th>1h writes</th><th>Hits and refreshes</th></tr>
+  <tr>
+    <td><a href="#">Claude Fable 5.2</a> For demanding reasoning and long-horizon agentic work</td>
+    <td>$8 / MTok</td><td>$40 / MTok</td><td>$10 / MTok</td><td>$16 / MTok</td><td>$0.20 / MTok</td>
+  </tr>
+  <tr>
+    <td><a href="#">Claude Haiku 5.5</a> For high-volume tasks</td>
+    <td>$0.10 / MTok for prompts up to 100,000 tokens</td><td>$0.50 / MTok</td><td>$0.125 / MTok</td><td>$0.20 / MTok</td><td>$0.01 / MTok</td>
+  </tr>
+</table>
+`;
+    const anthropicQuotes = anthropicPricingProvider.validate(liveCatalog, liveAnthropicHtml, observedAt);
+    expect(anthropicQuotes.get('claude-fable-5-2')).toMatchObject({
+      perMillion: { input: '8', output: '40', cacheRead: '0.2', reasoning: '40' },
+      cacheWriteTtl: { '5m': '10', '1h': '16' },
+    });
+    expect(anthropicQuotes.get('claude-haiku-5-5')).toMatchObject({
+      perMillion: { input: '0.1', output: '0.5', cacheRead: '0.01', reasoning: '0.5' },
+      cacheWriteTtl: { '5m': '0.125', '1h': '0.2' },
+    });
+
+    const liveDeepSeekHtml = `
+<table>
+  <tr><th>MODEL</th><th>deepseek-flash (1)</th><th>deepseek-v4-pro</th></tr>
+  <tr><td>MODEL VERSION</td><td>DeepSeek-V4.1-Flash-1017</td><td>DeepSeek-V4-Pro-0813</td></tr>
+  <tr><td rowspan="6">PRICING (2)</td><td rowspan="2">1M INPUT TOKENS (CACHE HIT)</td><td>OFF-PEAK</td><td>$0.003</td><td>$0.022</td></tr>
+  <tr><td>PEAK</td><td>$0.006</td><td>$0.044</td></tr>
+  <tr><td rowspan="2">1M INPUT TOKENS (CACHE MISS)</td><td>OFF-PEAK</td><td>$0.15</td><td>$0.66</td></tr>
+  <tr><td>PEAK</td><td>$0.3</td><td>$1.32</td></tr>
+  <tr><td rowspan="2">1M OUTPUT TOKENS</td><td>OFF-PEAK</td><td>$0.6</td><td>$1.98</td></tr>
+  <tr><td>PEAK</td><td>$1.2</td><td>$3.96</td></tr>
+</table>
+`;
+    expect(deepseekPricingProvider.match('deepseek-v4-pro-0813')).toEqual({
+      model: 'deepseek-v4-pro',
+      exact: false,
+    });
+    const deepseekQuotes = deepseekPricingProvider.validate(liveCatalog, liveDeepSeekHtml, observedAt);
+    expect(deepseekQuotes.get('deepseek-v4-pro')?.perMillion).toEqual({
+      input: '0.66',
+      output: '1.98',
+      cacheRead: '0.022',
+      reasoning: '1.98',
+    });
+  });
 });

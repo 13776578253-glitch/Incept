@@ -4,7 +4,7 @@ import { kimiPricingIdentity, kimiPricingModels } from '../usage/pricing';
 
 export const modelsDevUrl = 'https://models.dev/api.json';
 const moonshotUrl = 'https://www.kimi.ai/resources/kimi-k3-1-pro-pricing?trk=public_post_comment-text';
-const openaiUrl = 'https://developers.openai.com/api/docs/pricing';
+const openaiUrl = 'https://developers.openai.com/api/docs/pricing.md';
 const googleUrl = 'https://aistudio.google.com/docs/pricing';
 const anthropicUrl = 'https://platform.claude.com/docs/en/about-claude/pricing';
 const deepseekUrl = 'https://api-docs.deepseek.com/quick_start/pricing/';
@@ -49,7 +49,7 @@ type ExtractedTable = {
 };
 
 const EFFORT_SUFFIX_PATTERN = /-(?:low|medium|high|xhigh|extra-high|max)$/;
-const NON_STANDARD_TIER_PATTERN = /\b(?:batch|flex|priority|fine-?tuning|audio|image|realtime|video|transcription|speech|free\s*tier)\b/i;
+const NON_STANDARD_TIER_PATTERN = /\b(?:fast|ultrafast|batch|flex|priority|fine-?tuning|audio|image|realtime|video|transcription|speech|free\s*tier)\b/i;
 
 function amount(value: unknown): string {
   const raw = typeof value === 'number' ? String(value) : typeof value === 'string' ? value : '';
@@ -115,14 +115,16 @@ function extractHtmlTables(page: string): ExtractedTable[] {
 
     let headers: string[] = [];
     const rows: string[][] = [];
-    for (const [index, tr] of trMatches.entries()) {
+    let inHeader = true;
+    for (const tr of trMatches) {
       const cellMatches = [...tr[1].matchAll(/<(t[dh])(?:\s[^>]*)?>([\s\S]*?)<\/\1>/gi)];
       if (!cellMatches.length) continue;
       const isHeaderRow = cellMatches.every(cell => cell[1].toLowerCase() === 'th');
       const cells = cellMatches.map(cell => strip(cell[2]));
-      if (index === 0 && isHeaderRow) {
+      if (inHeader && isHeaderRow) {
         headers = cells.map(cell => cell.replace(/\s+/g, ' ').trim().toLowerCase());
       } else {
+        inHeader = false;
         rows.push(cells);
       }
     }
@@ -199,8 +201,83 @@ function extractMarkdownTables(page: string): ExtractedTable[] {
   return tables;
 }
 
+function cleanMarkdocText(value: string): string {
+  return strip(
+    value
+      .replace(/\{%[\s\S]*?%\}/g, '')
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+      .replace(/`([^`]+)`/g, '$1'),
+  );
+}
+
+function extractMarkdocTables(page: string): ExtractedTable[] {
+  const tables: ExtractedTable[] = [];
+  const tokenPattern =
+    /^#{1,6}\s+([^\r\n]+)$|\{%\s*tab\b([^%]*)%\}|\{%\s*\/tab\s*%\}|\{%\s*table\s*%\}([\s\S]*?)\{%\s*\/table\s*%\}/gim;
+  let currentHeading = '';
+  let currentHeadingId: string | undefined;
+  let currentTab: string | undefined;
+
+  for (const match of page.matchAll(tokenPattern)) {
+    if (match[1] !== undefined) {
+      const rawHeading = match[1].trim();
+      const idMatch = /\{%\s*id=["']([^"']+)["']\s*%\}/i.exec(rawHeading);
+      currentHeadingId = idMatch?.[1]?.trim();
+      currentHeading = cleanMarkdocText(rawHeading).replace(/\s+/g, ' ').trim();
+      continue;
+    }
+
+    if (match[2] !== undefined) {
+      const titleMatch = /\btitle=["']([^"']+)["']/i.exec(match[2]);
+      currentTab = titleMatch?.[1]?.trim();
+      continue;
+    }
+
+    if (match[3] === undefined) {
+      currentTab = undefined;
+      continue;
+    }
+
+    const rowChunks = match[3]
+      .split(/\r?\n\s*---\s*\r?\n/)
+      .map(chunk => chunk.trim())
+      .filter(Boolean);
+    const parsedRows: string[][] = [];
+
+    for (const chunk of rowChunks) {
+      const lines = chunk.split(/\r?\n/);
+      const cells: string[] = [];
+      for (const line of lines) {
+        const bulletMatch = /^\s*\*\s+(.*)$/.exec(line);
+        if (bulletMatch) {
+          cells.push(bulletMatch[1]);
+        } else if (cells.length > 0 && line.trim()) {
+          cells[cells.length - 1] += '\n' + line.trim();
+        }
+      }
+      if (cells.length) {
+        parsedRows.push(cells.map(cleanMarkdocText));
+      }
+    }
+
+    if (parsedRows.length < 2) continue;
+    if (currentTab && !/^standard$/i.test(currentTab)) continue;
+
+    const headers = parsedRows[0].map(cell => cell.replace(/\s+/g, ' ').trim().toLowerCase());
+    const rows = parsedRows.slice(1);
+    tables.push({
+      heading: currentTab ? `${currentHeading} (${currentTab})` : currentHeading,
+      headingId: currentHeadingId,
+      headers,
+      rows,
+    });
+  }
+
+  return tables;
+}
+
 function extractTables(page: string): ExtractedTable[] {
-  return [...extractHtmlTables(page), ...extractMarkdownTables(page)];
+  return [...extractHtmlTables(page), ...extractMarkdownTables(page), ...extractMarkdocTables(page)];
 }
 
 function extractConfirmedFrom(page: string, observedAt: string): number | undefined {
@@ -233,7 +310,7 @@ function parseSingleUsdCell(text: string): string | undefined {
   if (dollarMatches.length !== 1) return undefined;
 
   const strictPattern =
-    /^(?:US)?\$\s*(\d+(?:\.\d+)?)(?:\s*(?:\/\s*(?:1\s*M|MTok|M|million)(?:\s*tokens?)?|per\s+(?:1\s*M|million)(?:\s*tokens?)?))?(?:\s*(?:,?\s*(?:prompts?\s*)?(?:<=|≤|up\s+to)\s*\d+k(?:\s*tokens?)?|\([^)]*\)))*$/i;
+    /^(?:US)?\$\s*(\d+(?:\.\d+)?)(?:\s*(?:\/\s*(?:1\s*M|MTok|M|million)(?:\s*tokens?)?|per\s+(?:1\s*M|million)(?:\s*tokens?)?))?(?:\s*(?:,?\s*(?:for\s+)?(?:prompts?\s*)?(?:<=|≤|up\s+to)\s*(?:\d+(?:,\d{3})+|\d+k)(?:\s*tokens?)?|\([^)]*\)))*$/i;
   const strictMatch = strictPattern.exec(cleaned);
   if (!strictMatch) return undefined;
   return amount(strictMatch[1]);
@@ -250,11 +327,11 @@ function parseBaseUsdAmount(cell: string): string | undefined {
 
   const baseCandidates: string[] = [];
   for (const segment of segments) {
-    if (/(?:>|≥)\s*\d+k|\b(?:batch|flex|priority|free|storage)\b/i.test(segment)) continue;
+    if (/(?:>|≥|\bover\b)\s*(?:\d+(?:,\d{3})+|\d+k)|\b(?:batch|flex|priority|free|storage)\b/i.test(segment)) continue;
     if (/\baudio\b/i.test(segment) && !/\btext\b/i.test(segment)) continue;
     const match = /(?:US)?\$\s*(\d+(?:\.\d+)?)/i.exec(segment);
     if (!match) continue;
-    if (/(?:<=|≤|up\s+to)\s*\d+k|\bstandard\b|\btext\b/i.test(segment)) {
+    if (/(?:<=|≤|up\s+to)\s*(?:\d+(?:,\d{3})+|\d+k)|\bstandard\b|\btext\b/i.test(segment)) {
       baseCandidates.push(amount(match[1]));
     }
   }
@@ -263,9 +340,15 @@ function parseBaseUsdAmount(cell: string): string | undefined {
     return baseCandidates[0];
   }
 
+  // Handle single-price cells followed by descriptive footnotes on subsequent lines (e.g. Google Markdoc notes)
+  if (segments.length > 1 && segments.slice(1).every(segment => !/(?:US)?\$/.test(segment))) {
+    const firstLine = parseSingleUsdCell(segments[0]);
+    if (firstLine !== undefined) return firstLine;
+  }
+
   // Fallback for single-line multi-tier cells like "$2.00, prompts <= 200k tokens $4.00, prompts > 200k tokens"
   const inlineBaseMatch =
-    /(?:US)?\$\s*(\d+(?:\.\d+)?)(?:\s*\/\s*(?:1\s*M|MTok|M|million)(?:\s*tokens?)?)?\s*,?\s*(?:for\s+)?(?:prompts?\s*)?(?:<=|≤|up\s+to)\s*\d+k/i.exec(
+    /(?:US)?\$\s*(\d+(?:\.\d+)?)(?:\s*\/\s*(?:1\s*M|MTok|M|million)(?:\s*tokens?)?)?\s*,?\s*(?:for\s+)?(?:prompts?\s*)?(?:<=|≤|up\s+to)\s*(?:\d+(?:,\d{3})+|\d+k)/i.exec(
       cell.replace(/\s+/g, ' '),
     );
   if (inlineBaseMatch) {
@@ -442,11 +525,15 @@ function verifyObservedQuotes(options: {
 }
 
 function isNonStandardTable(table: ExtractedTable): boolean {
-  const nonStandardPattern = /\b(?:batch|flex|priority|fine-?tuning|audio|image|realtime|video|transcription|speech)\b/i;
+  const nonStandardPattern =
+    /\b(?:fast|ultrafast|batch|flex|priority|contributor|grouped|fine-?tuning|audio|image|realtime|video|transcription|speech)\b/i;
   if (nonStandardPattern.test(table.heading)) {
     return true;
   }
   const headerText = table.headers.join(' ');
+  if (/\b(?:modality|training)\b/i.test(headerText)) {
+    return true;
+  }
   if (nonStandardPattern.test(headerText) && !/\b(?:standard|paid)\b/i.test(headerText)) {
     return true;
   }
@@ -683,19 +770,19 @@ export const anthropicPricingProvider: PricingProvider = {
     for (const table of extractTables(official)) {
       if (isNonStandardTable(table) || !table.headers.length) continue;
 
-      const modelCol = Math.max(0, findHeaderIndex(table.headers, /\bmodel\b/i));
+      const modelCol = Math.max(0, findHeaderIndex(table.headers, /\b(?:model|name)\b/i));
       const inputCol = findHeaderIndex(table.headers, /\b(?:base\s*)?input\b/i, /\bcache/i);
       const write5mCol = findHeaderIndex(
         table.headers,
-        /(?:5\s*m(?:in)?\s*cache\s*write|cache\s*write.*5\s*m)/i,
+        /(?:5\s*m(?:in)?\s*(?:cache\s*)?writes?|cache\s*write.*5\s*m)/i,
       );
       const write1hCol = findHeaderIndex(
         table.headers,
-        /(?:1\s*h(?:our|r)?\s*cache\s*write|cache\s*write.*1\s*h)/i,
+        /(?:1\s*h(?:our|r)?\s*(?:cache\s*)?writes?|cache\s*write.*1\s*h)/i,
       );
       const cacheReadCol = findHeaderIndex(
         table.headers,
-        /cache\s*(?:hits?|reads?|refresh)|cached\s*input/i,
+        /(?:cache\s*)?(?:hits?|reads?|refresh(?:es)?)|cached\s*input/i,
         /\bwrite\b/i,
       );
       const outputCol = findHeaderIndex(table.headers, /\boutput\b/i);
@@ -705,7 +792,10 @@ export const anthropicPricingProvider: PricingProvider = {
       for (const row of table.rows) {
         const label = row[modelCol];
         if (!label || isNonStandardRowLabel(label)) continue;
-        const model = lookup.resolve(label);
+        const claudePrefix = /^(claude\s+(?:[a-z]+\s+\d+(?:\.\d+)?|\d+(?:\.\d+)?\s+[a-z]+))/i.exec(
+          stripInline(label),
+        )?.[1];
+        const model = lookup.resolve(label) ?? lookup.resolve(claudePrefix);
         if (!model) continue;
 
         const input = parseBaseUsdAmount(row[inputCol] ?? '');
@@ -745,7 +835,8 @@ export const deepseekPricingProvider: PricingProvider = {
   match(raw) {
     const trimmed = raw.trim().toLowerCase();
     const withoutPrefix = trimmed.replace(/^deepseek\//, '');
-    const canonical = withoutPrefix.replace(EFFORT_SUFFIX_PATTERN, '');
+    const withoutEffort = withoutPrefix.replace(EFFORT_SUFFIX_PATTERN, '');
+    const canonical = withoutEffort.replace(/-(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])$/, '');
     if (!/^deepseek-[a-z0-9._-]+$/.test(canonical)) {
       return undefined;
     }
@@ -800,34 +891,52 @@ export const deepseekPricingProvider: PricingProvider = {
       }
 
       // Format 2: Column-per-model transposed table (`MODEL | deepseek-chat | deepseek-reasoner`)
-      const modelColumns: Array<{ col: number; model: string }> = [];
+      // Handles both flat rows and HTML rowSpan rows where pricing values align to the trailing model columns.
+      const modelColumns: Array<{ offset: number; model: string }> = [];
+      const modelCount = Math.max(0, table.headers.length - 1);
       for (let col = 1; col < table.headers.length; col++) {
         const resolved = lookup.resolve(table.headers[col]);
         if (resolved) {
-          modelColumns.push({ col, model: resolved });
+          modelColumns.push({ offset: col - 1, model: resolved });
         }
       }
-      if (!modelColumns.length) continue;
+      if (!modelColumns.length || !modelCount) continue;
 
-      for (const { col, model } of modelColumns) {
+      for (const { offset, model } of modelColumns) {
         let input: string | undefined;
         let cacheRead: string | undefined;
         let output: string | undefined;
+        let currentMetric: 'input' | 'cacheRead' | 'output' | undefined;
         const digestRows: string[][] = [];
 
         for (const row of table.rows) {
-          const rowLabel = (row[0] ?? '').replace(/\s+/g, ' ').trim();
-          const cellValue = row[col] ?? '';
+          if (row.length < modelCount + 1) continue;
+          const labelCells = row.slice(0, row.length - modelCount);
+          const valueCells = row.slice(row.length - modelCount);
+          const rowLabel = labelCells.join(' ').replace(/\s+/g, ' ').trim();
+          const cellValue = valueCells[offset] ?? '';
           if (!rowLabel || !cellValue) continue;
-          if (/\b(?:discount|off-?peak|cny|rmb)\b/i.test(rowLabel)) continue;
 
-          if (!cacheRead && /cache\s*hit/i.test(rowLabel)) {
+          if (/cache\s*hit/i.test(rowLabel)) {
+            currentMetric = 'cacheRead';
+          } else if (/cache\s*miss/i.test(rowLabel) || /\b1m\s*input\b/i.test(rowLabel)) {
+            currentMetric = 'input';
+          } else if (/\boutput\b/i.test(rowLabel)) {
+            currentMetric = 'output';
+          } else if (!/^(?:off-?peak|peak)$/i.test(rowLabel)) {
+            currentMetric = undefined;
+          }
+
+          if (/\b(?:discount|cny|rmb)\b/i.test(rowLabel)) continue;
+          if (/\bpeak\b/i.test(rowLabel) && !/\boff-?peak\b/i.test(rowLabel)) continue;
+
+          if (currentMetric === 'cacheRead' && !cacheRead) {
             cacheRead = parseBaseUsdAmount(cellValue);
             if (cacheRead) digestRows.push([rowLabel, cellValue]);
-          } else if (!input && (/cache\s*miss/i.test(rowLabel) || /^1m\s*input\b/i.test(rowLabel))) {
+          } else if (currentMetric === 'input' && !input) {
             input = parseBaseUsdAmount(cellValue);
             if (input) digestRows.push([rowLabel, cellValue]);
-          } else if (!output && /\boutput\b/i.test(rowLabel)) {
+          } else if (currentMetric === 'output' && !output) {
             output = parseBaseUsdAmount(cellValue);
             if (output) digestRows.push([rowLabel, cellValue]);
           }
