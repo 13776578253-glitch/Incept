@@ -17,6 +17,7 @@ export {
   listDocsLibraryEntries,
   getDocsLibraryStats,
 } from './library';
+export type { DbDocsLibraryManagementEntryRecord } from './library';
 
 export {
   listDocsHomeCurationEntries,
@@ -43,6 +44,8 @@ export {
 
 export {
   archiveDocsArticleLocale,
+  restoreDocsArticleLocale,
+  deleteDocsArticleLocale,
   findDocsArticleLocaleForArchive,
 } from './archive';
 
@@ -58,6 +61,8 @@ export { confirmDocsImportDraft, findDocsImportConfirmation } from './confirm';
 
 export type {
   DocsArchiveArticleLocaleResult,
+  DocsRestoreArticleLocaleResult,
+  DocsDeleteArticleLocaleResult,
 } from './archive';
 
 export type {

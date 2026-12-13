@@ -5,11 +5,12 @@ import { Readable } from 'node:stream';
 
 const types: Record<string, string> = {
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
-  '.webp': 'image/webp', '.avif': 'image/avif', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.flac': 'audio/flac',
+  '.webp': 'image/webp', '.avif': 'image/avif', '.svg': 'image/svg+xml',
+  '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.flac': 'audio/flac',
 };
 
 export function isMediaFileName(value: string) {
-  return /^[a-f0-9]{64}\.(?:png|jpe?g|gif|webp|avif|mp3|wav|flac)$/.test(value);
+  return /^[a-f0-9]{64}\.(?:png|jpe?g|gif|webp|avif|svg|mp3|wav|flac)$/.test(value);
 }
 
 // Stream validated files without buffering whole audio; honor a single HTTP Range.
@@ -26,8 +27,16 @@ export async function mediaFileResponse(request: Request, directory: string, fil
     if (!stats.isFile()) return denied();
     size = stats.size;
   } catch { return denied(); }
-  const headers: Record<string, string> = { 'Content-Type': types[path.extname(fileName)],
-    'X-Content-Type-Options': 'nosniff', 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, no-store' };
+  const ext = path.extname(fileName).toLowerCase();
+  const headers: Record<string, string> = {
+    'Content-Type': types[ext],
+    'X-Content-Type-Options': 'nosniff',
+    'Accept-Ranges': 'bytes',
+    'Cache-Control': 'private, no-store',
+    ...(ext === '.svg'
+      ? { 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox" }
+      : {}),
+  };
   let start = 0, end = size - 1, status = 200;
   const range = request.headers.get('range');
   if (range) {

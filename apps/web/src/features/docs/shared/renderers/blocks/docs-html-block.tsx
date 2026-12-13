@@ -25,12 +25,31 @@ export function DocsHtmlBlock({
       return;
     }
 
-    const { theme = 'light', accent = 'neutral' } = document.documentElement.dataset;
+    const root = document.documentElement;
+    const isDark = root.classList.contains('dark');
+    const theme = isDark ? 'dark' : 'light';
+    const preset = root.dataset.themePreset ?? 'default';
+    const accent = root.dataset.accent ?? 'neutral';
+    const computed =
+      typeof window !== 'undefined' && typeof window.getComputedStyle === 'function'
+        ? window.getComputedStyle(root)
+        : null;
+    const readToken = (name: string) => computed?.getPropertyValue(name).trim() || '';
+
     targetWindow.postMessage(
       {
         type: 'incept:theme',
         theme,
+        preset,
         accent,
+        tokens: {
+          bg: readToken('--color-bg'),
+          surface: readToken('--color-surface'),
+          text: readToken('--color-text'),
+          textMuted: readToken('--color-text-muted'),
+          border: readToken('--color-border'),
+          accent: readToken('--color-accent'),
+        },
       },
       '*',
     );
@@ -41,21 +60,13 @@ export function DocsHtmlBlock({
       return;
     }
 
-    const observer = new MutationObserver((mutations) => {
-      for (const mutation of mutations) {
-        if (
-          mutation.attributeName === 'data-theme' ||
-          mutation.attributeName === 'data-accent'
-        ) {
-          postThemeSnapshot();
-          break;
-        }
-      }
+    const observer = new MutationObserver(() => {
+      postThemeSnapshot();
     });
 
     observer.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ['data-theme', 'data-accent'],
+      attributeFilter: ['class', 'data-theme-preset', 'data-accent', 'data-accent-contrast', 'style'],
     });
 
     return () => observer.disconnect();

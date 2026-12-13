@@ -1,8 +1,13 @@
-import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DocsHtmlBlock } from '../docs-html-block';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  document.documentElement.classList.remove('dark');
+  delete document.documentElement.dataset.themePreset;
+  delete document.documentElement.dataset.accent;
+});
 
 describe('DocsHtmlBlock', () => {
   it('renders a minimal frameless sandboxed iframe without allow-same-origin or extra controls', () => {
@@ -41,5 +46,62 @@ describe('DocsHtmlBlock', () => {
     const iframe = screen.getByTitle('Interactive HTML embed') as HTMLIFrameElement;
     expect(iframe.style.height).toBe('120px');
     expect(document.querySelector('figcaption')).toBeNull();
+  });
+
+  it('posts dark theme, preset, accent, and tokens on load and when html.dark changes', async () => {
+    document.documentElement.classList.add('dark');
+    document.documentElement.dataset.themePreset = 'catppuccin-mocha';
+    document.documentElement.dataset.accent = 'lavender';
+
+    render(
+      <DocsHtmlBlock
+        id="html-theme"
+        type="html"
+        title="Themed Demo"
+        html="<p>Theme aware</p>"
+      />,
+    );
+
+    const iframe = screen.getByTitle('Themed Demo') as HTMLIFrameElement;
+    const postMessage = vi.fn();
+    Object.defineProperty(iframe, 'contentWindow', {
+      configurable: true,
+      value: { postMessage },
+    });
+
+    fireEvent.load(iframe);
+    expect(postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'incept:theme',
+        theme: 'dark',
+        preset: 'catppuccin-mocha',
+        accent: 'lavender',
+        tokens: expect.objectContaining({
+          bg: expect.any(String),
+          surface: expect.any(String),
+          text: expect.any(String),
+          textMuted: expect.any(String),
+          border: expect.any(String),
+          accent: expect.any(String),
+        }),
+      }),
+      '*',
+    );
+
+    postMessage.mockClear();
+    document.documentElement.classList.remove('dark');
+    document.documentElement.dataset.themePreset = 'warm-paper';
+
+    await waitFor(() => {
+      expect(postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'incept:theme',
+          theme: 'light',
+          preset: 'warm-paper',
+          accent: 'lavender',
+        }),
+        '*',
+      );
+    });
   });
 });

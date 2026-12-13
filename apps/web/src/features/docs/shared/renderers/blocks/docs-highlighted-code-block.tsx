@@ -41,6 +41,7 @@ export async function DocsHighlightedCodeBlock(props: DocsCodeBlockModel) {
     <DocsCodeBlock
       {...props}
       highlightStyle={highlighted?.style}
+      isPlainText={!highlighted}
     >
       <code className="docs-code-highlight block min-w-full whitespace-pre font-mono font-medium tracking-[0.005em]">
         {highlighted ? (

@@ -7,7 +7,9 @@ export type UpdatedDocsDocumentMetadata = {
   documentId: number;
   locale: DbDocsLocale;
   title: string;
+  summary: string | null;
   accessRole: DocAccessRole;
+  isListed: boolean;
   updatedAt: Date;
 };
 
@@ -25,16 +27,33 @@ export async function updateDocsDocumentMetadata({
   documentId,
   locale,
   title,
+  summary,
   accessRole,
+  isListed,
 }: {
   documentId: number;
   locale: DbDocsLocale;
   title?: string;
+  summary?: string | null;
   accessRole?: DocAccessRole;
+  isListed?: boolean;
 }): Promise<UpdatedDocsDocumentMetadata | null> {
   const trimmedTitle = title === undefined ? undefined : title.trim();
   if (trimmedTitle !== undefined && (trimmedTitle.length === 0 || trimmedTitle.length > 200)) {
     throw new Error('INVALID_DOCS_TITLE');
+  }
+
+  let normalizedSummary: string | null | undefined;
+  if (summary !== undefined) {
+    if (summary === null) {
+      normalizedSummary = null;
+    } else {
+      const trimmedSummary = summary.trim();
+      if (trimmedSummary.length > 500) {
+        throw new Error('INVALID_DOCS_SUMMARY');
+      }
+      normalizedSummary = trimmedSummary.length > 0 ? trimmedSummary : null;
+    }
   }
 
   return prisma.$transaction(async (tx) => {
@@ -48,11 +67,13 @@ export async function updateDocsDocumentMetadata({
       select: {
         id: true,
         title: true,
+        summary: true,
         updatedAt: true,
         document: {
           select: {
             id: true,
             accessRole: true,
+            isListed: true,
             collectionItem: {
               select: {
                 id: true,
@@ -67,39 +88,62 @@ export async function updateDocsDocumentMetadata({
       return null;
     }
 
-    let nextAccessRole = existing.document.accessRole;
+    const docUpdateData: { accessRole?: DocAccessRole; isListed?: boolean } = {};
     if (accessRole && accessRole !== existing.document.accessRole) {
+      docUpdateData.accessRole = accessRole;
+    }
+    if (isListed !== undefined && isListed !== existing.document.isListed) {
+      docUpdateData.isListed = isListed;
+    }
+
+    let nextAccessRole = existing.document.accessRole;
+    let nextIsListed = existing.document.isListed;
+    const documentChanged = Object.keys(docUpdateData).length > 0;
+    if (documentChanged) {
       const updatedDoc = await tx.docsDocument.update({
         where: { id: documentId },
-        data: { accessRole },
-        select: { accessRole: true },
+        data: docUpdateData,
+        select: { accessRole: true, isListed: true },
       });
       nextAccessRole = updatedDoc.accessRole;
+      nextIsListed = updatedDoc.isListed;
+    }
+
+    const localeUpdateData: { title?: string; summary?: string | null; updatedAt?: Date } = {};
+    const titleChanged = trimmedTitle !== undefined && trimmedTitle !== existing.title;
+    if (titleChanged) {
+      localeUpdateData.title = trimmedTitle;
+    }
+    if (normalizedSummary !== undefined && normalizedSummary !== existing.summary) {
+      localeUpdateData.summary = normalizedSummary;
     }
 
     let nextTitle = existing.title;
+    let nextSummary = existing.summary;
     let nextUpdatedAt = existing.updatedAt;
-    if (trimmedTitle !== undefined && trimmedTitle !== existing.title) {
+
+    if (Object.keys(localeUpdateData).length > 0) {
       const updatedLocale = await tx.docsDocumentLocale.update({
         where: { id: existing.id },
-        data: { title: trimmedTitle },
-        select: { title: true, updatedAt: true },
+        data: localeUpdateData,
+        select: { title: true, summary: true, updatedAt: true },
       });
       nextTitle = updatedLocale.title;
+      nextSummary = updatedLocale.summary;
       nextUpdatedAt = updatedLocale.updatedAt;
 
-      if (existing.document.collectionItem) {
+      if (titleChanged && existing.document.collectionItem) {
         await tx.docsCollectionItemLocale.updateMany({
           where: {
             itemId: existing.document.collectionItem.id,
             locale,
           },
           data: {
-            label: trimmedTitle,
+            label: nextTitle,
           },
         });
       }
-    } else if (accessRole && accessRole !== existing.document.accessRole) {
+    } else if (documentChanged) {
       const touchedLocale = await tx.docsDocumentLocale.update({
         where: { id: existing.id },
         data: { updatedAt: new Date() },
@@ -113,7 +157,9 @@ export async function updateDocsDocumentMetadata({
       documentId,
       locale,
       title: nextTitle,
+      summary: nextSummary,
       accessRole: nextAccessRole,
+      isListed: nextIsListed,
       updatedAt: nextUpdatedAt,
     };
   });

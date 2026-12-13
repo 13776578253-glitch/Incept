@@ -1,4 +1,8 @@
 import type { DocsParagraphInlineModel } from '@/features/docs/block-system';
+import {
+  normalizeMarkdownLikeListText,
+  parseMarkdownLikeInline,
+} from '@/features/docs/importer/parsers/markdown-like/document/inline';
 import { DocsMath } from './docs-math';
 
 function renderInlineContentItem(item: DocsParagraphInlineModel, index: number) {
@@ -44,7 +48,7 @@ function renderInlineContentItem(item: DocsParagraphInlineModel, index: number) 
     return (
       <code
         key={`${item.code}-${index}`}
-        className="rounded-[0.32rem] border border-[var(--docs-inline-code-border)] bg-[var(--docs-inline-code-bg)] px-[0.34rem] py-[0.08rem] font-mono text-[0.88em] text-[var(--docs-inline-code-text)]"
+        className="rounded-[0.32rem] border border-[var(--docs-inline-code-border)] bg-[var(--docs-inline-code-bg)] px-[0.34rem] py-[0.08rem] font-mono text-[0.88em] text-[var(--docs-inline-code-text)] [overflow-wrap:anywhere]"
       >
         {item.code}
       </code>
@@ -60,4 +64,16 @@ function renderInlineContentItem(item: DocsParagraphInlineModel, index: number) 
 
 export function DocsInlineContent({ content }: { content: DocsParagraphInlineModel[] }) {
   return content.map(renderInlineContentItem);
+}
+
+export function DocsInlineText({
+  text,
+  normalizeTabs = false,
+}: {
+  text: string;
+  normalizeTabs?: boolean;
+}) {
+  const normalized = normalizeTabs ? normalizeMarkdownLikeListText(text) : text;
+  const parsed = parseMarkdownLikeInline(normalized);
+  return <DocsInlineContent content={parsed} />;
 }

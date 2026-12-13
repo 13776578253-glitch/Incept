@@ -1,5 +1,5 @@
 import { slugifyMarkdownLikeId } from '../ids';
-import { parseMarkdownLikeMathContent } from '../inline';
+import { parseMarkdownLikeInlineIfRich } from '../inline';
 import { ensureMarkdownLikeSection, makeMarkdownLikeBlockId } from '../state';
 import type { MarkdownLikeParseState, MarkdownLikeSection } from '../types';
 import { isMarkdownLikeTableRow } from './table';
@@ -49,7 +49,7 @@ export function parseMarkdownLikeHeading(
   line: number,
 ) {
   const section = ensureMarkdownLikeSection(state, line);
-  const content = parseMarkdownLikeMathContent(text);
+  const content = parseMarkdownLikeInlineIfRich(text);
   const label = content?.map((item) => {
     switch (item.type) {
       case 'inlineMath': return item.tex;

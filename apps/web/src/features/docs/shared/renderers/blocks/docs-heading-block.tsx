@@ -1,5 +1,5 @@
 import type { DocsHeadingBlockModel } from '@/features/docs/block-system';
-import { DocsInlineContent } from '../docs-inline-content';
+import { DocsInlineContent, DocsInlineText } from '../docs-inline-content';
 
 // 标题块组件，根据提供的标题级别、文本内容和可选的变体（如显示、紧凑、细微等）渲染不同样式的标题，适用于文档中的章节标题和小节标题等不同层级的标题展示
 export function DocsHeadingBlock({ id, level, text, content, variant = 'default' }: DocsHeadingBlockModel) {
@@ -23,7 +23,7 @@ export function DocsHeadingBlock({ id, level, text, content, variant = 'default'
 
   return (
     <HeadingTag id={id} className={`${className} scroll-mt-24`}>
-      {content ? <DocsInlineContent content={content} /> : text}
+      {content ? <DocsInlineContent content={content} /> : <DocsInlineText text={text} />}
     </HeadingTag>
   );
 }

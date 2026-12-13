@@ -223,9 +223,9 @@
 
   /* Feature tokens: Docs callouts & blocks */
   --docs-inline-code-accent: var(--color-accent);
-  --docs-inline-code-bg: color-mix(in oklab, var(--docs-inline-code-accent) 7%, var(--color-surface));
-  --docs-inline-code-border: color-mix(in oklab, var(--docs-inline-code-accent) 18%, var(--color-border));
-  --docs-inline-code-text: color-mix(in oklab, var(--docs-inline-code-accent) 72%, var(--color-text));
+  --docs-inline-code-bg: color-mix(in oklab, var(--docs-inline-code-accent) 5.5%, var(--color-surface));
+  --docs-inline-code-border: color-mix(in oklab, var(--docs-inline-code-accent) 14%, var(--color-border));
+  --docs-inline-code-text: color-mix(in oklab, var(--docs-inline-code-accent) 56%, var(--color-text));
   --docs-mark-bg: color-mix(in oklab, var(--color-accent) 14%, transparent);
   --docs-mark-text: var(--color-text);
   --docs-quote-border: color-mix(in oklab, var(--color-accent) 46%, var(--color-border-strong));
@@ -434,9 +434,9 @@
   --chart-other-3: #facc15;
   --chart-other-4: #22d3ee;
 
-  --docs-inline-code-bg: color-mix(in oklab, var(--docs-inline-code-accent) 12%, var(--color-surface));
-  --docs-inline-code-border: color-mix(in oklab, var(--docs-inline-code-accent) 22%, var(--color-border));
-  --docs-inline-code-text: color-mix(in oklab, var(--docs-inline-code-accent) 76%, var(--color-text));
+  --docs-inline-code-bg: color-mix(in oklab, var(--docs-inline-code-accent) 9.5%, var(--color-surface));
+  --docs-inline-code-border: color-mix(in oklab, var(--docs-inline-code-accent) 18%, var(--color-border));
+  --docs-inline-code-text: color-mix(in oklab, var(--docs-inline-code-accent) 60%, var(--color-text));
   --callout-default-accent: color-mix(in oklab, var(--color-accent) 56%, var(--color-border-strong));
   --callout-context-accent: #8baed6;
   --callout-tip-accent: #7db09c;
@@ -1239,15 +1239,15 @@ html[data-docs-inline-code-accent='amber'] { --docs-inline-code-accent: #d97706;
 html.dark[data-docs-inline-code-accent='amber'] { --docs-inline-code-accent: #f6ad55; }
 
 html[data-docs-inline-code-accent]:not([data-docs-inline-code-accent='none']) {
-  --docs-inline-code-bg: color-mix(in oklab, var(--docs-inline-code-accent) 7%, var(--color-surface));
-  --docs-inline-code-border: color-mix(in oklab, var(--docs-inline-code-accent) 18%, var(--color-border));
-  --docs-inline-code-text: color-mix(in oklab, var(--docs-inline-code-accent) 72%, var(--color-text));
+  --docs-inline-code-bg: color-mix(in oklab, var(--docs-inline-code-accent) 5.5%, var(--color-surface));
+  --docs-inline-code-border: color-mix(in oklab, var(--docs-inline-code-accent) 14%, var(--color-border));
+  --docs-inline-code-text: color-mix(in oklab, var(--docs-inline-code-accent) 56%, var(--color-text));
 }
 
 html.dark[data-docs-inline-code-accent]:not([data-docs-inline-code-accent='none']) {
-  --docs-inline-code-bg: color-mix(in oklab, var(--docs-inline-code-accent) 12%, var(--color-surface));
-  --docs-inline-code-border: color-mix(in oklab, var(--docs-inline-code-accent) 22%, var(--color-border));
-  --docs-inline-code-text: color-mix(in oklab, var(--docs-inline-code-accent) 76%, var(--color-text));
+  --docs-inline-code-bg: color-mix(in oklab, var(--docs-inline-code-accent) 9.5%, var(--color-surface));
+  --docs-inline-code-border: color-mix(in oklab, var(--docs-inline-code-accent) 18%, var(--color-border));
+  --docs-inline-code-text: color-mix(in oklab, var(--docs-inline-code-accent) 60%, var(--color-text));
 }
 
 html[data-docs-inline-code-accent='none'] {

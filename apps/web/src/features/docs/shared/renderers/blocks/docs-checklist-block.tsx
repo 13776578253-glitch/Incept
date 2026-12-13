@@ -1,4 +1,5 @@
 import type { DocsChecklistBlockModel } from '@/features/docs/block-system';
+import { DocsInlineText } from '../docs-inline-content';
 
 function ChecklistIcon({
   checked,
@@ -42,7 +43,7 @@ export function DocsChecklistBlock({
   const itemClassName = emphasis ? 'gap-3 md:gap-3.5' : 'gap-2.5 md:gap-3';
   const textClassName = emphasis
     ? 'text-[length:calc(var(--docs-font-size)*1.02)] leading-[var(--docs-paragraph-line-height)] text-[var(--color-text)]'
-    : 'text-[length:var(--docs-font-size)] leading-[var(--docs-paragraph-line-height)] text-[var(--color-text-muted)]';
+    : 'text-[length:var(--docs-font-size)] leading-[var(--docs-paragraph-line-height)] text-[color:color-mix(in_oklab,var(--color-text)_88%,var(--color-text-muted))]';
   const completedTextClassName = emphasis
     ? 'text-[color:var(--color-text-completed)] line-through'
     : 'text-[color:var(--color-text-strikethrough)] line-through';
@@ -57,7 +58,7 @@ export function DocsChecklistBlock({
               item.checked ? completedTextClassName : ''
             }`}
           >
-            {item.text}
+            <DocsInlineText text={item.text} normalizeTabs />
           </span>
         </li>
       ))}

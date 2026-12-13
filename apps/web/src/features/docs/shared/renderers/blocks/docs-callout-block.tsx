@@ -1,5 +1,6 @@
 import { AlertCircle, AlertTriangle, Bookmark, Info, Lightbulb } from 'lucide-react';
 import type { DocsCalloutBlockModel } from '@/features/docs/block-system';
+import { DocsInlineText } from '../docs-inline-content';
 
 function resolveCalloutTone(tone: DocsCalloutBlockModel['tone'], variant: NonNullable<DocsCalloutBlockModel['variant']>) {
   if (tone === 'tip') {
@@ -56,8 +57,8 @@ export function DocsCalloutBlock({
           {title}
         </h4>
       </div>
-      <p className="mt-1.5 text-[length:calc(var(--docs-font-size)*0.93)] leading-[var(--docs-paragraph-line-height)] text-[var(--color-text-muted)]">
-        {text}
+      <p className="mt-1.5 whitespace-pre-line text-[length:calc(var(--docs-font-size)*0.93)] leading-[var(--docs-paragraph-line-height)] text-[color:color-mix(in_oklab,var(--color-text)_84%,var(--color-text-muted))]">
+        <DocsInlineText text={text} />
       </p>
     </div>
   );

@@ -1,4 +1,7 @@
-import { parseMarkdownLikeMathContent } from '../inline';
+import {
+  normalizeMarkdownLikeListText,
+  parseMarkdownLikeInlineIfRich,
+} from '../inline';
 import {
   ensureMarkdownLikeSection,
   makeMarkdownLikeBlockId,
@@ -23,7 +26,7 @@ export function parseMarkdownLikeList(
       break;
     }
 
-    items.push(match[1].trim());
+    items.push(normalizeMarkdownLikeListText(match[1]));
     index += 1;
   }
 
@@ -33,7 +36,7 @@ export function parseMarkdownLikeList(
     type: 'list',
     listStyle: ordered ? 'ordered' : 'unordered',
     variant: 'default',
-    items: items.map((item) => parseMarkdownLikeMathContent(item) ?? item),
+    items: items.map((item) => parseMarkdownLikeInlineIfRich(item) ?? item),
   });
 
   return index;
@@ -57,7 +60,7 @@ export function parseMarkdownLikeChecklist(
     items.push({
       id: makeMarkdownLikeChecklistItemId(state, section),
       checked: match[1].toLowerCase() === 'x',
-      text: match[2].trim(),
+      text: normalizeMarkdownLikeListText(match[2]),
     });
     index += 1;
   }

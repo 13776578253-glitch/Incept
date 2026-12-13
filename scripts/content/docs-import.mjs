@@ -2,6 +2,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+const currentFilePath = fileURLToPath(import.meta.url);
 const projectRoot = path.resolve(fileURLToPath(new URL('../..', import.meta.url)));
 
 function loadDocsImportEnvironment() {
@@ -16,24 +17,33 @@ function loadDocsImportEnvironment() {
   }
 }
 
-function printUsage() {
-  console.log('Usage: pnpm docs:import --file <path> | --dir <collection-directory> [--replace] [--dry-run]');
-  console.log('  --file   Import one standalone or collection article source.');
-  console.log('  --dir    Import one complete collection directory batch.');
-  console.log('  --replace Allow updates to existing content when the batch is confirmed.');
-  console.log('  --dry-run Validate and preview without writing a draft, media, or database data.');
+export function printUsage(log = console.log) {
+  log('Usage: pnpm docs:import --file <path> | --dir <collection-directory> [--replace] [--dry-run] [--publish]');
+  log('  --file          Import one standalone or collection article source.');
+  log('  --dir           Import one complete collection directory batch.');
+  log('  --replace       Allow updates to existing content when the batch is confirmed.');
+  log('  --dry-run       Validate and preview without writing a draft, media, or database data.');
+  log('  --publish       Validate and immediately publish in a single transaction if zero errors (alias: --auto-publish).');
+  log('  --help, -h      Show this usage message.');
 }
 
-function parseArgs(argv) {
+export function parseArgs(argv) {
   const args = {
     file: '',
     directory: '',
     replace: false,
     dryRun: false,
+    publish: false,
+    help: false,
   };
 
   for (let index = 0; index < argv.length; index += 1) {
     const current = argv[index];
+
+    if (current === '--help' || current === '-h') {
+      args.help = true;
+      continue;
+    }
 
     if (current === '--file') {
       args.file = argv[index + 1] ?? '';
@@ -56,25 +66,147 @@ function parseArgs(argv) {
       args.dryRun = true;
       continue;
     }
+
+    if (current === '--publish' || current === '--auto-publish') {
+      args.publish = true;
+      continue;
+    }
   }
 
   return args;
 }
 
-async function main() {
-  loadDocsImportEnvironment();
-  const args = parseArgs(process.argv.slice(2));
+export function resolvePublishedRoute(draft) {
+  const meta = draft.source.meta;
+  if (meta.kind === 'note') {
+    return `/${meta.locale}/notes/${meta.slug}`;
+  }
+  if (meta.routeType === 'collectionArticle') {
+    return `/${meta.locale}/docs/series/${meta.collectionSlug}/${meta.slug}`;
+  }
+  return `/${meta.locale}/docs/${meta.slug}`;
+}
 
-  if ((!args.file && !args.directory) || (args.file && args.directory)) {
-    printUsage();
-    process.exit(1);
+async function publishDraftDirect({
+  draft,
+  docsDbModule,
+  importerModule,
+  log,
+  errorLog,
+}) {
+  const errorCount = draft.issues.filter((issue) => issue.level === 'error').length;
+  const warningCount = draft.issues.filter((issue) => issue.level === 'warning').length;
+
+  if (errorCount > 0) {
+    errorLog(
+      `Auto-publish aborted: draft ${draft.id} has ${errorCount} validation error(s). Fix the source and re-run.`,
+    );
+    return {
+      exitCode: 1,
+      published: false,
+      errorCount,
+      warningCount,
+    };
   }
 
-  const importerModule = await import(
-    pathToFileURL(
-      path.join(projectRoot, 'apps/web/src/features/docs/importer/index.ts'),
-    ).href,
-  );
+  const liveRoute = resolvePublishedRoute(draft);
+  const redirectPath = `${liveRoute}?imported=1`;
+  const confirmation = await docsDbModule.confirmDocsImportDraft(draft.id, async (db) => {
+    const result =
+      draft.draftType === 'collectionDirectory'
+        ? await docsDbModule.importDocsCollectionDirectory({
+            sources: draft.collectionSources ?? [draft.source],
+            nodes: draft.collectionNodes ?? [],
+            replace: draft.replace,
+            db,
+          })
+        : await docsDbModule.importDocsArticleDraft({
+            source: draft.source,
+            replace: draft.replace,
+            db,
+          });
+
+    await db.securityAudit.create({
+      data: {
+        action: 'docs.publish',
+        result: 'success',
+        actorId: 'cli-auto-publish',
+        targetId: draft.id,
+      },
+    });
+
+    return {
+      documentId: 'documentId' in result ? result.documentId : result.documentIds[0],
+      redirectPath,
+    };
+  });
+
+  if (typeof importerModule.deleteDocsImportDraft === 'function') {
+    try {
+      importerModule.deleteDocsImportDraft(draft.id, projectRoot);
+    } catch {
+      // Best-effort cleanup if a draft file existed.
+    }
+  }
+
+  const articleCount =
+    draft.draftType === 'collectionDirectory'
+      ? (draft.collectionSources ?? [draft.source]).length
+      : 1;
+  const summary = {
+    published: true,
+    draftId: draft.id,
+    documentId: confirmation.documentId,
+    draftType: draft.draftType ?? 'article',
+    route: liveRoute,
+    replace: Boolean(draft.replace),
+    articleCount,
+    warnings: warningCount,
+  };
+
+  log(`- Published route: ${liveRoute}`);
+  log(`- Summary: ${JSON.stringify(summary)}`);
+
+  return {
+    exitCode: 0,
+    published: true,
+    summary,
+  };
+}
+
+export async function runDocsImport(argv, deps = {}) {
+  const log = deps.log ?? console.log;
+  const errorLog = deps.errorLog ?? console.error;
+  const args = parseArgs(argv);
+
+  if (args.help) {
+    printUsage(log);
+    return { exitCode: 0 };
+  }
+
+  if ((!args.file && !args.directory) || (args.file && args.directory)) {
+    printUsage(log);
+    return { exitCode: 1 };
+  }
+
+  if (args.publish && args.dryRun) {
+    errorLog('Cannot combine --publish with --dry-run.');
+    return { exitCode: 1 };
+  }
+
+  const importerModule =
+    deps.importerModule ??
+    (await import(
+      pathToFileURL(
+        path.join(projectRoot, 'apps/web/src/features/docs/importer/index.ts'),
+      ).href,
+    ));
+
+  const loadDocsDbModule = async () =>
+    deps.docsDbModule ??
+    (await import(
+      pathToFileURL(path.join(projectRoot, 'packages/db/src/docs/index.ts')).href,
+    ));
 
   if (args.directory) {
     const draft = await importerModule.createDocsCollectionDirectoryDraft({
@@ -90,47 +222,58 @@ async function main() {
       mediaOperations: draft.media.operations,
     };
 
-    console.log('');
-    console.log('Docs collection directory scan');
-    console.log(`- Directory: ${collection.directoryPath}`);
-    console.log(`- Collection key: ${draft.source.meta.collectionKey ?? 'missing'}`);
-    console.log(`- Locale: ${draft.source.meta.locale}`);
-    console.log(`- Articles: ${collection.sources.length}`);
-    printCollectionTree(collection.tree);
-    console.log(`- Errors: ${collection.issues.filter((issue) => issue.level === 'error').length}`);
-    console.log(`- Warnings: ${collection.issues.filter((issue) => issue.level === 'warning').length}`);
+    log('');
+    log('Docs collection directory scan');
+    log(`- Directory: ${collection.directoryPath}`);
+    log(`- Collection key: ${draft.source.meta.collectionKey ?? 'missing'}`);
+    log(`- Locale: ${draft.source.meta.locale}`);
+    log(`- Articles: ${collection.sources.length}`);
+    printCollectionTree(collection.tree, 0, log);
+    log(`- Errors: ${collection.issues.filter((issue) => issue.level === 'error').length}`);
+    log(`- Warnings: ${collection.issues.filter((issue) => issue.level === 'warning').length}`);
 
     if (draft.collectionChanges?.length) {
-      console.log('');
-      console.log('Batch changes');
+      log('');
+      log('Batch changes');
       for (const change of draft.collectionChanges) {
-        console.log(`- ${change.status}: ${change.key} (${change.type})`);
+        log(`- ${change.status}: ${change.key} (${change.type})`);
       }
     }
 
     if (collection.mediaOperations.length > 0) {
-      console.log('');
-      console.log('Media operations');
+      log('');
+      log('Media operations');
       for (const operation of collection.mediaOperations) {
-        console.log(`- ${operation.status}: ${operation.sourcePath}`);
-        console.log(`  -> ${operation.targetUrl} (${operation.size} bytes)`);
+        log(`- ${operation.status}: ${operation.sourcePath}`);
+        log(`  -> ${operation.targetUrl} (${operation.size} bytes)`);
       }
     }
 
     if (collection.issues.length > 0) {
-      console.log('');
-      console.log('Validation issues:');
+      log('');
+      log('Validation issues:');
       for (const issue of collection.issues) {
-        console.log(`  - [${issue.level}] ${issue.code}: ${issue.message}${issue.path ? ` (${issue.path})` : ''}`);
+        log(`  - [${issue.level}] ${issue.code}: ${issue.message}${issue.path ? ` (${issue.path})` : ''}`);
       }
+    }
+
+    if (args.publish) {
+      const docsDbModule = await loadDocsDbModule();
+      return publishDraftDirect({
+        draft,
+        docsDbModule,
+        importerModule,
+        log,
+        errorLog,
+      });
     }
 
     if (!args.dryRun) {
       importerModule.writeDocsImportDraft(draft, projectRoot);
-      console.log(`- Preview URL: http://localhost:3000/${draft.source.meta.locale}/docs/import-preview/${draft.id}`);
+      log(`- Preview URL: http://localhost:3000/${draft.source.meta.locale}/docs/import-preview/${draft.id}`);
     }
 
-    return;
+    return { exitCode: 0 };
   }
 
   const draft = await importerModule.createDocsImportDraft({
@@ -140,59 +283,81 @@ async function main() {
   });
 
   const preview = importerModule.toDocsImportPreviewModel(draft);
-  const routePath =
-    draft.source.meta.routeType === 'collectionArticle'
-      ? `/${draft.source.meta.locale}/docs/series/${draft.source.meta.collectionSlug}/${draft.source.meta.slug}`
-      : `/${draft.source.meta.locale}/docs/${draft.source.meta.slug}`;
+  const routePath = resolvePublishedRoute(draft);
 
-  console.log('');
-  console.log('Docs import draft created');
-  console.log(`- Draft ID: ${draft.id}`);
-  console.log(`- Source file: ${draft.sourceFilePath}`);
-  console.log(`- Route type: ${draft.source.meta.routeType}`);
-  console.log(`- Target route: ${routePath}`);
-  console.log(`- Replace existing: ${draft.replace ? 'yes' : 'no'}`);
-  console.log(`- Errors: ${preview.errorCount}`);
-  console.log(`- Warnings: ${preview.warningCount}`);
+  log('');
+  log(args.publish ? 'Docs auto-publish validation' : 'Docs import draft created');
+  log(`- Draft ID: ${draft.id}`);
+  log(`- Source file: ${draft.sourceFilePath}`);
+  log(`- Route type: ${draft.source.meta.routeType}`);
+  log(`- Target route: ${routePath}`);
+  log(`- Replace existing: ${draft.replace ? 'yes' : 'no'}`);
+  log(`- Errors: ${preview.errorCount}`);
+  log(`- Warnings: ${preview.warningCount}`);
 
   if (draft.media.operations.length > 0) {
-    console.log('');
-    console.log('Media operations');
+    log('');
+    log('Media operations');
     for (const operation of draft.media.operations) {
-      console.log(`- ${operation.status}: ${operation.sourcePath}`);
-      console.log(`  -> ${operation.targetUrl} (${operation.size} bytes)`);
+      log(`- ${operation.status}: ${operation.sourcePath}`);
+      log(`  -> ${operation.targetUrl} (${operation.size} bytes)`);
     }
   }
 
-  if (!args.dryRun) {
-    importerModule.writeDocsImportDraft(draft, projectRoot);
-    console.log(
-      `- Preview URL: http://localhost:3000/${draft.source.meta.locale}/docs/import-preview/${draft.id}`,
-    );
-  } else {
-    console.log('- Dry run: no draft file was written.');
-  }
-
   if (draft.issues.length > 0) {
-    console.log('');
-    console.log('Validation issues:');
+    log('');
+    log('Validation issues:');
     for (const issue of draft.issues) {
-      console.log(
+      log(
         `  - [${issue.level}] ${issue.code}: ${issue.message}${issue.path ? ` (${issue.path})` : ''}`,
       );
     }
   }
+
+  if (args.publish) {
+    const docsDbModule = await loadDocsDbModule();
+    return publishDraftDirect({
+      draft,
+      docsDbModule,
+      importerModule,
+      log,
+      errorLog,
+    });
+  }
+
+  if (!args.dryRun) {
+    importerModule.writeDocsImportDraft(draft, projectRoot);
+    log(
+      `- Preview URL: http://localhost:3000/${draft.source.meta.locale}/docs/import-preview/${draft.id}`,
+    );
+  } else {
+    log('- Dry run: no draft file was written.');
+  }
+
+  return { exitCode: 0 };
 }
 
-function printCollectionTree(nodes, depth = 0) {
+function printCollectionTree(nodes, depth = 0, log = console.log) {
   for (const node of nodes) {
     const marker = node.type === 'folder' ? 'folder' : 'article';
-    console.log(`${'  '.repeat(depth)}- ${String(node.sortOrder).padStart(2, '0')} ${node.name} (${marker})`);
-    printCollectionTree(node.children, depth + 1);
+    log(`${'  '.repeat(depth)}- ${String(node.sortOrder).padStart(2, '0')} ${node.name} (${marker})`);
+    printCollectionTree(node.children, depth + 1, log);
   }
 }
 
-main().catch((error) => {
-  console.error(error);
-  process.exit(1);
-});
+const isDirectExecution =
+  Boolean(process.argv[1]) && path.resolve(process.argv[1]) === currentFilePath;
+
+if (isDirectExecution) {
+  loadDocsImportEnvironment();
+  runDocsImport(process.argv.slice(2))
+    .then((result) => {
+      if (result.exitCode !== 0) {
+        process.exit(result.exitCode);
+      }
+    })
+    .catch((error) => {
+      console.error(error);
+      process.exit(1);
+    });
+}

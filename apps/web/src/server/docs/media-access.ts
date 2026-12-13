@@ -16,7 +16,7 @@ export async function canReadDocsMedia(url: string, viewerRole: DocsAccessRole) 
     LEFT JOIN docs_collection_items i ON i."documentId" = d.id
     LEFT JOIN docs_collections c ON c.id = i."collectionId"
     WHERE l.status = 'published' AND jsonb_path_exists(l."bodyJson",
-      '$.sections[*].blocks[*] ? (@.type == "image" && @.src == $url)', jsonb_build_object('url', ${url}::text), true)
+      '$.sections[*].blocks[*] ? (@.type == "image" && (@.src == $url || @.darkSrc == $url))', jsonb_build_object('url', ${url}::text), true)
   `;
   return rows.some(row => {
     return canAccessDocsArticle(viewerRole, row.articleRole) && (row.collectionRole === null || (

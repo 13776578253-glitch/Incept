@@ -62,6 +62,15 @@ export function parseMarkdownLikeInline(text: string): MarkdownLikeInline[] {
   return content;
 }
 
+export function normalizeMarkdownLikeListText(text: string): string {
+  return text.replace(/\t+/g, ' ').trim();
+}
+
+export function parseMarkdownLikeInlineIfRich(text: string): MarkdownLikeInline[] | undefined {
+  const content = parseMarkdownLikeInline(text);
+  return content.some((item) => item.type !== 'text') ? content : undefined;
+}
+
 export function parseMarkdownLikeMathContent(text: string): MarkdownLikeInline[] | undefined {
   if (!text.includes('$')) return undefined;
   const content = parseMarkdownLikeInline(text);

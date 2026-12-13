@@ -11,10 +11,37 @@ import type {
 } from './types';
 
 // 定义 支持的图像扩展名 / 最大本地图像文件大小 / HTML 嵌入限制
-const supportedImageExtensions = new Set(['.avif', '.gif', '.jpeg', '.jpg', '.png', '.webp']);
+const supportedImageExtensions = new Set(['.avif', '.gif', '.jpeg', '.jpg', '.png', '.svg', '.webp']);
 const supportedHtmlExtensions = new Set(['.html', '.htm']);
 const maxLocalImageBytes = 10 * 1024 * 1024;
 const maxLocalHtmlBytes = 512 * 1024;
+
+export function validateSvgContent(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed || !/<svg\b/i.test(trimmed)) {
+    return 'SVG file must contain a valid <svg> root element.';
+  }
+  if (/<\s*script\b/i.test(trimmed)) {
+    return 'SVG file must not contain <script> elements.';
+  }
+  if (/\bon[a-z]+\s*=/i.test(trimmed)) {
+    return 'SVG file must not contain inline event handler attributes.';
+  }
+  if (/\b(?:javascript|vbscript)\s*:/i.test(trimmed) || /\bdata\s*:\s*text\/html/i.test(trimmed)) {
+    return 'SVG file must not contain scriptable URIs.';
+  }
+  if (/<\s*(?:foreignObject|iframe|object|embed|applet|meta)\b/i.test(trimmed)) {
+    return 'SVG file must not contain embedded active elements (<foreignObject>, <iframe>, <object>, <embed>).';
+  }
+  if (
+    /\b(?:xlink:)?(?:href|src)\s*=\s*(?:"\s*(?:https?:|\/\/)|'\s*(?:https?:|\/\/))/i.test(trimmed) ||
+    /url\(\s*['"]?\s*(?:https?:|\/\/)/i.test(trimmed) ||
+    /@import\b/i.test(trimmed)
+  ) {
+    return 'SVG file must not reference external http(s) resources.';
+  }
+  return null;
+}
 
 function isPathInside(parentPath: string, candidatePath: string) {
   const relativePath = path.relative(parentPath, candidatePath);
@@ -184,7 +211,13 @@ async function resolveLocalImage({
   contentRoot: string;
   mode: DocsImportMediaMode;
   line: number | undefined;
-}): Promise<{ src?: string; operation?: DocsImportMediaOperation; issue?: DocsImportValidationIssue }> {
+}): Promise<{
+  src?: string;
+  resolvedPath?: string;
+  extension?: string;
+  operation?: DocsImportMediaOperation;
+  issue?: DocsImportValidationIssue;
+}> {
   if (isExternalHttpUrl(src) || isSiteAbsoluteUrl(src)) {
     return { src };
   }
@@ -211,6 +244,14 @@ async function resolveLocalImage({
     return { issue: resolved.issue };
   }
 
+  if (resolved.extension === '.svg') {
+    const svgText = await fs.readFile(resolved.resolvedPath, 'utf8');
+    const svgError = validateSvgContent(svgText);
+    if (svgError) {
+      return { issue: mediaIssue('unsafe_svg_media', svgError, line) };
+    }
+  }
+
   const operation = await publishLocalDocsMedia({
     sourcePath: resolved.resolvedPath,
     extension: resolved.extension,
@@ -219,6 +260,76 @@ async function resolveLocalImage({
 
   return {
     src: operation.targetUrl,
+    resolvedPath: resolved.resolvedPath,
+    extension: resolved.extension,
+    operation,
+  };
+}
+
+async function resolveSiblingDarkImage({
+  primaryResolvedPath,
+  primaryExtension,
+  contentRoot,
+  mode,
+  line,
+}: {
+  primaryResolvedPath: string;
+  primaryExtension: string;
+  contentRoot: string;
+  mode: DocsImportMediaMode;
+  line: number | undefined;
+}): Promise<{
+  darkSrc?: string;
+  operation?: DocsImportMediaOperation;
+  issue?: DocsImportValidationIssue;
+}> {
+  const dir = path.dirname(primaryResolvedPath);
+  const ext = path.extname(primaryResolvedPath);
+  const stem = path.basename(primaryResolvedPath, ext);
+  if (stem.toLowerCase().endsWith('.dark')) {
+    return {};
+  }
+
+  const candidatePath = path.join(dir, `${stem}.dark${ext}`);
+  let resolvedDarkPath: string;
+  try {
+    resolvedDarkPath = await fs.realpath(candidatePath);
+  } catch {
+    return {};
+  }
+
+  if (!isPathInside(contentRoot, resolvedDarkPath)) {
+    return {
+      issue: mediaIssue('local_media_path_outside_root', 'Image dark variant resolves outside DOCS_CONTENT_ROOT.', line),
+    };
+  }
+
+  const stats = await fs.stat(resolvedDarkPath);
+  if (!stats.isFile()) {
+    return {};
+  }
+  if (stats.size > maxLocalImageBytes) {
+    return {
+      issue: mediaIssue('local_media_too_large', 'Local image dark variant must not exceed 10 MB.', line),
+    };
+  }
+
+  if (primaryExtension === '.svg') {
+    const svgText = await fs.readFile(resolvedDarkPath, 'utf8');
+    const svgError = validateSvgContent(svgText);
+    if (svgError) {
+      return { issue: mediaIssue('unsafe_svg_media', svgError, line) };
+    }
+  }
+
+  const operation = await publishLocalDocsMedia({
+    sourcePath: resolvedDarkPath,
+    extension: primaryExtension,
+    mode,
+  });
+
+  return {
+    darkSrc: operation.targetUrl,
     operation,
   };
 }
@@ -339,12 +450,13 @@ export async function resolveDocsImportMedia({
       }
 
       // Validate every reference before publishing any generated media files.
+      const imageLine = imageLineMap.get(block.id);
       const result = await resolveLocalImage({
         src: block.src,
         sourceDirectory,
         contentRoot,
         mode: 'validate',
-        line: imageLineMap.get(block.id),
+        line: imageLine,
       });
 
       if (result.issue) {
@@ -357,9 +469,53 @@ export async function resolveDocsImportMedia({
         operationsByTargetUrl.set(result.operation.targetUrl, result.operation);
       }
 
+      let resolvedDarkSrc: string | undefined;
+      if (block.darkSrc) {
+        const darkResult = await resolveLocalImage({
+          src: block.darkSrc,
+          sourceDirectory,
+          contentRoot,
+          mode: 'validate',
+          line: imageLine,
+        });
+        if (darkResult.issue) {
+          issues.push(darkResult.issue);
+          blocks.push({
+            ...block,
+            src: result.src ?? block.src,
+          });
+          continue;
+        }
+        if (darkResult.operation) {
+          operationsByTargetUrl.set(darkResult.operation.targetUrl, darkResult.operation);
+        }
+        resolvedDarkSrc = darkResult.src;
+      } else if (result.resolvedPath && result.extension) {
+        const siblingDark = await resolveSiblingDarkImage({
+          primaryResolvedPath: result.resolvedPath,
+          primaryExtension: result.extension,
+          contentRoot,
+          mode: 'validate',
+          line: imageLine,
+        });
+        if (siblingDark.issue) {
+          issues.push(siblingDark.issue);
+          blocks.push({
+            ...block,
+            src: result.src ?? block.src,
+          });
+          continue;
+        }
+        if (siblingDark.operation) {
+          operationsByTargetUrl.set(siblingDark.operation.targetUrl, siblingDark.operation);
+        }
+        resolvedDarkSrc = siblingDark.darkSrc;
+      }
+
       blocks.push({
         ...block,
         src: result.src ?? block.src,
+        ...(resolvedDarkSrc ? { darkSrc: resolvedDarkSrc } : {}),
       });
     }
     sections.push({ ...section, blocks });

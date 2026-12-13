@@ -53,18 +53,12 @@ export function DocsArticleSidebar({
           href={withLocalePath(locale, item.href)}
           aria-current={item.active ? 'page' : undefined}
           onClick={onNavigate}
-          className={`relative block rounded-[8px] px-2.5 py-1.5 text-[0.835rem] leading-[1.45] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring-focus)] ${
+          className={`block rounded-[8px] px-2.5 py-1.5 text-[0.835rem] leading-[1.45] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring-focus)] ${
             item.active
-              ? 'bg-[color-mix(in_srgb,var(--color-accent)_9%,transparent)] font-medium text-[var(--color-text)]'
+              ? 'bg-[var(--color-nav-item-active)] font-medium text-[var(--color-text)]'
               : 'text-[var(--color-text-soft)] hover:bg-[var(--color-nav-item-hover)] hover:text-[var(--color-text)]'
           }`}
         >
-          {item.active ? (
-            <span
-              aria-hidden="true"
-              className="absolute bottom-1.5 left-0 top-1.5 w-[2px] rounded-full bg-[var(--color-accent)]"
-            />
-          ) : null}
           {item.label}
         </Link>
       ) : (

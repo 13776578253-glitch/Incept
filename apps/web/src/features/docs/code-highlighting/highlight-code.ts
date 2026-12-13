@@ -107,6 +107,50 @@ function toStyleRecord(
   return style;
 }
 
+const plainDiagramCandidateLanguages = new Set([
+  '',
+  'text',
+  'plaintext',
+  'txt',
+  'ascii',
+  'diagram',
+  'md',
+  'markdown',
+  'bash',
+  'sh',
+  'shell',
+  'yaml',
+  'yml',
+]);
+
+const unicodeDiagramCharPattern = /[┌┐└┘│─├┤┬┴┼╭╮╰╯═║╔╗╚╝╠╣╦╩╬▼▲►◄▶◀↓↑→←↔⟶⟵⇒⇐]/g;
+const verticalConnectorLinePattern = /^\s*[|│↓↑v^]\s*$/;
+const asciiDiagramConnectorPattern = /(?:-->|<--|\+[-=]{2,}\+|\|\s+[^|]+\s+\||├──|└──|──▶|──>)/;
+const codeSyntaxGuardPattern = /(?:^#!\/|\b(?:function|const|let|var|import|export|class|return|def|SELECT|CREATE|FROM)\b)/m;
+
+export function isPlainTextDiagramCode(code: string, language: string): boolean {
+  const normalizedRaw = language.trim().toLowerCase();
+  if (!plainDiagramCandidateLanguages.has(normalizedRaw)) {
+    return false;
+  }
+
+  const unicodeMatches = code.match(unicodeDiagramCharPattern);
+  if (unicodeMatches && unicodeMatches.length >= 2) {
+    return true;
+  }
+
+  const lines = code.split(/\r?\n/);
+  const hasCjk = /\p{Script=Han}/u.test(code);
+  if (hasCjk && lines.length >= 3 && !codeSyntaxGuardPattern.test(code)) {
+    const hasVerticalLadder = lines.some((line) => verticalConnectorLinePattern.test(line));
+    if (hasVerticalLadder || asciiDiagramConnectorPattern.test(code)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 export function normalizeDocsCodeLanguage(language: string): DocsHighlightLanguage | null {
   return languageAliases[language.trim().toLowerCase()] ?? null;
 }
@@ -118,7 +162,7 @@ export async function highlightDocsCode(
 ): Promise<DocsHighlightedCode | null> {
   const normalizedLanguage = normalizeDocsCodeLanguage(language);
 
-  if (!normalizedLanguage) {
+  if (!normalizedLanguage || isPlainTextDiagramCode(code, language)) {
     return null;
   }
 

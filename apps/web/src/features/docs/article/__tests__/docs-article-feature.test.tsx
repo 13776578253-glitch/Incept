@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -200,5 +200,38 @@ describe('DocsArticleFeature', () => {
 
     const footer = container.querySelector('footer');
     expect(footer).toHaveStyle({ fontFamily: 'var(--font-family-base)' });
+  });
+
+  it('uses monochrome neutral styling on active sidebar chapter and renders capped right TOC rail with top/bottom fade on overflow', () => {
+    const { container } = renderArticle(buildArticlePage());
+
+    const sidebarNav = screen.getByRole('navigation', { name: 'Docs sidebar' });
+    const activeChapter = within(sidebarNav).getByRole('link', { name: '设计模式(一)' });
+    expect(activeChapter.className).toContain('bg-[var(--color-nav-item-active)]');
+    expect(activeChapter.className).not.toContain('--color-accent');
+    expect(activeChapter.querySelector('[aria-hidden="true"]')).toBeNull();
+
+    const scrollBox = container.querySelector('.docs-right-rail-scroll') as HTMLDivElement;
+    expect(scrollBox).not.toBeNull();
+    expect(scrollBox.className).toContain('max-h-[min(320px,38vh)]');
+
+    Object.defineProperty(scrollBox, 'clientHeight', { value: 300, configurable: true });
+    Object.defineProperty(scrollBox, 'scrollHeight', { value: 640, configurable: true });
+    Object.defineProperty(scrollBox, 'scrollTop', { value: 0, writable: true, configurable: true });
+
+    fireEvent.scroll(scrollBox);
+    expect(scrollBox).not.toHaveAttribute('data-fade-top');
+    expect(scrollBox).toHaveAttribute('data-fade-bottom', 'true');
+    expect(container.querySelector('[data-toc-fade]')).toBeNull();
+
+    scrollBox.scrollTop = 120;
+    fireEvent.scroll(scrollBox);
+    expect(scrollBox).toHaveAttribute('data-fade-top', 'true');
+    expect(scrollBox).toHaveAttribute('data-fade-bottom', 'true');
+
+    scrollBox.scrollTop = 340;
+    fireEvent.scroll(scrollBox);
+    expect(scrollBox).toHaveAttribute('data-fade-top', 'true');
+    expect(scrollBox).not.toHaveAttribute('data-fade-bottom');
   });
 });

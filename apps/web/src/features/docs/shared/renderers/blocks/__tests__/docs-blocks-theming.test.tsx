@@ -6,6 +6,7 @@ import { DocsCalloutBlock } from '../docs-callout-block';
 import { DocsChecklistBlock } from '../docs-checklist-block';
 import { DocsCodeBlock } from '../docs-code-block';
 import { DocsImageBlock } from '../docs-image-block';
+import { DocsListBlock } from '../docs-list-block';
 import { DocsQuoteBlock } from '../docs-quote-block';
 import { DocsTableBlock } from '../docs-table-block';
 
@@ -137,5 +138,88 @@ describe('Docs blocks semantic theming integration', () => {
     expect(image.className).toContain('h-auto');
     expect(image.className).toContain('w-full');
     expect(screen.getByText('模型训练与推理流程')).toBeInTheDocument();
+  });
+
+  it('renders native light and dark image pair when darkSrc is provided without invert filters', () => {
+    const { container } = render(
+      <DocsImageBlock
+        id="img-dual"
+        type="image"
+        src="/_docs-media/light.png"
+        darkSrc="/_docs-media/dark.png"
+        alt="Architecture diagram"
+        caption="Dual theme architecture"
+      />,
+    );
+
+    const images = container.querySelectorAll('img');
+    expect(images).toHaveLength(2);
+    expect(images[0].getAttribute('src')).toBe('/_docs-media/light.png');
+    expect(images[0].className).toContain('block');
+    expect(images[0].className).toContain('dark:hidden');
+    expect(images[1].getAttribute('src')).toBe('/_docs-media/dark.png');
+    expect(images[1].className).toContain('hidden');
+    expect(images[1].className).toContain('dark:block');
+    expect(container.innerHTML).not.toContain('invert');
+    expect(container.innerHTML).not.toContain('brightness');
+  });
+
+  it('parses inline backticks and normalizes tabs in plain-string DocsListBlock items without re-import', () => {
+    const { container } = render(
+      <DocsListBlock
+        id="list-legacy"
+        type="list"
+        items={['`GoF 设计模式`\t23 个经典设计模式', '`I feel happy.` 示例']}
+      />,
+    );
+
+    const codeElements = container.querySelectorAll('code');
+    expect(codeElements).toHaveLength(2);
+    expect(codeElements[0].textContent).toBe('GoF 设计模式');
+    expect(codeElements[1].textContent).toBe('I feel happy.');
+    expect(container.textContent).not.toContain('`');
+    expect(container.textContent).not.toContain('\t');
+  });
+
+  it('preserves multi-line breaks and renders inline code in Quote and Callout blocks', () => {
+    const { container } = render(
+      <>
+        <DocsQuoteBlock
+          id="quote-multi"
+          type="quote"
+          text={'第一行 `CDP`\n第二行说明'}
+        />
+        <DocsCalloutBlock
+          id="callout-multi"
+          type="callout"
+          tone="note"
+          title="提示"
+          text={'包含 `inline` 代码\n以及第二行'}
+        />
+      </>,
+    );
+
+    expect(container.querySelector('blockquote')?.className).toContain('whitespace-pre-line');
+    expect(Array.from(container.querySelectorAll('code')).map((el) => el.textContent)).toEqual(['CDP', 'inline']);
+  });
+
+  it('renders plain-text diagram code blocks calmly without accent decor or text badge and shows caption', () => {
+    const { container } = render(
+      <DocsCodeBlock
+        id="code-plain"
+        type="code"
+        language="text"
+        caption="调用链示意"
+        code={'┌────┐\n│ UI │\n└────┘'}
+        isPlainText
+      >
+        <code>{'┌────┐\n│ UI │\n└────┘'}</code>
+      </DocsCodeBlock>,
+    );
+
+    expect(container.querySelector('figure')?.getAttribute('data-plain')).toBe('true');
+    expect(container.querySelectorAll('.docs-code-accent-decor')).toHaveLength(0);
+    expect(container.querySelector('.docs-code-language')).toBeNull();
+    expect(screen.getByText('调用链示意')).toBeInTheDocument();
   });
 });

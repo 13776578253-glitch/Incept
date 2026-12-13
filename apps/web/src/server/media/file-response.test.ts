@@ -28,3 +28,17 @@ it('supports suffixes and HEAD and rejects invalid ranges and traversal', async 
   expect((await mediaFileResponse(new Request('http://site/audio', { headers: { Range: 'bytes=20-30' } }), directory, name)).status).toBe(416);
   expect((await mediaFileResponse(new Request('http://site/audio'), directory, '../secret.mp3')).status).toBe(404);
 });
+
+it('serves safe SVG files with image/svg+xml, nosniff, and strict sandbox CSP', async () => {
+  const svgName = `${'b'.repeat(64)}.svg`;
+  await fs.writeFile(
+    path.join(directory, svgName),
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>',
+    'utf8',
+  );
+  const response = await mediaFileResponse(new Request('http://site/_docs-media/svg'), directory, svgName);
+  expect(response.status).toBe(200);
+  expect(response.headers.get('content-type')).toBe('image/svg+xml');
+  expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+  expect(response.headers.get('content-security-policy')).toBe("default-src 'none'; style-src 'unsafe-inline'; sandbox");
+});

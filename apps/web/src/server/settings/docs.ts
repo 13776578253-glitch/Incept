@@ -7,7 +7,7 @@ import {
 } from '@incept/db/docs';
 import type {
   DbDocsHomeCurationEntryRecord,
-  DbDocsLibraryEntryRecord,
+  DbDocsLibraryManagementEntryRecord,
   DbDocsLibraryStatsRecord,
 } from '@incept/db/docs';
 import type {
@@ -16,19 +16,23 @@ import type {
   DocsLibraryPageModel,
   DocsLibraryStatsModel,
 } from '@/features/settings/docs/types';
+import { listPendingDocsDrafts } from './docs-drafts';
 
 function mapDocsLibraryEntryRecord(
-  record: DbDocsLibraryEntryRecord,
+  record: DbDocsLibraryManagementEntryRecord,
 ): DocsLibraryEntryModel {
   return {
     documentId: record.documentId,
     locale: record.locale,
     title: record.title,
+    summary: record.summary ?? null,
+    status: record.status ?? 'published',
     slug: record.slug,
     routeType: record.routeType,
     kind: record.kind,
     layoutMode: record.layoutMode,
     accessRole: record.accessRole,
+    isListed: record.isListed ?? true,
     collectionId: record.collectionId,
     collectionSlug: record.collectionSlug,
     collectionTitle: record.collectionTitle,
@@ -71,13 +75,15 @@ export async function loadDocsSettings(): Promise<DocsLibraryPageModel | null> {
   if ((await getCurrentViewer()).role !== 'owner') return null;
   const [stats, entries, curationEntries] = await Promise.all([
     getDocsLibraryStats(),
-    listDocsLibraryEntries(),
+    listDocsLibraryEntries({ includeArchived: true, includeUnlisted: true }),
     listDocsHomeCurationEntries(),
   ]);
+  const pendingDrafts = listPendingDocsDrafts();
 
   return {
     stats: mapDocsLibraryStatsRecord(stats),
     entries: entries.map(mapDocsLibraryEntryRecord),
     curationEntries: curationEntries.map(mapDocsHomeCurationEntryRecord),
+    pendingDrafts,
   };
 }

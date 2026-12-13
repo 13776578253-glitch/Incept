@@ -22,20 +22,20 @@
 }
 
 .page-shell-docs-reference:not(.page-shell-docs-import-preview) {
-  width: min(100%, var(--docs-shell-max-width));
+  width: min(100%, 1680px);
   margin: 0 auto;
   display: grid;
-  grid-template-columns: var(--docs-sidebar-width) minmax(0, var(--docs-content-width)) var(--docs-right-rail-width);
+  grid-template-columns: minmax(212px, 1fr) minmax(0, var(--docs-content-width)) minmax(212px, 1fr);
   justify-content: center;
-  column-gap: clamp(24px, 2.8vw, 52px);
-  padding: 32px 24px 96px;
+  column-gap: clamp(24px, 3vw, 56px);
+  padding: 32px clamp(20px, 2.5vw, 40px) 96px;
   align-items: start;
   position: relative;
 }
 
 .page-shell-docs-reference[data-layout-mode='contentOnly']:not(.page-shell-docs-import-preview) {
   /* Symmetric outer tracks keep standalone articles visually centered alongside the right outline rail. */
-  grid-template-columns: var(--docs-right-rail-width) minmax(0, var(--docs-content-width)) var(--docs-right-rail-width);
+  grid-template-columns: minmax(212px, 1fr) minmax(0, var(--docs-content-width)) minmax(212px, 1fr);
   justify-content: center;
 }
 
@@ -52,7 +52,8 @@
   min-width: 0;
   position: sticky;
   top: calc(var(--navbar-height) + 32px);
-  width: 100%;
+  width: min(100%, 284px);
+  justify-self: start;
   align-self: start;
   grid-column: 1;
   z-index: var(--z-sidebar, 20);
@@ -67,7 +68,8 @@
   min-width: 0;
   position: sticky;
   top: calc(var(--navbar-height) + 32px);
-  width: 100%;
+  width: min(100%, 224px);
+  justify-self: end;
   align-self: start;
   grid-column: 3;
   z-index: var(--z-sidebar, 20);
@@ -215,10 +217,14 @@
 
 @media (max-width: 1279px) {
   .page-shell-docs-reference:not(.page-shell-docs-import-preview) {
-    grid-template-columns: 212px minmax(0, var(--docs-content-width));
+    grid-template-columns: 240px minmax(0, var(--docs-content-width));
     column-gap: clamp(24px, 3vw, 40px);
     justify-content: center;
     padding: 28px 24px 88px;
+  }
+
+  .page-shell-docs-reference:not(.page-shell-docs-import-preview) .page-shell-docs-reference-sidebar {
+    width: 100%;
   }
 
   .page-shell-docs-reference:not(.page-shell-docs-import-preview) .page-shell-docs-reference-aside {

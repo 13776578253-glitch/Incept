@@ -23,7 +23,8 @@ export function DocsArticleRightRail({
   const flatItems = useMemo(() => flattenOutline(items), [items]);
   const itemIds = useMemo(() => flatItems.map((item) => item.id), [flatItems]);
   const [activeId, setActiveId] = useState(items[0]?.id ?? '');
-  const [hasHiddenOutlineItems, setHasHiddenOutlineItems] = useState(false);
+  const [hasHiddenAbove, setHasHiddenAbove] = useState(false);
+  const [hasHiddenBelow, setHasHiddenBelow] = useState(false);
   const outlineScrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -85,9 +86,8 @@ export function DocsArticleRightRail({
     if (!element) return;
 
     const syncHiddenOutlineItems = () => {
-      setHasHiddenOutlineItems(
-        element.scrollTop + element.clientHeight < element.scrollHeight - 1,
-      );
+      setHasHiddenAbove(element.scrollTop > 2);
+      setHasHiddenBelow(element.scrollTop + element.clientHeight < element.scrollHeight - 2);
     };
 
     syncHiddenOutlineItems();
@@ -113,25 +113,45 @@ export function DocsArticleRightRail({
 
     const containerRect = scrollContainer.getBoundingClientRect();
     const activeRect = activeLink.getBoundingClientRect();
-    // Keep the active row clear of the bottom fade, rather than merely in view.
-    const visibleBottom = containerRect.bottom - 32;
+    // Keep the active row clear of both top and bottom fade zones.
+    const visibleTop = containerRect.top + 36;
+    const visibleBottom = containerRect.bottom - 48;
 
-    if (activeRect.top >= containerRect.top && activeRect.bottom <= visibleBottom) {
+    if (activeRect.top >= visibleTop && activeRect.bottom <= visibleBottom) {
       return;
     }
 
-    const nextTop = scrollContainer.scrollTop + activeRect.top - containerRect.top -
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    const nextTop =
+      scrollContainer.scrollTop +
+      activeRect.top -
+      containerRect.top -
       (scrollContainer.clientHeight - activeRect.height) / 2;
 
     scrollContainer.scrollTo({
       top: Math.max(0, nextTop),
-      behavior: 'smooth',
+      behavior: prefersReducedMotion ? 'auto' : 'smooth',
     });
   }, [activeId]);
 
   if (!items.length) {
     return null;
   }
+
+  const maskGradient =
+    variant !== 'rail'
+      ? undefined
+      : hasHiddenAbove && hasHiddenBelow
+        ? 'linear-gradient(to bottom, transparent 0px, #000 28px, #000 calc(100% - 36px), transparent 100%)'
+        : hasHiddenBelow
+          ? 'linear-gradient(to bottom, #000 0px, #000 calc(100% - 36px), transparent 100%)'
+          : hasHiddenAbove
+            ? 'linear-gradient(to bottom, transparent 0px, #000 28px, #000 100%)'
+            : undefined;
 
   return (
     <nav aria-label={label} className={variant === 'rail' ? 'block pr-2' : 'block'}>
@@ -143,9 +163,16 @@ export function DocsArticleRightRail({
       <div className="relative">
         <div
           ref={outlineScrollRef}
+          data-fade-top={variant === 'rail' && hasHiddenAbove ? 'true' : undefined}
+          data-fade-bottom={variant === 'rail' && hasHiddenBelow ? 'true' : undefined}
+          style={
+            maskGradient
+              ? { maskImage: maskGradient, WebkitMaskImage: maskGradient }
+              : undefined
+          }
           className={
             variant === 'rail'
-              ? 'docs-right-rail-scroll max-h-[min(68vh,calc(100vh-var(--navbar-height)-9rem))] overflow-y-auto pr-2'
+              ? 'docs-right-rail-scroll max-h-[min(320px,38vh)] overflow-y-auto pr-2'
               : 'block'
           }
         >
@@ -154,17 +181,11 @@ export function DocsArticleRightRail({
               className="pointer-events-none absolute bottom-0 left-0 top-0 w-px"
               style={{ background: 'color-mix(in srgb, var(--color-border) 94%, transparent)' }}
             />
-            <ul className="space-y-1 pl-5">
+            <ul className="space-y-1 pb-2 pl-5">
               {renderOutlineItems(items, activeId, 0, onSelect)}
             </ul>
           </div>
         </div>
-        {variant === 'rail' && hasHiddenOutlineItems ? (
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-b from-transparent to-[var(--color-bg)]"
-          />
-        ) : null}
       </div>
     </nav>
   );

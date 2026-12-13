@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import type { DocsMetadataUpdatePayload } from '../docs-settings-panel';
 
 export type DocsMetadataEditTarget = {
@@ -10,7 +10,9 @@ export type DocsMetadataEditTarget = {
   locale: 'en' | 'zh';
   slug: string;
   title: string;
+  summary?: string | null;
   accessRole: 'guest' | 'pro' | 'private';
+  isListed?: boolean;
 };
 
 type AccessRoleValue = DocsMetadataEditTarget['accessRole'];
@@ -29,13 +31,20 @@ export function DocsMetadataEditDialog({
   onSaved,
 }: DocsMetadataEditDialogProps) {
   const t = useTranslations('docs.library');
+  const uiLocale = useLocale();
+  const isZh = uiLocale === 'zh';
   const titleId = useId();
   const inputId = useId();
+  const summaryId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const onCloseRef = useRef(onClose);
+  const initialSummary = (target.summary ?? '').trim();
+  const initialIsListed = target.isListed ?? true;
   const [draftTitle, setDraftTitle] = useState(target.title);
+  const [draftSummary, setDraftSummary] = useState(target.summary ?? '');
   const [draftRole, setDraftRole] = useState<AccessRoleValue>(target.accessRole);
+  const [draftIsListed, setDraftIsListed] = useState(initialIsListed);
   const [applyToArticles, setApplyToArticles] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -123,9 +132,15 @@ export function DocsMetadataEditDialog({
       return;
     }
 
+    const trimmedSummary = draftSummary.trim();
+    const summaryChanged = target.targetType === 'document' && trimmedSummary !== initialSummary;
+    const isListedChanged = target.targetType === 'document' && draftIsListed !== initialIsListed;
+
     const unchanged =
       trimmedTitle === target.title &&
       draftRole === target.accessRole &&
+      !summaryChanged &&
+      !isListedChanged &&
       (target.targetType !== 'collection' || !applyToArticles);
     if (unchanged) {
       requestDismiss();
@@ -144,6 +159,8 @@ export function DocsMetadataEditDialog({
           locale: target.locale,
           title: trimmedTitle,
           accessRole: draftRole,
+          ...(summaryChanged ? { summary: trimmedSummary.length > 0 ? trimmedSummary : null } : {}),
+          ...(isListedChanged ? { isListed: draftIsListed } : {}),
           ...(target.targetType === 'collection' ? { applyToArticles } : {}),
         }),
       });
@@ -171,7 +188,9 @@ export function DocsMetadataEditDialog({
               documentId: target.targetId,
               locale: target.locale,
               title: trimmedTitle,
+              summary: trimmedSummary.length > 0 ? trimmedSummary : null,
               accessRole: draftRole,
+              isListed: draftIsListed,
               updatedAt: new Date().toISOString(),
             });
       onSaved(updated);
@@ -264,7 +283,7 @@ export function DocsMetadataEditDialog({
                     onClick={() => setDraftRole(role)}
                     className={`h-8 cursor-pointer rounded-[7px] px-2 text-[length:var(--text-xs)] font-medium whitespace-nowrap transition-colors ${
                       selected
-                        ? 'bg-[var(--color-accent)] text-white shadow-[var(--shadow-card-sm)]'
+                        ? 'bg-[var(--color-accent)] text-[color:var(--color-accent-fg,var(--color-primary-fg))] shadow-[var(--shadow-card-sm)]'
                         : 'text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)]'
                     }`}
                   >
@@ -274,6 +293,40 @@ export function DocsMetadataEditDialog({
               })}
             </div>
           </div>
+
+          {target.targetType === 'document' ? (
+            <>
+              <div className="space-y-1.5">
+                <label
+                  htmlFor={summaryId}
+                  className="block text-[length:var(--text-xs)] font-medium text-[var(--color-text-muted)]"
+                >
+                  {isZh ? '摘要' : 'Summary'}
+                </label>
+                <textarea
+                  id={summaryId}
+                  rows={3}
+                  maxLength={500}
+                  value={draftSummary}
+                  disabled={isSaving}
+                  placeholder={isZh ? '可选，用于文档首页卡片与目录摘要' : 'Optional summary shown in docs listings'}
+                  onChange={(event) => setDraftSummary(event.target.value)}
+                  className="w-full resize-y rounded-[10px] border border-[var(--color-border-input,var(--color-border))] bg-[var(--color-bg)] px-3 py-2 text-[length:var(--text-sm)] leading-relaxed text-[var(--color-text)] outline-none transition-[border-color] placeholder:text-[var(--color-text-soft)] focus:border-[var(--color-border-focus,var(--color-border-strong))]"
+                />
+              </div>
+
+              <label className="flex cursor-pointer items-center gap-2 rounded-[10px] border border-[var(--color-border-faint)] bg-[var(--color-bg)] px-3 py-2.5 text-[length:var(--text-xs)] text-[var(--color-text-muted)]">
+                <input
+                  type="checkbox"
+                  checked={draftIsListed}
+                  disabled={isSaving}
+                  onChange={(event) => setDraftIsListed(event.target.checked)}
+                  className="size-3.5 shrink-0 rounded border-[var(--color-border)] accent-[var(--color-accent)]"
+                />
+                <span>{isZh ? '在列表中展示' : 'Show in public listings'}</span>
+              </label>
+            </>
+          ) : null}
 
           {target.targetType === 'collection' ? (
             <label className="flex cursor-pointer items-center gap-2 rounded-[10px] border border-[var(--color-border-faint)] bg-[var(--color-bg)] px-3 py-2.5 text-[length:var(--text-xs)] text-[var(--color-text-muted)]">

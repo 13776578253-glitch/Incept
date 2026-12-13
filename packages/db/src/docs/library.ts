@@ -1,9 +1,16 @@
+import type { DocStatus } from '../../generated/client/index.js';
 import { prisma } from '../client';
 import type {
   DbDocsLibraryEntryRecord,
   DbDocsLibraryStatsRecord,
   DbDocsLocale,
 } from './types';
+
+export type DbDocsLibraryManagementEntryRecord = DbDocsLibraryEntryRecord & {
+  status: DocStatus;
+  summary: string | null;
+  isListed: boolean;
+};
 
 function buildFinalRoute({
   locale,
@@ -37,18 +44,26 @@ function getPublishedCollectionLocaleRow({
   return rows.find((row) => row.locale === locale) ?? rows[0];
 }
 
-// Query the currently published docs library entries for an overview of the publishing status within the workspace
+// Query docs library entries for the Owner workspace overview (optionally including archived/unlisted rows)
 export async function listDocsLibraryEntries({
   locale,
+  includeArchived = false,
+  includeUnlisted = false,
 }: {
   locale?: DbDocsLocale;
-} = {}): Promise<DbDocsLibraryEntryRecord[]> {
+  includeArchived?: boolean;
+  includeUnlisted?: boolean;
+} = {}): Promise<DbDocsLibraryManagementEntryRecord[]> {
   const rows = await prisma.docsDocumentLocale.findMany({
     where: {
-      status: 'published',
-      document: {
-        isListed: true,
-      },
+      status: includeArchived ? { in: ['published', 'archived'] } : 'published',
+      ...(includeUnlisted
+        ? {}
+        : {
+            document: {
+              isListed: true,
+            },
+          }),
       ...(locale ? { locale } : {}),
     },
     orderBy: {
@@ -59,6 +74,8 @@ export async function listDocsLibraryEntries({
       locale: true,
       slug: true,
       title: true,
+      summary: true,
+      status: true,
       createdAt: true,
       updatedAt: true,
       document: {
@@ -66,6 +83,7 @@ export async function listDocsLibraryEntries({
           kind: true,
           layoutMode: true,
           accessRole: true,
+          isListed: true,
           collectionItem: {
             select: {
               position: true,
@@ -107,11 +125,14 @@ export async function listDocsLibraryEntries({
       documentId: row.documentId,
       locale: row.locale as DbDocsLocale,
       title: row.title,
+      summary: row.summary,
+      status: row.status,
       slug: row.slug,
       routeType,
       kind: row.document.kind,
       layoutMode: row.document.layoutMode,
       accessRole: row.document.accessRole,
+      isListed: row.document.isListed,
       collectionId: collectionItem?.collection.id,
       collectionSlug: collectionLocaleRow?.slug,
       collectionTitle: collectionLocaleRow?.title,

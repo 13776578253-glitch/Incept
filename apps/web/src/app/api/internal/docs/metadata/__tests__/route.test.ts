@@ -159,4 +159,57 @@ describe('PATCH /api/internal/docs/metadata', () => {
       applyToArticles: true,
     });
   });
+
+  it('updates document summary and isListed flags and rejects invalid values', async () => {
+    const tooLong = await PATCH(
+      makePatchRequest({
+        targetType: 'document',
+        targetId: 7,
+        locale: 'zh',
+        summary: 'a'.repeat(501),
+      }),
+    );
+    expect(tooLong.status).toBe(400);
+
+    const badListed = await PATCH(
+      makePatchRequest({
+        targetType: 'document',
+        targetId: 7,
+        locale: 'zh',
+        isListed: 'yes',
+      }),
+    );
+    expect(badListed.status).toBe(400);
+
+    const updatedAt = new Date('2026-12-13T10:00:00.000Z');
+    updateDocsDocumentMetadataMock.mockResolvedValue({
+      targetType: 'document',
+      documentId: 7,
+      locale: 'zh',
+      title: '设计模式',
+      summary: '新版摘要',
+      accessRole: 'guest',
+      isListed: false,
+      updatedAt,
+    });
+
+    const response = await PATCH(
+      makePatchRequest({
+        targetType: 'document',
+        targetId: 7,
+        locale: 'zh',
+        summary: '  新版摘要  ',
+        isListed: false,
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect(updateDocsDocumentMetadataMock).toHaveBeenCalledWith({
+      documentId: 7,
+      locale: 'zh',
+      title: undefined,
+      accessRole: undefined,
+      summary: '新版摘要',
+      isListed: false,
+    });
+  });
 });

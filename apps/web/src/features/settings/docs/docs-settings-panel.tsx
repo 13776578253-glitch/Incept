@@ -4,11 +4,17 @@ import { useState } from 'react';
 import { useLocale } from 'next-intl';
 import { DocsHomeCurationPanel } from './components/docs-home-curation-panel';
 import { DocsLibraryStats } from './components/docs-library-stats';
-import { DocsLibraryTable } from './components/docs-library-table';
+import {
+  DocsLibraryTable,
+  type DocsLifecycleChangePayload,
+} from './components/docs-library-table';
+import { DocsPendingDraftsPanel } from './components/docs-pending-drafts-panel';
 import type {
   DocsHomeCurationEntryModel,
   DocsLibraryEntryModel,
   DocsLibraryPageModel,
+  DocsLibraryStatsModel,
+  DocsPendingDraftModel,
 } from './types';
 
 export type DocsMetadataUpdatePayload =
@@ -17,7 +23,9 @@ export type DocsMetadataUpdatePayload =
       documentId: number;
       locale: 'en' | 'zh';
       title: string;
+      summary?: string | null;
       accessRole: 'guest' | 'pro' | 'private';
+      isListed?: boolean;
       updatedAt: string;
     }
   | {
@@ -30,16 +38,53 @@ export type DocsMetadataUpdatePayload =
       updatedAt: string;
     };
 
+function adjustStatsForVisibilityDelta(
+  current: DocsLibraryStatsModel,
+  entry: DocsLibraryEntryModel,
+  delta: -1 | 1,
+): DocsLibraryStatsModel {
+  const isStandalone = entry.routeType === 'singleArticle';
+  return {
+    ...current,
+    totalArticles: Math.max(0, current.totalArticles + delta),
+    standaloneArticleCount: isStandalone
+      ? Math.max(0, current.standaloneArticleCount + delta)
+      : current.standaloneArticleCount,
+    collectionArticleCount: !isStandalone
+      ? Math.max(0, current.collectionArticleCount + delta)
+      : current.collectionArticleCount,
+  };
+}
+
 export function DocsSettingsPanel({ page }: { page: DocsLibraryPageModel }) {
   const locale = useLocale();
   const isZh = locale === 'zh';
+  const [stats, setStats] = useState<DocsLibraryStatsModel>(page.stats);
   const [entries, setEntries] = useState<DocsLibraryEntryModel[]>(page.entries);
+  const [pendingDrafts, setPendingDrafts] = useState<DocsPendingDraftModel[]>(
+    page.pendingDrafts ?? [],
+  );
   const [curationEntries, setCurationEntries] = useState<DocsHomeCurationEntryModel[]>(
     page.curationEntries ?? [],
   );
 
   function handleMetadataUpdated(update: DocsMetadataUpdatePayload) {
     if (update.targetType === 'document') {
+      const affectedPublished = entries.filter(
+        (item) =>
+          item.documentId === update.documentId && (item.status ?? 'published') === 'published',
+      );
+      if (update.isListed !== undefined) {
+        for (const item of affectedPublished) {
+          const wasListed = item.isListed ?? true;
+          if (wasListed !== update.isListed) {
+            setStats((current) =>
+              adjustStatsForVisibilityDelta(current, item, update.isListed ? 1 : -1),
+            );
+          }
+        }
+      }
+
       setEntries((current) =>
         current.map((item) => {
           if (item.documentId !== update.documentId) {
@@ -48,8 +93,13 @@ export function DocsSettingsPanel({ page }: { page: DocsLibraryPageModel }) {
           return {
             ...item,
             accessRole: update.accessRole,
+            ...(update.isListed !== undefined ? { isListed: update.isListed } : {}),
             ...(item.locale === update.locale
-              ? { title: update.title, updatedAt: update.updatedAt }
+              ? {
+                  title: update.title,
+                  ...(update.summary !== undefined ? { summary: update.summary } : {}),
+                  updatedAt: update.updatedAt,
+                }
               : {}),
           };
         }),
@@ -101,6 +151,49 @@ export function DocsSettingsPanel({ page }: { page: DocsLibraryPageModel }) {
     );
   }
 
+  function handleLifecycleChanged(change: DocsLifecycleChangePayload) {
+    const target = entries.find(
+      (item) => item.locale === change.locale && item.slug === change.slug,
+    );
+
+    if (target && (target.isListed ?? true)) {
+      const wasPublished = (target.status ?? 'published') === 'published';
+      if ((change.action === 'archive' || change.action === 'delete') && wasPublished) {
+        setStats((current) => adjustStatsForVisibilityDelta(current, target, -1));
+      } else if (change.action === 'restore' && !wasPublished) {
+        setStats((current) => adjustStatsForVisibilityDelta(current, target, 1));
+      }
+    }
+
+    if (change.action === 'delete') {
+      const nextEntries = entries.filter(
+        (item) => !(item.locale === change.locale && item.slug === change.slug),
+      );
+      setEntries(nextEntries);
+      const stillHasPublishedLocale = nextEntries.some(
+        (item) =>
+          item.documentId === change.documentId && (item.status ?? 'published') === 'published',
+      );
+      if (!stillHasPublishedLocale) {
+        setCurationEntries((current) =>
+          current.filter(
+            (item) => !(item.entryType === 'singleArticle' && item.targetId === change.documentId),
+          ),
+        );
+      }
+      return;
+    }
+
+    const nextStatus = change.action === 'archive' ? 'archived' : 'published';
+    setEntries((current) =>
+      current.map((item) =>
+        item.locale === change.locale && item.slug === change.slug
+          ? { ...item, status: nextStatus }
+          : item,
+      ),
+    );
+  }
+
   return (
     <section id="docs" className="min-w-0 max-w-[760px] space-y-6">
       <header className="space-y-1">
@@ -109,11 +202,17 @@ export function DocsSettingsPanel({ page }: { page: DocsLibraryPageModel }) {
         </h2>
         <p className="text-[length:var(--text-sm)] leading-relaxed text-[var(--color-text-muted)] tabular-nums">
           {isZh
-            ? `共 ${page.stats.totalArticles} 篇已发布文档 · 概览分布、路由检索与访问权限`
-            : `${page.stats.totalArticles} published ${page.stats.totalArticles === 1 ? 'article' : 'articles'} · Overview, routes, and access control`}
+            ? `共 ${stats.totalArticles} 篇已发布文档 · 概览分布、路由检索与访问权限`
+            : `${stats.totalArticles} published ${stats.totalArticles === 1 ? 'article' : 'articles'} · Overview, routes, and access control`}
         </p>
       </header>
-      <DocsLibraryStats stats={page.stats} />
+      <DocsLibraryStats stats={stats} />
+      <DocsPendingDraftsPanel
+        drafts={pendingDrafts}
+        onDiscarded={(draftId) =>
+          setPendingDrafts((current) => current.filter((item) => item.id !== draftId))
+        }
+      />
       <DocsHomeCurationPanel
         initialEntries={curationEntries}
         entriesOverride={curationEntries}
@@ -131,6 +230,7 @@ export function DocsSettingsPanel({ page }: { page: DocsLibraryPageModel }) {
       <DocsLibraryTable
         entries={entries}
         onMetadataUpdated={handleMetadataUpdated}
+        onLifecycleChanged={handleLifecycleChanged}
       />
     </section>
   );

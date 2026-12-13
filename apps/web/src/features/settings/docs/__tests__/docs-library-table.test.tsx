@@ -4,8 +4,9 @@ import {NextIntlClientProvider} from 'next-intl';
 import {afterEach,beforeAll,expect,it,vi} from 'vitest';
 import zh from '../../../../messages/zh/docs.json';
 import navigation from '../../../../messages/zh/navigation.json';
-import type {DocsLibraryEntryModel} from '../types';
+import type {DocsLibraryEntryModel,DocsPendingDraftModel} from '../types';
 import {DocsLibraryTable} from '../components/docs-library-table';
+import {DocsPendingDraftsPanel} from '../components/docs-pending-drafts-panel';
 
 vi.mock('next/link',()=>({
   default:(props:{href:string;children:ReactNode})=><a href={props.href}>{props.children}</a>,
@@ -119,6 +120,156 @@ it('edits document title and access role in a modal dialog without mutating tabl
       }),
     }));
     expect(cells()[2]).toBe('访客');
+  }finally{
+    vi.unstubAllGlobals();
+  }
+});
+
+it('supports summary and isListed editing in the metadata dialog',async()=>{
+  const fetchMock=vi.fn().mockResolvedValue({
+    ok:true,
+    json:async()=>({
+      ok:true,
+      entry:{
+        targetType:'document',
+        documentId:1,
+        locale:'zh',
+        title:'设计模式（一）',
+        summary:'新的摘要内容',
+        accessRole:'private',
+        isListed:false,
+        updatedAt:'2026-12-13T08:00:00.000Z',
+      },
+    }),
+  });
+  vi.stubGlobal('fetch',fetchMock);
+  try{
+    renderTable([{...entry,summary:'旧摘要',isListed:true}]);
+    fireEvent.click(screen.getByRole('button',{name:'编辑'}));
+    await new Promise((resolve)=>setTimeout(resolve,0));
+    fireEvent.change(screen.getByLabelText('摘要'),{target:{value:'新的摘要内容'}});
+    fireEvent.click(screen.getByLabelText('在列表中展示'));
+    fireEvent.click(screen.getByRole('button',{name:'保存'}));
+    await screen.findByText(/未列出/);
+    expect(fetchMock).toHaveBeenCalledWith('/api/internal/docs/metadata',expect.objectContaining({
+      method:'PATCH',
+      body:JSON.stringify({
+        targetType:'document',
+        targetId:1,
+        locale:'zh',
+        title:'设计模式（一）',
+        accessRole:'private',
+        summary:'新的摘要内容',
+        isListed:false,
+      }),
+    }));
+  }finally{
+    vi.unstubAllGlobals();
+  }
+});
+
+it('filters published vs archived articles and supports archive, restore, and confirmed delete',async()=>{
+  const fetchMock=vi.fn().mockResolvedValue({
+    ok:true,
+    json:async()=>({ok:true}),
+  });
+  vi.stubGlobal('fetch',fetchMock);
+  const archivedEntry:DocsLibraryEntryModel={
+    ...entry,
+    documentId:2,
+    title:'已归档笔记',
+    slug:'archived-note',
+    status:'archived',
+    finalRoute:'/zh/docs/archived-note',
+  };
+  try{
+    renderTable([entry,archivedEntry]);
+    // Default filter shows published only
+    expect(screen.getByText('设计模式（一）')).toBeTruthy();
+    expect(screen.queryByText('已归档笔记')).toBeNull();
+
+    // Archive published row
+    fireEvent.click(screen.getByRole('button',{name:'归档'}));
+    await new Promise((resolve)=>setTimeout(resolve,0));
+    expect(fetchMock).toHaveBeenCalledWith('/api/internal/docs/lifecycle',expect.objectContaining({
+      method:'POST',
+      body:JSON.stringify({action:'archive',locale:'zh',slug:'design-patterns-overview'}),
+    }));
+
+    // Switch status filter to archived
+    fireEvent.click(screen.getByRole('button',{name:'状态筛选'}));
+    fireEvent.click(screen.getByRole('option',{name:'状态: 已归档'}));
+    expect(screen.getByText('已归档笔记')).toBeTruthy();
+
+    // Restore archived row
+    const restoreButtons=screen.getAllByRole('button',{name:'恢复'});
+    fireEvent.click(restoreButtons[0]);
+    await new Promise((resolve)=>setTimeout(resolve,0));
+    expect(fetchMock).toHaveBeenCalledWith('/api/internal/docs/lifecycle',expect.objectContaining({
+      method:'POST',
+      body:JSON.stringify({action:'restore',locale:'zh',slug:'design-patterns-overview'}),
+    }));
+
+    // Delete remaining archived row via confirmation dialog
+    fireEvent.click(screen.getByRole('button',{name:'删除'}));
+    await new Promise((resolve)=>setTimeout(resolve,0));
+    expect(screen.getByText('永久删除文档')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button',{name:'确认删除'}));
+    await new Promise((resolve)=>setTimeout(resolve,0));
+    expect(fetchMock).toHaveBeenCalledWith('/api/internal/docs/lifecycle',expect.objectContaining({
+      method:'POST',
+      body:JSON.stringify({action:'delete',locale:'zh',slug:'archived-note'}),
+    }));
+    expect(screen.queryByText('已归档笔记')).toBeNull();
+  }finally{
+    vi.unstubAllGlobals();
+  }
+});
+
+it('renders pending drafts inbox only when drafts exist and discards drafts cleanly',async()=>{
+  const onDiscarded=vi.fn();
+  const {rerender}=render(
+    <NextIntlClientProvider locale="zh" messages={{docs:zh,navigation}}>
+      <DocsPendingDraftsPanel drafts={[]} onDiscarded={onDiscarded}/>
+    </NextIntlClientProvider>
+  );
+  expect(screen.queryByText('待确认草稿')).toBeNull();
+
+  const draft:DocsPendingDraftModel={
+    id:'11111111-2222-3333-4444-555555555555',
+    draftType:'article',
+    locale:'zh',
+    title:'待确认新文章',
+    slug:'new-draft',
+    kind:'article',
+    routeType:'singleArticle',
+    articleCount:1,
+    errorCount:2,
+    warningCount:0,
+    replace:true,
+    createdAt:'2026-12-13T06:00:00.000Z',
+  };
+  const fetchMock=vi.fn().mockResolvedValue({ok:true,json:async()=>({ok:true})});
+  vi.stubGlobal('fetch',fetchMock);
+  try{
+    rerender(
+      <NextIntlClientProvider locale="zh" messages={{docs:zh,navigation}}>
+        <DocsPendingDraftsPanel drafts={[draft]} onDiscarded={onDiscarded}/>
+      </NextIntlClientProvider>
+    );
+    expect(screen.getByText('待确认草稿')).toBeTruthy();
+    expect(screen.getByText('待确认新文章')).toBeTruthy();
+    expect(screen.getByText('2 处错误')).toBeTruthy();
+    const previewLink=document.querySelector('a[href="/zh/docs/import-preview/11111111-2222-3333-4444-555555555555"]');
+    expect(previewLink?.textContent).toContain('前往预览');
+
+    fireEvent.click(screen.getByRole('button',{name:'废弃'}));
+    await new Promise((resolve)=>setTimeout(resolve,0));
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/internal/docs/drafts/11111111-2222-3333-4444-555555555555',
+      {method:'DELETE'},
+    );
+    expect(onDiscarded).toHaveBeenCalledWith(draft.id);
   }finally{
     vi.unstubAllGlobals();
   }

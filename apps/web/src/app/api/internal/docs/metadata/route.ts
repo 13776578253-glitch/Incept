@@ -11,7 +11,9 @@ type MetadataPatchBody = {
   targetId?: unknown;
   locale?: unknown;
   title?: unknown;
+  summary?: unknown;
   accessRole?: unknown;
+  isListed?: unknown;
   applyToArticles?: unknown;
 };
 
@@ -35,7 +37,7 @@ export async function PATCH(request: Request): Promise<Response> {
     return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 });
   }
 
-  const { targetType, targetId, locale, title, accessRole, applyToArticles } = body;
+  const { targetType, targetId, locale, title, summary, accessRole, isListed, applyToArticles } = body;
   if (
     (targetType !== 'document' && targetType !== 'collection') ||
     typeof targetId !== 'number' ||
@@ -48,8 +50,14 @@ export async function PATCH(request: Request): Promise<Response> {
   }
 
   const hasTitle = title !== undefined;
+  const hasSummary = summary !== undefined;
   const hasAccessRole = accessRole !== undefined;
-  if (!hasTitle && !hasAccessRole) {
+  const hasIsListed = isListed !== undefined;
+  if (
+    targetType === 'collection'
+      ? !hasTitle && !hasAccessRole
+      : !hasTitle && !hasSummary && !hasAccessRole && !hasIsListed
+  ) {
     return NextResponse.json({ error: 'At least one field is required' }, { status: 400 });
   }
 
@@ -64,12 +72,31 @@ export async function PATCH(request: Request): Promise<Response> {
     }
   }
 
+  let normalizedSummary: string | null | undefined;
+  if (hasSummary) {
+    if (summary === null) {
+      normalizedSummary = null;
+    } else if (typeof summary === 'string') {
+      const trimmedSummary = summary.trim();
+      if (trimmedSummary.length > 500) {
+        return NextResponse.json({ error: 'Summary must be at most 500 characters' }, { status: 400 });
+      }
+      normalizedSummary = trimmedSummary.length > 0 ? trimmedSummary : null;
+    } else {
+      return NextResponse.json({ error: 'Invalid summary' }, { status: 400 });
+    }
+  }
+
   let normalizedRole: 'guest' | 'pro' | 'private' | undefined;
   if (hasAccessRole) {
     if (typeof accessRole !== 'string' || !VALID_ROLES.has(accessRole)) {
       return NextResponse.json({ error: 'Invalid access role' }, { status: 400 });
     }
     normalizedRole = accessRole as 'guest' | 'pro' | 'private';
+  }
+
+  if (hasIsListed && typeof isListed !== 'boolean') {
+    return NextResponse.json({ error: 'Invalid isListed flag' }, { status: 400 });
   }
 
   if (applyToArticles !== undefined && typeof applyToArticles !== 'boolean') {
@@ -83,6 +110,8 @@ export async function PATCH(request: Request): Promise<Response> {
           locale: locale as 'zh' | 'en',
           title: normalizedTitle,
           accessRole: normalizedRole,
+          ...(hasSummary ? { summary: normalizedSummary } : {}),
+          ...(hasIsListed ? { isListed: isListed as boolean } : {}),
         })
       : await updateDocsCollectionMetadata({
           collectionId: targetId,

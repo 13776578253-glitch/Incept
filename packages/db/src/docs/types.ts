@@ -102,6 +102,7 @@ export type DbDocsSectionBlock =
       id: string;
       type: 'image';
       src: string;
+      darkSrc?: string;
       alt: string;
       caption?: string;
     }

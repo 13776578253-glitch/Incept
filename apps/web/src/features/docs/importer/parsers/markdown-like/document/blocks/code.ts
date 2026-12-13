@@ -8,10 +8,10 @@ import type { MarkdownLikeParseState } from '../types';
 
 
 export function parseMarkdownLikeCode(state: MarkdownLikeParseState, startIndex: number) {
-  const open = state.lines[startIndex];
+  const open = state.lines[startIndex].trim();
 
   // 提取语言标识符 / 第一个捕获组 和行尾剩余部分 / 可能包含属性
-  const match = open.match(/^```([A-Za-z0-9_-]*)?(.*)$/);
+  const match = open.match(/^```([A-Za-z0-9_+#.-]*)?(.*)$/);
   const language = match?.[1] || 'text';
 
   const attrs = parseMarkdownLikeAttributes(match?.[2] ?? '');

@@ -4,24 +4,30 @@ import type { CSSProperties, ReactNode } from 'react';
 import { useState } from 'react';
 import type { DocsCodeBlockModel } from '@/features/docs/block-system';
 
+const plainTextLanguages = new Set(['', 'text', 'plaintext', 'txt', 'ascii', 'diagram']);
+
 // 代码块组件，根据提供的代码内容、编程语言、可选的标题和变体（如紧凑或块状）渲染格式化的代码展示，适用于文档中的代码示例和技术说明
 export function DocsCodeBlock({
   code,
   language,
+  caption,
   variant = 'block',
   children,
   highlightStyle,
+  isPlainText,
 }: DocsCodeBlockModel & {
   children: ReactNode;
   highlightStyle?: Record<string, string>;
+  isPlainText?: boolean;
 }) {
   const [copied, setCopied] = useState(false);
+  const plainMode = isPlainText ?? plainTextLanguages.has(language.trim().toLowerCase());
 
-  // 代码块外框样式
-  const frameClassName =
-    variant === 'compact'
-      ? 'docs-code-block group relative overflow-hidden rounded-[8px] border shadow-none'
-      : 'docs-code-block group relative overflow-hidden rounded-[10px] border shadow-none';
+  // 代码块外框样式：纯文本/ASCII 图采用克制的编辑态单色纸面，省略左侧高亮条与 text 标签噪音
+  const radiusClassName = variant === 'compact' ? 'rounded-[8px]' : 'rounded-[10px]';
+  const frameClassName = plainMode
+    ? `group relative overflow-hidden ${radiusClassName} border border-[var(--color-border-subtle)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-none`
+    : `docs-code-block group relative overflow-hidden ${radiusClassName} border shadow-none`;
 
   // 代码块工具栏样式：桌面悬停/聚焦显现，触屏常驻轻微可见便于复制
   const toolbarClassName =
@@ -45,34 +51,50 @@ export function DocsCodeBlock({
   }
 
   return (
-    <figure className={frameClassName} style={highlightStyle as CSSProperties | undefined}>
-      <span
-        aria-hidden="true"
-        className="docs-code-accent-decor pointer-events-none absolute bottom-0 left-0 top-0 z-10 w-[2px] opacity-50 transition-opacity duration-200 group-hover:opacity-80 group-focus-within:opacity-80"
-        style={{ backgroundColor: 'var(--docs-code-accent)' }}
-      />
-      <div className={toolbarClassName}>
-        <span className="inline-flex items-center gap-1.5">
-          <span
-            aria-hidden="true"
-            className="docs-code-accent-decor size-1.5 shrink-0 rounded-full opacity-75"
-            style={{ backgroundColor: 'var(--docs-code-accent)' }}
-          />
-          <span className="docs-code-language text-[0.68rem] leading-4">
-            {language}
-          </span>
-        </span>
+    <figure
+      data-plain={plainMode ? 'true' : undefined}
+      className={frameClassName}
+      style={plainMode ? undefined : (highlightStyle as CSSProperties | undefined)}
+    >
+      {plainMode ? null : (
         <span
-          className="docs-code-toolbar-divider h-3 w-px"
           aria-hidden="true"
+          className="docs-code-accent-decor pointer-events-none absolute bottom-0 left-0 top-0 z-10 w-[2px] opacity-50 transition-opacity duration-200 group-hover:opacity-80 group-focus-within:opacity-80"
+          style={{ backgroundColor: 'var(--docs-code-accent)' }}
         />
+      )}
+      <div className={toolbarClassName}>
+        {plainMode ? null : (
+          <>
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                aria-hidden="true"
+                className="docs-code-accent-decor size-1.5 shrink-0 rounded-full opacity-75"
+                style={{ backgroundColor: 'var(--docs-code-accent)' }}
+              />
+              <span className="docs-code-language text-[0.68rem] leading-4">
+                {language}
+              </span>
+            </span>
+            <span
+              className="docs-code-toolbar-divider h-3 w-px"
+              aria-hidden="true"
+            />
+          </>
+        )}
         <button
           type="button"
           onClick={handleCopy}
-          style={copied ? { color: 'var(--docs-code-accent)' } : undefined}
-          className={`inline-flex size-8 cursor-pointer items-center justify-center rounded-[6px] border border-transparent bg-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--docs-code-accent)] hover:bg-[var(--docs-code-toolbar-hover)] hover:text-[var(--docs-code-toolbar-hover-text)] ${
-            copied ? '' : 'text-[var(--docs-code-toolbar-text)]'
-          }`}
+          style={copied && !plainMode ? { color: 'var(--docs-code-accent)' } : undefined}
+          className={
+            plainMode
+              ? `inline-flex size-8 cursor-pointer items-center justify-center rounded-[6px] border border-transparent bg-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring-focus)] hover:bg-[var(--color-row-bg)] hover:text-[var(--color-text)] ${
+                  copied ? 'text-[var(--color-accent)]' : 'text-[var(--color-text-muted)]'
+                }`
+              : `inline-flex size-8 cursor-pointer items-center justify-center rounded-[6px] border border-transparent bg-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--docs-code-accent)] hover:bg-[var(--docs-code-toolbar-hover)] hover:text-[var(--docs-code-toolbar-hover-text)] ${
+                  copied ? '' : 'text-[var(--docs-code-toolbar-text)]'
+                }`
+          }
           aria-label={copied ? 'Copied code' : 'Copy code'}
           title={copied ? 'Copied' : 'Copy'}
         >
@@ -105,6 +127,11 @@ export function DocsCodeBlock({
           </span>
         </pre>
       </div>
+      {caption ? (
+        <figcaption className="border-t border-[var(--color-border-faint)] px-4 py-2 text-[0.76rem] leading-5 text-[var(--color-text-soft)] md:px-6">
+          {caption}
+        </figcaption>
+      ) : null}
     </figure>
   );
 }
