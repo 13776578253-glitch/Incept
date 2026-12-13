@@ -199,7 +199,7 @@ export function SiteHeader() {
                     <Link
                       href={item.href ?? '#'}
                       aria-current={active ? 'page' : undefined}
-                      className={`inline-flex items-center rounded-full px-3.5 py-1.5 text-[length:var(--text-sm)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring-focus)] ${
+                      className={`inline-flex items-center rounded-full px-3.5 py-1.5 text-[length:var(--text-base)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring-focus)] ${
                         active ? activePillClass : inactivePillClass
                       }`}
                     >
@@ -253,7 +253,7 @@ export function SiteHeader() {
                         }
                         setDropdownState(null);
                       }}
-                      className={`rounded-l-full py-1.5 pl-3.5 pr-0.5 text-[length:var(--text-sm)] transition-colors focus-visible:text-[var(--color-text)] focus-visible:outline-none ${
+                      className={`rounded-l-full py-1.5 pl-3.5 pr-0.5 text-[length:var(--text-base)] transition-colors focus-visible:text-[var(--color-text)] focus-visible:outline-none ${
                         active ? 'text-[var(--color-text)]' : 'text-inherit hover:text-[var(--color-text)]'
                       }`}
                     >

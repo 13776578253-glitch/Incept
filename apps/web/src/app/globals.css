@@ -30,6 +30,18 @@ body {
   font-size: var(--ui-font-size);
 }
 
+::selection {
+  background-color: var(--color-accent-soft);
+  background-color: color-mix(in oklab, var(--color-accent) 22%, transparent);
+  color: inherit;
+}
+
+.dark ::selection {
+  background-color: var(--color-accent-soft);
+  background-color: color-mix(in oklab, var(--color-accent) 28%, transparent);
+  color: inherit;
+}
+
 /* =========================================================================
    Docs Shiki Code Block Multi-Theme Bridge
    ========================================================================= */

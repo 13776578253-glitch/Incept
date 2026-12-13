@@ -4,8 +4,8 @@ import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { emptyDashboard } from '../domain';
 import zh from '../messages/zh.json';
-import { DiagnosticsDrawer } from '../react/sections/workbench/diagnostics-drawer';
 import { PricingMaintenance } from '../react/sections/workbench/pricing-maintenance';
+import { useEffect } from 'react';
 
 const candidate = {
   id: 'a'.repeat(64),
@@ -26,6 +26,24 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+function ParentDialogHost({ onClose }: { onClose: () => void }) {
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.key !== 'Escape') return;
+      event.preventDefault();
+      onClose();
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
+
+  return (
+    <div role="dialog" aria-label={zh.workbench.diagnosticsTitle}>
+      <PricingMaintenance />
+    </div>
+  );
+}
+
 function renderMaintenance(onClose?: () => void) {
   const fetchMock = vi.fn((url: RequestInfo | URL, init?: RequestInit) => {
     if (init?.method === 'POST') {
@@ -36,9 +54,7 @@ function renderMaintenance(onClose?: () => void) {
   vi.stubGlobal('fetch', fetchMock);
   render(
     <NextIntlClientProvider locale="zh" messages={{ dashboard: zh }} timeZone="Asia/Singapore">
-      {onClose ? (
-        <DiagnosticsDrawer open onClose={onClose} data={emptyDashboard()} pricingMaintenanceEnabled />
-      ) : <PricingMaintenance />}
+      {onClose ? <ParentDialogHost onClose={onClose} /> : <PricingMaintenance />}
     </NextIntlClientProvider>,
   );
   return fetchMock;
@@ -93,5 +109,49 @@ describe('PricingMaintenance date controls', () => {
 
     fireEvent.keyDown(trigger, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders pricing candidates without cacheWriteTtl by omitting 5m/1h cache-write fields', async () => {
+    const openaiCandidate = {
+      id: 'b'.repeat(64),
+      exact: true,
+      url: 'https://openai.com/api/pricing/',
+      observedAt: '2026-11-28T12:00:00Z',
+      missing: { model: 'gpt-6.3-astra', source: 'codex', firstSeen: Date.parse('2026-11-27T00:00:00Z'), tokens: 120000 },
+      rate: {
+        model: 'gpt-6.3-astra',
+        perMillion: { input: '2.5', output: '15', cacheRead: '0.25' },
+      },
+    };
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(Response.json({ candidates: [openaiCandidate] }))));
+    render(
+      <NextIntlClientProvider locale="zh" messages={{ dashboard: zh }} timeZone="Asia/Singapore">
+        <PricingMaintenance />
+      </NextIntlClientProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: zh.workbench.pricingMaintenance.title }));
+    expect((await screen.findAllByText('gpt-6.3-astra')).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('$2.5')).toBeDefined();
+    expect(screen.getByText('$15')).toBeDefined();
+    expect(screen.getByText('$0.25')).toBeDefined();
+    expect(screen.queryByText(zh.workbench.pricingMaintenance.write5m)).toBeNull();
+    expect(screen.queryByText(zh.workbench.pricingMaintenance.write1h)).toBeNull();
+  });
+
+  it('renders expanded and fetches candidates immediately when defaultOpen is true', async () => {
+    const fetchMock = vi.fn(() => Promise.resolve(Response.json({ candidates: [candidate] })));
+    vi.stubGlobal('fetch', fetchMock);
+    render(
+      <NextIntlClientProvider locale="zh" messages={{ dashboard: zh }} timeZone="Asia/Singapore">
+        <PricingMaintenance defaultOpen />
+      </NextIntlClientProvider>,
+    );
+
+    expect(
+      screen.getByRole('button', { name: zh.workbench.pricingMaintenance.title }).getAttribute('aria-expanded'),
+    ).toBe('true');
+    expect(await screen.findByText(candidate.rate.model)).toBeDefined();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

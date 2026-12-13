@@ -225,7 +225,7 @@ function ActivityPeriodPicker({
             type="button"
             aria-pressed={isSelected}
             onClick={() => onSelect(value)}
-            className={`flex items-center justify-between gap-2 rounded-[10px] border px-3 py-1.5 text-left text-[0.8rem] tabular-nums transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] lg:w-full lg:px-3.5 lg:py-2 ${
+            className={`flex items-center justify-between gap-2 rounded-[10px] border px-3 py-1.5 text-left text-[0.8rem] tabular-nums transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring-focus)] lg:w-full lg:px-3.5 lg:py-2 ${
               isSelected
                 ? 'border-[var(--color-border-subtle,var(--color-border))] bg-[var(--color-surface-card,var(--color-bg))] font-medium text-[var(--color-text)] shadow-[var(--shadow-pill-active)]'
                 : 'border-transparent text-[var(--color-nav-dropdown-description)] hover:bg-[var(--color-nav-item-hover)] hover:text-[var(--color-text)]'
@@ -270,7 +270,7 @@ function ActivityScopePicker({
             type="button"
             onClick={() => onSelect(scope)}
             aria-pressed={isSelected}
-            className={`inline-flex h-[22px] items-center rounded-[6px] px-2 text-[0.68rem] leading-none transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] ${
+            className={`inline-flex h-[22px] items-center rounded-[6px] px-2 text-[0.68rem] leading-none transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring-focus)] ${
               isSelected
                 ? 'bg-[var(--color-pill-active-bg)] font-medium text-[var(--color-text)] shadow-[var(--shadow-pill-active)]'
                 : 'text-[var(--color-nav-dropdown-description)] hover:text-[var(--color-text)]'
@@ -391,7 +391,7 @@ export function AboutActivityFeature({
       <section className="max-w-[1060px]">
         <Link
           href={backHref}
-          className="mb-4 inline-flex items-center gap-2 rounded-[8px] px-1.5 py-1 text-[0.8125rem] font-medium text-[var(--color-nav-dropdown-description)] transition-colors hover:bg-[var(--color-nav-item-hover)] hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--color-bg)]"
+          className="mb-4 inline-flex items-center gap-2 rounded-[8px] px-1.5 py-1 text-[0.8125rem] font-medium text-[var(--color-nav-dropdown-description)] transition-colors hover:bg-[var(--color-nav-item-hover)] hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring-focus)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--color-bg)]"
         >
           <ArrowLeft aria-hidden="true" className="size-3.5 shrink-0" />
           <span>{t('backToAbout')}</span>

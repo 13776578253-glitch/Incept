@@ -19,10 +19,47 @@ import {
 } from './model-detail-row';
 import {
   IconArrowDown,
-  IconChevronDown,
   IconChevronLeft,
   IconChevronRight,
 } from './workbench-icons';
+
+const MODELS_VISIBLE_SLOTS = 8;
+
+export type LocalSqueezePlan = {
+  hiddenIndices: ReadonlySet<number>;
+  hideAbove: number;
+  hideBelow: number;
+};
+
+export function computeLocalSqueeze(
+  rowCount: number,
+  expandedIndex: number,
+  detailSlots: 0 | 1 | 2,
+  pageSize = MODELS_VISIBLE_SLOTS,
+): LocalSqueezePlan {
+  if (expandedIndex < 0 || expandedIndex >= rowCount || detailSlots === 0) {
+    return { hiddenIndices: new Set<number>(), hideAbove: 0, hideBelow: 0 };
+  }
+  const overflow = Math.max(0, rowCount + detailSlots - pageSize);
+  if (overflow === 0) {
+    return { hiddenIndices: new Set<number>(), hideAbove: 0, hideBelow: 0 };
+  }
+  const belowCount = rowCount - 1 - expandedIndex;
+  const hideBelow = Math.min(belowCount, overflow);
+  const hideAbove = overflow - hideBelow;
+  const hiddenIndices = new Set<number>();
+  for (let i = expandedIndex + 1; i <= expandedIndex + hideBelow; i += 1) {
+    hiddenIndices.add(i);
+  }
+  for (let i = expandedIndex - hideAbove; i < expandedIndex; i += 1) {
+    hiddenIndices.add(i);
+  }
+  return {
+    hiddenIndices,
+    hideAbove,
+    hideBelow,
+  };
+}
 
 export type ModelSortKey =
   | 'tokens'
@@ -127,6 +164,19 @@ export function ModelRankingTable({
 }: ModelRankingTableProps) {
   const t = useTranslations('dashboard');
   const handleScrollReveal = useScrollReveal();
+  const expandedIndex = expandedModel
+    ? visibleModels.findIndex((model) => model.modelName === expandedModel)
+    : -1;
+  const detailSlots: 0 | 1 | 2 = expandedIndex >= 0 ? (performanceExpanded ? 2 : 1) : 0;
+  const squeezePlan = computeLocalSqueeze(
+    visibleModels.length,
+    expandedIndex,
+    detailSlots,
+    MODELS_VISIBLE_SLOTS,
+  );
+  const displayedModels = visibleModels.filter(
+    (_, index) => !squeezePlan.hiddenIndices.has(index),
+  );
 
   const renderSortHeader = (
     key: ModelSortKey,
@@ -219,13 +269,23 @@ export function ModelRankingTable({
             onClick={() => onToggleExpandModel(model.modelName)}
             className="flex w-full cursor-pointer items-center gap-2 text-left"
           >
-            {isExpanded ? (
-              <IconChevronDown className="size-3.5 shrink-0 text-[var(--color-text-muted)]" />
-            ) : (
-              <IconChevronRight className="size-3.5 shrink-0 text-[var(--color-text-soft)]" />
-            )}
-            <ProviderBadge provider={model.provider} />
-            <span className="min-w-0 flex-1 truncate font-medium text-[var(--color-text)]">
+            <IconChevronRight
+              className={`size-3.5 shrink-0 transition-transform duration-200 motion-reduce:transition-none ${
+                isExpanded
+                  ? 'rotate-90 text-[var(--color-text-muted)]'
+                  : 'text-[var(--color-text-soft)]'
+              }`}
+            />
+            <span
+              data-testid="provider-badge-slot"
+              className="inline-flex w-[86px] shrink-0 items-center"
+            >
+              <ProviderBadge provider={model.provider} />
+            </span>
+            <span
+              title={model.displayName || model.modelName}
+              className="min-w-0 flex-1 truncate font-medium text-[var(--color-text)]"
+            >
               {model.displayName || model.modelName}
             </span>
             {isSlot ? (
@@ -250,8 +310,8 @@ export function ModelRankingTable({
                   <div
                     className={`h-2 flex-1 overflow-hidden rounded-full bg-[var(--surface-recessed-bg,var(--color-row-bg))] transition-[width] duration-300 ease-out ${
                       performanceExpanded
-                        ? 'min-w-[48px] max-w-24 xl:max-w-28'
-                        : 'min-w-[68px] max-w-44 lg:max-w-52 xl:max-w-60'
+                        ? 'min-w-[44px] max-w-20 xl:max-w-24'
+                        : 'min-w-[52px] max-w-28 lg:max-w-36 xl:max-w-40'
                     }`}
                   >
                     <div
@@ -336,25 +396,18 @@ export function ModelRankingTable({
   };
 
   return (
-    <div className="dashboard-models-page-frame">
-      {performanceExpanded && performance?.status !== 'ready' ? (
-        <div role="status" className="px-2 py-1 text-[0.71rem] text-[var(--color-text-soft)]">
-          {t(
-            performance?.status === 'loading'
-              ? 'workbench.performanceLoading'
-              : performance?.status === 'error'
-                ? 'workbench.performanceError'
-                : 'workbench.performanceUnavailable',
-          )}
-        </div>
-      ) : null}
+    <div
+      className="dashboard-models-page-frame"
+      data-hide-above={squeezePlan.hideAbove}
+      data-hide-below={squeezePlan.hideBelow}
+    >
       <div
         tabIndex={0}
         onScroll={handleScrollReveal}
-        className="dashboard-subtle-scrollbar min-h-0 flex-1 overflow-x-auto overflow-y-visible focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-ring-focus,var(--color-accent))]"
+        className="dashboard-subtle-scrollbar h-[364px] shrink-0 overflow-x-auto overflow-y-hidden focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-ring-focus,var(--color-accent))]"
       >
         {visibleModels.length === 0 ? (
-          <div className="flex h-[260px] flex-col items-center justify-center gap-2.5 text-[0.78rem] text-[var(--color-text-soft)]">
+          <div className="flex h-full flex-col items-center justify-center gap-2.5 text-[0.78rem] text-[var(--color-text-soft)]">
             <span>
               {hideLowVolume && !performanceExpanded && totalTableCount > 0
                 ? t('workbench.curatedFilterEmpty')
@@ -373,22 +426,38 @@ export function ModelRankingTable({
         ) : (
           <table
             className={`dashboard-data-table w-full table-fixed text-left text-[0.75rem] ${
-              performanceExpanded ? 'min-w-[1200px]' : 'min-w-[1060px]'
+              performanceExpanded ? 'min-w-[1260px]' : 'min-w-[1060px]'
             }`}
           >
             <colgroup>
-              <col className="w-[17.5%]" />
-              <col className="w-[24%]" />
-              <col className="w-[7%]" />
-              <col className="w-[7%]" />
-              <col className="w-[9.5%]" />
-              <col className="w-[9.5%]" />
-              <col className="w-[8.5%]" />
-              <col className="w-[8.5%]" />
-              <col className="w-[8.5%]" />
+              {performanceExpanded ? (
+                <>
+                  <col className="w-[22%]" />
+                  <col className="w-[26%]" />
+                  <col className="w-[7%]" />
+                  <col className="w-[7%]" />
+                  <col className="w-[7.5%]" />
+                  <col className="w-[7.5%]" />
+                  <col className="w-[7%]" />
+                  <col className="w-[8%]" />
+                  <col className="w-[8%]" />
+                </>
+              ) : (
+                <>
+                  <col className="w-[26%]" />
+                  <col className="w-[20.5%]" />
+                  <col className="w-[7%]" />
+                  <col className="w-[7%]" />
+                  <col className="w-[8%]" />
+                  <col className="w-[8%]" />
+                  <col className="w-[7.5%]" />
+                  <col className="w-[8%]" />
+                  <col className="w-[8%]" />
+                </>
+              )}
             </colgroup>
             <thead>
-              <tr className="border-b border-[var(--color-border-faint)] text-[0.73rem] font-medium text-[var(--color-text-soft)]">
+              <tr className="h-[32px] border-b border-[var(--color-border-faint)] text-[0.73rem] font-medium text-[var(--color-text-soft)]">
                 <th className="py-1.5 pr-2 font-medium">{t('workbench.colModel')}</th>
                 <th className="py-1.5 px-1.5 font-medium">
                   <div className="flex items-center">
@@ -437,7 +506,7 @@ export function ModelRankingTable({
               </tr>
             </thead>
             <tbody>
-              {visibleModels.map((model) => {
+              {displayedModels.map((model) => {
                 const isExpanded = expandedModel === model.modelName;
                 const modelPerf = performanceExpanded ? getPerformance(model) : undefined;
                 return (
@@ -461,10 +530,23 @@ export function ModelRankingTable({
         )}
       </div>
 
-      <div className="mt-2 flex shrink-0 items-center justify-between border-t border-[var(--color-border-faint)] pt-2 text-[0.72rem]">
-        <span className="font-mono tabular-nums text-[var(--color-text-soft)]">
-          {t('workbench.paginationSummary', { count: totalFilteredCount })}
-        </span>
+      <div className="mt-2 flex h-[38px] shrink-0 items-center justify-between gap-2 border-t border-[var(--color-border-faint)] pt-2 text-[0.72rem]">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="shrink-0 font-mono tabular-nums text-[var(--color-text-soft)]">
+            {t('workbench.paginationSummary', { count: totalFilteredCount })}
+          </span>
+          {performanceExpanded && performance?.status !== 'ready' ? (
+            <span role="status" className="truncate text-[0.7rem] text-[var(--color-text-soft)]">
+              {t(
+                performance?.status === 'loading'
+                  ? 'workbench.performanceLoading'
+                  : performance?.status === 'error'
+                    ? 'workbench.performanceError'
+                    : 'workbench.performanceUnavailable',
+              )}
+            </span>
+          ) : null}
+        </div>
 
         {totalPages > 1 ? (
           <div className="flex items-center gap-1.5">

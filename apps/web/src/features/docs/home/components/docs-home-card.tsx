@@ -109,13 +109,13 @@ export function DocsHomeCard({ article }: DocsHomeCardProps) {
       <div className="flex items-center justify-between gap-2 pt-1">
         <div className="flex min-w-0 items-center gap-1.5 text-[length:var(--text-xs)] text-[var(--color-text-muted)]">
           {isCollection ? (
-            <span className="inline-flex shrink-0 items-center gap-1 font-medium text-[var(--color-accent)]">
+            <span className="inline-flex shrink-0 items-center gap-1 font-medium text-[var(--color-text-muted)]">
               <CollectionIcon />
               <span>{t('home.filter.collections')}</span>
             </span>
           ) : tag ? (
             <span className="inline-flex min-w-0 items-center gap-0.5 truncate font-medium text-[var(--color-text)]/80">
-              <span className="text-[var(--color-accent)] opacity-75">#</span>
+              <span className="text-[var(--color-nav-muted)] opacity-75">#</span>
               <span className="truncate">{tag}</span>
             </span>
           ) : (
@@ -139,7 +139,7 @@ export function DocsHomeCard({ article }: DocsHomeCardProps) {
         <div
           className={`flex size-7 shrink-0 items-center justify-center rounded-full transition-all duration-150 ${
             interactive
-              ? 'bg-[var(--color-nav-item-active)] text-[var(--color-text-muted)] group-hover:bg-[var(--color-accent-soft)] group-hover:text-[var(--color-accent)] group-hover:translate-x-0.5'
+              ? 'bg-[var(--color-nav-item-active)] text-[var(--color-text-muted)] group-hover:bg-[var(--color-row-hover-bg)] group-hover:text-[var(--color-text)] group-hover:translate-x-0.5'
               : 'bg-[var(--color-surface-subtle)] text-[var(--color-text-soft)] opacity-55'
           }`}
           aria-hidden="true"

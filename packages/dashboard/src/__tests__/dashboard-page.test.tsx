@@ -111,6 +111,6 @@ describe('package server/client composition', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(messages.page.title);
     expect(screen.getByRole('heading', { name: messages.workbench.trendTitle })).toBeDefined();
     expect(screen.getByRole('heading', { name: messages.workbench.modelsTitle })).toBeDefined();
-    expect(screen.getByRole('button', { name: messages.workbench.diagnosticsOpen })).toBeDefined();
+    expect(screen.queryByRole('button', { name: messages.workbench.noticeTriggerLabel })).toBeNull();
   });
 });

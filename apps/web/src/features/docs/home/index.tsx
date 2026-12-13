@@ -156,8 +156,7 @@ export function DocsHomeFeature({ page }: DocsHomeFeatureProps) {
                   <div className="flex items-center gap-2">
                     <span
                       aria-hidden="true"
-                      className="size-1.5 rounded-full"
-                      style={{ backgroundColor: 'var(--color-accent)' }}
+                      className="size-1.5 rounded-full bg-[var(--color-text-soft)]"
                     />
                     <h2 className="text-[length:var(--text-base)] font-semibold tracking-[-0.015em] text-[var(--color-text)]">
                       {group.label}

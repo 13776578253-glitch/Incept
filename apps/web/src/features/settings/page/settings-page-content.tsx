@@ -68,6 +68,7 @@ export function SettingsPageContent({
   projects,
   documentLanguage,
   docs,
+  dashboardPricingMaintenanceEnabled = false,
 }: {
   viewerRole: 'guest' | 'pro' | 'owner';
   documentLanguage: AppLocale;
@@ -75,6 +76,7 @@ export function SettingsPageContent({
   // 注册表贡献分区的 loader 数据：owner 门控，非 owner 为 null
   settingsContributionData: Record<string, unknown>;
   projects: Array<{ key: string; name: { en: string; zh: string }; roadmapEnabled: boolean; atlasEnabled: boolean }>;
+  dashboardPricingMaintenanceEnabled?: boolean;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -116,7 +118,7 @@ export function SettingsPageContent({
         {selectedSection.id === 'appearance' ? (
           <AppearanceSettingsPanel />
         ) : selectedSection.id === 'dashboard' ? (
-          <DashboardSettingsPanel />
+          <DashboardSettingsPanel showPricingMaintenance={dashboardPricingMaintenanceEnabled} />
         ) : selectedSection.id === 'docs' && viewerRole === 'owner' && docs ? (
           <DocsSettingsPanel page={docs} />
         ) : selectedSection.id === 'projects' && viewerRole === 'owner' ? (

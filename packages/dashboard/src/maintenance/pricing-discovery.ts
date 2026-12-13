@@ -113,27 +113,67 @@ export async function runPricingDiscovery({ root, source, algorithm, now = Date.
   const candidates: Candidate[] = [];
   const report: Discovery = { release: runtime.release.id, checkedAt: new Date(now).toISOString(),
     nextAt: now + pricingIntervalMs, failureCount: 0, missing: missing.slice(0, 256), candidates };
+  const providerBatches = pricingProviders
+    .map(provider => ({
+      provider,
+      eligible: missing
+        .flatMap(row => {
+          if (!TRANSFER_SOURCES.includes(row.source)) return [];
+          const match = provider.match(row.model);
+          return match ? [{ row, match }] : [];
+        })
+        .slice(0, batchSize),
+    }))
+    .filter(batch => batch.eligible.length > 0);
+
   try {
-    for (const provider of pricingProviders) {
-      const eligible = missing.flatMap(row => {
-        if (!TRANSFER_SOURCES.includes(row.source)) return [];
-        const match = provider.match(row.model);
-        return match ? [{ row, match }] : [];
-      }).slice(0, batchSize);
-      if (!eligible.length) continue;
+    if (providerBatches.length > 0) {
       const catalog = await cachedResponse(directory, 'models-dev', modelsDevUrl, 16 * 1024 ** 2, fetcher, now);
-      const official = await cachedResponse(directory, provider.id, provider.url, 2 * 1024 ** 2, fetcher, now);
-      const quotes = provider.validate(JSON.parse(catalog.value.body), official.value.body, official.value.observedAt);
-      catalog.save();
-      official.save();
-      for (const { row, match } of eligible) {
-        const quote = quotes.get(match.model);
-        if (!quote) continue;
-        const { model, cacheWriteTtl, perMillion, observedAt, officialDigest, catalogDigest, url, confirmedFrom } = quote;
-        const rate: BillingRate = { model, provider: quote.provider, currency: 'USD', effectiveFrom: confirmedFrom ?? Date.parse(observedAt),
-          perMillion, cacheWriteTtl, evidence: url };
-        candidates.push({ id: hash(['pricing-candidate/1', row.source, row.model, model, confirmedFrom, perMillion, cacheWriteTtl]),
-          provider: provider.id, missing: row, rate, exact: match.exact, verifiedFrom: confirmedFrom, observedAt, url, officialDigest, catalogDigest });
+      const catalogJson = JSON.parse(catalog.value.body) as unknown;
+      let succeededProviders = 0;
+      let lastError: unknown;
+
+      for (const { provider, eligible } of providerBatches) {
+        try {
+          const official = await cachedResponse(directory, provider.id, provider.url, 2 * 1024 ** 2, fetcher, now);
+          const quotes = provider.validate(catalogJson, official.value.body, official.value.observedAt);
+          official.save();
+          succeededProviders++;
+          for (const { row, match } of eligible) {
+            const quote = quotes.get(match.model);
+            if (!quote) continue;
+            const { model, cacheWriteTtl, perMillion, observedAt, officialDigest, catalogDigest, url, confirmedFrom } = quote;
+            const rate: BillingRate = {
+              model,
+              provider: quote.provider,
+              currency: 'USD',
+              effectiveFrom: confirmedFrom ?? Date.parse(observedAt),
+              perMillion,
+              ...(cacheWriteTtl ? { cacheWriteTtl } : {}),
+              evidence: url,
+            };
+            candidates.push({
+              id: hash(['pricing-candidate/1', row.source, row.model, model, confirmedFrom, perMillion, cacheWriteTtl]),
+              provider: provider.id,
+              missing: row,
+              rate,
+              exact: match.exact,
+              verifiedFrom: confirmedFrom,
+              observedAt,
+              url,
+              officialDigest,
+              catalogDigest,
+            });
+          }
+        } catch (providerError) {
+          lastError = providerError;
+        }
+      }
+
+      if (succeededProviders > 0) {
+        catalog.save();
+      } else if (lastError !== undefined) {
+        throw lastError;
       }
     }
   } catch (error) {

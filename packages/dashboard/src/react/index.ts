@@ -31,3 +31,19 @@ export {
   type ColorFamilyKey,
 } from './model-colors';
 export { resolveModelFamily } from './analytics/derive-analytics';
+export {
+  DASHBOARD_DISMISSED_NOTICE_STORAGE_KEY,
+  DashboardDiagnosticsAlertsBody,
+  DashboardDiagnosticsPricingBody,
+  DashboardDiagnosticsSourcesBody,
+  clearDismissedDiagnosticsNotice,
+  dismissDiagnosticsNotice,
+  getDiagnosticsSummary,
+  readDismissedDiagnosticsNotice,
+  useDashboardDiagnosticsData,
+  useDismissedDiagnosticsNotice,
+  type DashboardOverviewData,
+  type DiagnosticsSummary,
+  type PublicBillingSnapshot,
+} from './sections/workbench/diagnostics-sections';
+export { PricingMaintenance } from './sections/workbench/pricing-maintenance';

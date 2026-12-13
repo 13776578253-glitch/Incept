@@ -67,7 +67,7 @@ export function AboutFeature({ sections, activityHref }: AboutFeatureProps) {
       <div className="mx-auto w-full max-w-[var(--docs-content-width)] pt-7 md:pt-9">
         <Link
           href={activityHref}
-          className="group -ml-2 inline-flex items-center gap-1.5 rounded-[8px] px-2 py-1 text-[0.82rem] font-medium text-[var(--color-text-muted)] transition-colors duration-150 hover:bg-[var(--color-nav-item-hover)] hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--color-bg)]"
+          className="group -ml-2 inline-flex items-center gap-1.5 rounded-[8px] px-2 py-1 text-[0.82rem] font-medium text-[var(--color-text-muted)] transition-colors duration-150 hover:bg-[var(--color-nav-item-hover)] hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring-focus)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--color-bg)]"
         >
           <span>{t('activityLink')}</span>
           <ArrowRight

@@ -69,7 +69,7 @@ function MobileSiteHeaderPanel({
                     aria-expanded={isExpanded}
                     aria-controls={submenuId}
                     onClick={() => toggleGroup(item.id)}
-                    className={`flex w-full cursor-pointer items-center justify-between rounded-[10px] px-3 py-2 text-left text-[length:var(--text-sm)] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring-focus)] ${
+                    className={`flex w-full cursor-pointer items-center justify-between rounded-[10px] px-3 py-2 text-left text-[length:var(--text-base)] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring-focus)] ${
                       showCollapsedActive
                         ? 'bg-[var(--color-nav-item-active)] text-[var(--color-text)]'
                         : isExpanded
@@ -156,7 +156,7 @@ function MobileSiteHeaderPanel({
                   href={item.href ?? '#'}
                   aria-current={primaryActive ? 'page' : undefined}
                   onClick={onClose}
-                  className={`flex items-center justify-between rounded-[10px] px-3 py-2 text-[length:var(--text-sm)] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring-focus)] ${
+                  className={`flex items-center justify-between rounded-[10px] px-3 py-2 text-[length:var(--text-base)] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring-focus)] ${
                     primaryActive
                       ? 'bg-[var(--color-nav-item-active)] text-[var(--color-text)]'
                       : 'text-[var(--color-nav-item)] hover:bg-[var(--color-nav-item-hover)] hover:text-[var(--color-text)]'

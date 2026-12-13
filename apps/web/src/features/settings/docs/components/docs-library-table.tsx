@@ -142,7 +142,7 @@ export function DocsLibraryTable({
                 setSearchValue(event.target.value);
                 setPage(1);
               }}
-              className="h-9 w-full rounded-[10px] border border-[var(--color-border-input,var(--color-border))] bg-[var(--color-surface-card,var(--color-bg))] pl-8 pr-2.5 text-[length:var(--text-xs)] text-[var(--color-text)] outline-none transition-[border-color,box-shadow] placeholder:text-[var(--color-text-soft)] focus:border-[var(--color-border-focus,var(--color-border-strong))] focus:outline-none [&::-webkit-search-cancel-button]:hidden"
+              className="h-9 w-full rounded-[10px] border border-[var(--color-border-input,var(--color-border))] bg-[var(--color-surface-card,var(--color-bg))] pl-8 pr-2.5 text-[length:var(--text-xs)] text-[var(--color-text)] outline-none transition-[border-color,box-shadow] placeholder:text-[var(--color-text-soft)] focus:border-[var(--color-border-focus,var(--color-border-strong))] focus:ring-2 focus:ring-[var(--color-ring-focus)] [&::-webkit-search-cancel-button]:hidden"
             />
             <svg
               aria-hidden="true"
@@ -296,12 +296,11 @@ export function DocsLibraryTable({
                       <Link
                         href={entry.finalRoute}
                         target="_blank"
-                        style={{ outline: 'none' }}
-                        className="inline-flex items-center gap-1 rounded-[6px] px-1.5 py-1 text-[length:var(--text-2xs)] font-medium text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] active:scale-95 outline-none focus:outline-none"
+                        className="group/route inline-flex items-center gap-1 rounded-[6px] px-1.5 py-1 text-[length:var(--text-2xs)] font-medium text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring-focus)] active:scale-95"
                         title={t('actions.openRoute')}
                       >
                         <span>{t('actions.openRoute')}</span>
-                        <svg viewBox="0 0 16 16" className="size-2.5 text-[var(--color-text-soft)]" fill="none" stroke="currentColor" strokeWidth="1.6">
+                        <svg viewBox="0 0 16 16" className="size-2.5 text-[var(--color-text-soft)] transition-colors group-hover/route:text-[var(--color-accent)]" fill="none" stroke="currentColor" strokeWidth="1.6">
                           <path d="M6 3.5h6.5v6.5M12.5 3.5l-7 7" strokeLinecap="round" strokeLinejoin="round" />
                         </svg>
                       </Link>

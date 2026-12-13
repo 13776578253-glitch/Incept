@@ -1,14 +1,21 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { emptyDashboard } from '../domain';
 import zh from '../messages/zh.json';
-import { DiagnosticsDrawer } from '../react/sections/workbench/diagnostics-drawer';
-import type { BillingPreview } from '../react/hooks/use-billing-preview';
+import {
+  DashboardDiagnosticsAlertsBody,
+  DashboardDiagnosticsPricingBody,
+  DashboardDiagnosticsSourcesBody,
+  getDiagnosticsSummary,
+  useDashboardDiagnosticsData,
+  type PublicBillingSnapshot,
+} from '../react/sections/workbench/diagnostics-sections';
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
 });
 
 type UnpricedModel = { modelName: string; source: string; totalTokens: number };
@@ -27,26 +34,9 @@ function dashboardWithUnpriced(unpricedModels: UnpricedModel[]) {
   return base;
 }
 
-function drawerElement(
-  base: ReturnType<typeof emptyDashboard>,
-  billingPreview?: BillingPreview,
-  onClose: () => void = () => {},
-  open = true,
-) {
-  return (
-    <NextIntlClientProvider locale="zh" messages={{ dashboard: zh }}>
-      <DiagnosticsDrawer open={open} onClose={onClose} data={base} billingPreview={billingPreview} />
-    </NextIntlClientProvider>
-  );
-}
-
-function renderDrawer(unpricedModels: UnpricedModel[] = [], billingPreview?: BillingPreview) {
-  return render(drawerElement(dashboardWithUnpriced(unpricedModels), billingPreview));
-}
-
-describe('DiagnosticsDrawer', () => {
+describe('DashboardDiagnostics sections & summary', () => {
   it('shows Usage estimate basis, sorts unpriced models by tokens descending, and toggles compact limit', () => {
-    renderDrawer([
+    const data = dashboardWithUnpriced([
       { modelName: 'model-small', source: 'codex', totalTokens: 1_000_000 },
       { modelName: 'model-huge', source: 'antigravity', totalTokens: 2_500_000_000 },
       { modelName: 'model-mid', source: 'deepseekHarness', totalTokens: 500_000_000 },
@@ -55,6 +45,12 @@ describe('DiagnosticsDrawer', () => {
       { modelName: 'model-6', source: 'codex', totalTokens: 20_000_000 },
       { modelName: 'model-7', source: 'codex', totalTokens: 500_000 },
     ]);
+
+    render(
+      <NextIntlClientProvider locale="zh" messages={{ dashboard: zh }}>
+        <DashboardDiagnosticsPricingBody data={data} billing={null} showPricingMaintenance={false} />
+      </NextIntlClientProvider>,
+    );
 
     expect(screen.getByText(zh.workbench.diagnosticsBasisUsage)).toBeDefined();
     const items = screen.getAllByRole('listitem');
@@ -67,7 +63,7 @@ describe('DiagnosticsDrawer', () => {
   });
 
   it('shows Managed Billing basis, distinguishes missing rate vs missing tier, and surfaces excluded tokens', () => {
-    const preview: BillingPreview = {
+    const preview: PublicBillingSnapshot = {
       status: 'ready',
       data: {
         run: 'test-run',
@@ -114,7 +110,12 @@ describe('DiagnosticsDrawer', () => {
       },
     };
 
-    renderDrawer([], preview);
+    render(
+      <NextIntlClientProvider locale="zh" messages={{ dashboard: zh }}>
+        <DashboardDiagnosticsPricingBody billing={preview} showPricingMaintenance={false} />
+      </NextIntlClientProvider>,
+    );
+
     expect(screen.getByText(zh.workbench.diagnosticsBasisManaged)).toBeDefined();
     const items = screen.getAllByRole('listitem');
     expect(items[0].textContent).toContain('gemini-flash-worker-agy');
@@ -125,90 +126,67 @@ describe('DiagnosticsDrawer', () => {
   });
 
   it('shows fallback basis label when Managed Billing is unavailable', () => {
-    renderDrawer([], { status: 'unavailable' });
+    render(
+      <NextIntlClientProvider locale="zh" messages={{ dashboard: zh }}>
+        <DashboardDiagnosticsPricingBody
+          data={emptyDashboard()}
+          billing={{ status: 'unavailable' }}
+          showPricingMaintenance={false}
+        />
+      </NextIntlClientProvider>,
+    );
     expect(screen.getByText(zh.workbench.diagnosticsBasisFallbackUnavailable)).toBeDefined();
-  });
-
-  it('moves focus into the dialog, traps Tab, keeps focus across callback updates, and restores it on close', () => {
-    const trigger = document.body.appendChild(document.createElement('button'));
-    trigger.focus();
-    const base = dashboardWithUnpriced(Array.from({ length: 7 }, (_, index) => ({
-      modelName: `model-${index}`,
-      source: 'codex',
-      totalTokens: 1_000,
-    })));
-    const initialOnClose = vi.fn();
-    const { rerender } = render(drawerElement(base, undefined, initialOnClose));
-    const close = screen.getByRole('button', { name: zh.workbench.diagnosticsClose });
-    const last = screen.getByRole('button', { name: '展开全部 7 项' });
-
-    expect(document.activeElement).toBe(close);
-    last.focus();
-    fireEvent.keyDown(document, { key: 'Tab' });
-    expect(document.activeElement).toBe(close);
-    fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
-    expect(document.activeElement).toBe(last);
-
-    const nextOnClose = vi.fn();
-    rerender(drawerElement(base, undefined, nextOnClose));
-    expect(document.activeElement).toBe(last);
-    fireEvent.keyDown(document, { key: 'Escape' });
-    expect(nextOnClose).toHaveBeenCalledTimes(1);
-    expect(initialOnClose).not.toHaveBeenCalled();
-
-    rerender(drawerElement(base, undefined, nextOnClose, false));
-    expect(document.activeElement).toBe(trigger);
-    trigger.remove();
   });
 
   it('places known upstream format gaps in collapsible log notes without raising alerts, while keeping conflicts as alerts', () => {
     const base = emptyDashboard();
-    const makeRemote = (requestUsageGaps: NonNullable<NonNullable<Parameters<typeof DiagnosticsDrawer>[0]['remoteInfo']>['devices'][number]['integrity']>['requestUsageGaps']) => ({
+    const makeRemote = (
+      requestUsageGaps: NonNullable<
+        NonNullable<Parameters<typeof DashboardDiagnosticsAlertsBody>[0]['remoteInfo']>['devices'][number]['integrity']
+      >['requestUsageGaps'],
+    ) => ({
       remoteEnabled: true,
       readMode: 'v2',
       intervalMs: 300000,
-      devices: [{
-        id: 'dev-1',
-        name: 'Win',
-        online: true,
-        integrity: {
-          version: 1 as const,
-          collectedAt: '2026-11-30T08:00:00Z',
-          reportedAt: '2026-11-30T08:00:05Z',
-          outcome: 'complete_success',
-          lastConfirmedRevision: 4900,
-          totalIsolatedSessions: 0,
-          actionableSessions: 0,
-          totalBlockedRecords: 0,
-          totalBlockedTokens: 0,
-          earliestAffectedAt: null,
-          items: [],
-          requestUsageGaps,
+      devices: [
+        {
+          id: 'dev-1',
+          name: 'Win',
+          online: true,
+          integrity: {
+            version: 1 as const,
+            collectedAt: '2026-11-30T08:00:00Z',
+            reportedAt: '2026-11-30T08:00:05Z',
+            outcome: 'complete_success',
+            lastConfirmedRevision: 4900,
+            totalIsolatedSessions: 0,
+            actionableSessions: 0,
+            totalBlockedRecords: 0,
+            totalBlockedTokens: 0,
+            earliestAffectedAt: null,
+            items: [],
+            requestUsageGaps,
+          },
         },
-      }],
+      ],
     });
+
+    const informationalRemote = makeRemote([
+      { source: 'codex', reason: 'REQUEST_MODEL_UNVERIFIED', records: 8, reportedTokens: 3_219_821 },
+      { source: 'commandcode', reason: 'SUBAGENT_USAGE_UNSTRUCTURED', records: 12, reportedTokens: 181_374 },
+    ]);
+
+    const infoSummary = getDiagnosticsSummary(base, null, informationalRemote, 'dev-1');
+    expect(infoSummary.alertCount).toBe(0);
+    expect(infoSummary.attentionFingerprint).toBeNull();
 
     const { rerender } = render(
       <NextIntlClientProvider locale="zh" messages={{ dashboard: zh }}>
-        <DiagnosticsDrawer
-          open
-          onClose={() => {}}
-          data={base}
-          remoteInfo={makeRemote([
-            { source: 'codex', reason: 'REQUEST_MODEL_UNVERIFIED', records: 8, reportedTokens: 3_219_821 },
-            { source: 'commandcode', reason: 'SUBAGENT_USAGE_UNSTRUCTURED', records: 12, reportedTokens: 181_374 },
-          ])}
-          remoteDevice="dev-1"
-          remoteState="idle"
-        />
+        <DashboardDiagnosticsAlertsBody data={base} remoteInfo={informationalRemote} remoteDevice="dev-1" />
       </NextIntlClientProvider>,
     );
 
-    // Header badge stays green "全部正常" and alerts section reports no collection issues.
-    expect(screen.getByText(zh.workbench.diagnosticsAllClear)).toBeDefined();
     expect(screen.getByText(zh.workbench.diagnosticsNoAlerts)).toBeDefined();
-
-    // Informational gaps are collapsed in the gray details panel with updated CommandCode copy.
     const notes = screen.getByTestId('diagnostics-log-notes');
     expect(notes.hasAttribute('open')).toBe(false);
     expect(notes.textContent).toContain(zh.workbench.diagnosticsSectionLogNotes);
@@ -216,25 +194,66 @@ describe('DiagnosticsDrawer', () => {
     expect(notes.textContent).toContain('已按近似量叠加展示（未入计费账本）');
     expect(notes.textContent).toContain('请求模型待核实');
 
-    // A real REQUEST_EVIDENCE_CONFLICT still raises an amber alert count (1).
+    const conflictRemote = makeRemote([
+      { source: 'commandcode', reason: 'SUBAGENT_USAGE_UNSTRUCTURED', records: 12, reportedTokens: 181_374 },
+      { source: 'commandcode', reason: 'REQUEST_EVIDENCE_CONFLICT', records: 1, reportedTokens: 0 },
+    ]);
+    const conflictSummary = getDiagnosticsSummary(base, null, conflictRemote, 'dev-1');
+    expect(conflictSummary.alertCount).toBe(1);
+    expect(conflictSummary.attentionFingerprint).not.toBeNull();
+
     rerender(
       <NextIntlClientProvider locale="zh" messages={{ dashboard: zh }}>
-        <DiagnosticsDrawer
-          open
-          onClose={() => {}}
-          data={base}
-          remoteInfo={makeRemote([
-            { source: 'commandcode', reason: 'SUBAGENT_USAGE_UNSTRUCTURED', records: 12, reportedTokens: 181_374 },
-            { source: 'commandcode', reason: 'REQUEST_EVIDENCE_CONFLICT', records: 1, reportedTokens: 0 },
-          ])}
-          remoteDevice="dev-1"
-          remoteState="idle"
-        />
+        <DashboardDiagnosticsAlertsBody data={base} remoteInfo={conflictRemote} remoteDevice="dev-1" />
       </NextIntlClientProvider>,
     );
 
-    expect(screen.getByText('1 项待关注')).toBeDefined();
     expect(screen.getByText('请求证据冲突')).toBeDefined();
     expect(screen.queryByText(zh.workbench.diagnosticsNoAlerts)).toBeNull();
+  });
+
+  it('renders active and pending sources cleanly and fetches diagnostics data via useDashboardDiagnosticsData', async () => {
+    const base = dashboardWithUnpriced([
+      { modelName: 'gpt-6.3-astra', source: 'codex', totalTokens: 5_000_000 },
+    ]);
+    base.sources = [
+      { sourceId: 'codex', label: 'Codex CLI', descriptionKey: 'codex', status: 'active', totalTokens: 5_000_000, sessionCount: 4, modelsUsed: ['gpt-6.3-astra'], inputTokens: 2_000_000, outputTokens: 1_000_000, cacheReadTokens: 2_000_000, cacheCreationTokens: 0, reasoningTokens: 0, cost: 0, shareOfTokens: 1, shareOfCost: 0 },
+      { sourceId: 'opencode', label: 'OpenCode', descriptionKey: 'opencode', status: 'pending', totalTokens: 0, sessionCount: 0, modelsUsed: [], inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0, reasoningTokens: 0, cost: 0, shareOfTokens: 0, shareOfCost: 0 },
+    ];
+
+    const summary = getDiagnosticsSummary(base, null);
+    expect(summary.activeSourceCount).toBe(1);
+    expect(summary.totalSourceCount).toBe(2);
+    expect(summary.unpricedCount).toBe(1);
+    expect(summary.attentionFingerprint).not.toBeNull();
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: RequestInfo | URL) => {
+        const href = String(url);
+        if (href.includes('/api/dashboard/usage')) {
+          return Response.json(base);
+        }
+        return new Response(null, { status: 404 });
+      }),
+    );
+
+    function Harness() {
+      const { data, loading, error } = useDashboardDiagnosticsData('30d');
+      if (loading) return <div>loading</div>;
+      if (error || !data) return <div>error</div>;
+      return <DashboardDiagnosticsSourcesBody sources={data.sources} />;
+    }
+
+    const { container } = render(
+      <NextIntlClientProvider locale="zh" messages={{ dashboard: zh }}>
+        <Harness />
+      </NextIntlClientProvider>,
+    );
+
+    await waitFor(() => expect(screen.getByText('Codex CLI')).toBeDefined());
+    expect(screen.getByText('OpenCode')).toBeDefined();
+    expect(screen.getByText(zh.workbench.diagnosticsSourceIdle)).toBeDefined();
+    expect(container.querySelector('.rounded-full')).toBeNull();
   });
 });

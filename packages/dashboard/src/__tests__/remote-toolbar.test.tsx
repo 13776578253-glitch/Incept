@@ -7,9 +7,16 @@ import {afterEach,expect,it,vi} from 'vitest';
 import zh from '../messages/zh.json';
 import {emptyDashboard} from '../domain';
 import {DashboardToolbar} from '../react/components/dashboard-toolbar';
-import {DiagnosticsDrawer} from '../react/sections/workbench/diagnostics-drawer';
+import {
+  clearDismissedDiagnosticsNotice,
+  DashboardDiagnosticsAlertsBody,
+  getDiagnosticsSummary,
+} from '../react/sections/workbench/diagnostics-sections';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  clearDismissedDiagnosticsNotice();
+});
 it('shows the verified remote phase, backlog, refresh delta and all synchronization timestamps',()=>{
   render(<NextIntlClientProvider locale="zh" messages={{dashboard:zh}}><DashboardToolbar
     rangePreset="7d" setRangePreset={()=>{}} setSelectedTrendIndex={()=>{}} data={emptyDashboard('7d')}
@@ -35,14 +42,15 @@ it('keeps both retry controls compact and sends each failure to its own handler'
   render(<NextIntlClientProvider locale="zh" messages={{ dashboard: zh }}><DashboardToolbar
     rangePreset="7d" setRangePreset={() => {}} setSelectedTrendIndex={() => {}} data={data}
     isRefreshing={false} refreshError onRefresh={refresh} onRefreshCharts={refreshCharts} onTriggerRemoteSync={trigger}
-    onOpenDiagnostics={() => {}} refreshCycle={1} isPollingPaused={false} remoteAvailable remoteState="failed"
+    refreshCycle={1} isPollingPaused={false} remoteAvailable remoteState="failed"
   /></NextIntlClientProvider>);
   expect(screen.getByRole('progressbar', { name: zh.page.autoRefresh })).toBeDefined();
   expect(screen.queryByText(/s\/refresh/)).toBeNull();
   const chartRetry = screen.getByRole('button', { name: zh.page.retryCharts });
   const uploadRetry = screen.getByRole('button', { name: zh.page.retryUpload });
-  const diagnostics = screen.getByRole('button', { name: zh.workbench.diagnosticsOpen });
-  for (const button of [chartRetry, uploadRetry, diagnostics]) expect(button.textContent).toBe('');
+  expect(screen.queryByRole('button', { name: zh.workbench.diagnosticsOpen })).toBeNull();
+  expect(screen.queryByRole('button', { name: zh.workbench.noticeTriggerLabel })).toBeNull();
+  for (const button of [chartRetry, uploadRetry]) expect(button.textContent).toBe('');
   fireEvent.click(chartRetry);
   expect(refreshCharts).toHaveBeenCalledTimes(1);
   expect(trigger).not.toHaveBeenCalled();
@@ -110,7 +118,6 @@ it('splits chart refresh from remote capture and shows separate job and chart re
   render(<NextIntlClientProvider locale="zh" messages={{dashboard:zh}}><DashboardToolbar
     rangePreset="7d" setRangePreset={()=>{}} setSelectedTrendIndex={()=>{}} data={data}
     isRefreshing={false} refreshError={false} onRefresh={()=>{}} onRefreshCharts={onRefreshCharts} onTriggerRemoteSync={onTriggerRemoteSync}
-    onOpenDiagnostics={()=>{}}
     refreshCycle={1} isPollingPaused={false}
     remoteInfo={{remoteEnabled:true,readMode:'v2',intervalMs:300000,devices:[{id:'a',name:'Win',online:true,
       lastCollectedAt:'2026-11-27T13:20:00Z',lastCommittedAt:'2026-11-27T13:20:29Z',
@@ -119,9 +126,7 @@ it('splits chart refresh from remote capture and shows separate job and chart re
   </NextIntlClientProvider>);
   const refreshBtn=screen.getByRole('button',{name:'刷新图表'});
   const collectBtn=screen.getByRole('button',{name:'立即采集并上传'});
-  const diagBtn=screen.getByRole('button',{name:'诊断清单'});
   expect(Boolean(refreshBtn.compareDocumentPosition(collectBtn)&Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
-  expect(Boolean(collectBtn.compareDocumentPosition(diagBtn)&Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
   fireEvent.click(refreshBtn);
   expect(onRefreshCharts).toHaveBeenCalledTimes(1);
   expect(onTriggerRemoteSync).not.toHaveBeenCalled();
@@ -172,14 +177,15 @@ it('surfaces pre-commit isolated sessions in both toolbar timeline and diagnosti
       },
     }],
   };
+  const baseData = emptyDashboard('7d');
+  const summary = getDiagnosticsSummary(baseData, null, remoteInfo, 'a');
   render(<NextIntlClientProvider locale="zh" messages={{dashboard:zh}}>
     <DashboardToolbar
-      rangePreset="7d" setRangePreset={()=>{}} setSelectedTrendIndex={()=>{}} data={emptyDashboard('7d')}
+      rangePreset="7d" setRangePreset={()=>{}} setSelectedTrendIndex={()=>{}} data={baseData}
+      diagnosticsSummary={summary}
       isRefreshing={false} refreshError={false} onRefresh={()=>{}} refreshCycle={1} isPollingPaused={false}
       remoteInfo={remoteInfo} remoteDevice="a" setRemoteDevice={()=>{}} remoteState="idle" refreshInterval={300000}/>
-    <DiagnosticsDrawer
-      open onClose={()=>{}} data={emptyDashboard('7d')}
-      remoteInfo={remoteInfo} remoteDevice="a" remoteState="idle"/>
+    <DashboardDiagnosticsAlertsBody data={baseData} remoteInfo={remoteInfo} remoteDevice="a" />
   </NextIntlClientProvider>);
   expect(screen.getByTestId('sync-timeline-isolation').textContent).toContain('提交前隔离');
   expect(screen.getByTestId('sync-timeline-isolation').textContent).toContain('2 个会话');
@@ -192,4 +198,197 @@ it('surfaces pre-commit isolated sessions in both toolbar timeline and diagnosti
   expect(screen.getByTestId('diagnostics-log-notes').textContent).toContain('已按近似量叠加展示（未入计费账本）');
   expect(screen.getByText(/本轮检测 2 条结构化记录.*累计提交 1 条/)).toBeTruthy();
   expect(screen.getByText('ff12de346780 · INVALID_USAGE_RECORD')).toBeTruthy();
+});
+
+it('bridges hover gap and supports pinning, device switching, Escape, and outside-click dismissal on sync popover', () => {
+  const setRemoteDevice = vi.fn();
+  const onTriggerRemoteSync = vi.fn();
+  render(
+    <NextIntlClientProvider locale="zh" messages={{ dashboard: zh }}>
+      <div>
+        <button type="button">outside</button>
+        <DashboardToolbar
+          rangePreset="7d"
+          setRangePreset={() => {}}
+          setSelectedTrendIndex={() => {}}
+          data={emptyDashboard('7d')}
+          isRefreshing={false}
+          refreshError={false}
+          onRefresh={() => {}}
+          onTriggerRemoteSync={onTriggerRemoteSync}
+          refreshCycle={1}
+          isPollingPaused={false}
+          remoteInfo={{
+            remoteEnabled: true,
+            readMode: 'v2',
+            intervalMs: 300000,
+            devices: [
+              { id: 'a', name: 'Desktop', online: true },
+              { id: 'b', name: 'Laptop', online: true },
+            ],
+          }}
+          remoteDevice="a"
+          setRemoteDevice={setRemoteDevice}
+          remoteState="idle"
+          refreshInterval={300000}
+        />
+      </div>
+    </NextIntlClientProvider>,
+  );
+
+  const popover = screen.getByTestId('sync-timeline');
+  const syncGroup = popover.parentElement as HTMLElement;
+  expect(popover.getAttribute('data-open')).toBeNull();
+
+  // Hover opens the popover
+  fireEvent.mouseEnter(syncGroup);
+  expect(popover.getAttribute('data-open')).toBe('true');
+
+  // Clicking a device pill switches device and pins popover open
+  fireEvent.click(screen.getByRole('button', { name: '设备 2' }));
+  expect(setRemoteDevice).toHaveBeenCalledWith('b');
+  expect(popover.getAttribute('data-open')).toBe('true');
+
+  // Escape dismisses pinned popover
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(popover.getAttribute('data-open')).toBeNull();
+
+  // Clicking sync button triggers sync and pins popover open, outside mousedown dismisses it
+  fireEvent.click(screen.getByRole('button', { name: '立即采集并上传' }));
+  expect(onTriggerRemoteSync).toHaveBeenCalledTimes(1);
+  expect(popover.getAttribute('data-open')).toBe('true');
+
+  fireEvent.mouseDown(screen.getByRole('button', { name: 'outside' }));
+  expect(popover.getAttribute('data-open')).toBeNull();
+
+  // CSS defines seamless invisible hover bridges for toolbar popovers
+  const css = readFileSync(resolve(process.cwd(), 'src/react/dashboard.css'), 'utf8');
+  expect(css).toContain('.dashboard-sync-popover::before');
+  expect(css).toContain('.dashboard-update-popover::before');
+  expect(css).toContain('.dashboard-notice-popover::before');
+  expect(css).toContain('.dashboard-sync-popover[data-open="true"]');
+});
+
+it('renders quiet rightmost notice cue only when attention exists, gates pricing link on canManagePricing, and remembers fingerprint dismissal', () => {
+  const data1 = emptyDashboard('30d');
+  data1.costs.unpricedModels = [
+    { modelName: 'gpt-6.3-astra', source: 'codex', inputTokens: 1000, outputTokens: 0, cacheReadTokens: 0, totalTokens: 1000, sessionCount: 1 },
+  ];
+  const summary1 = getDiagnosticsSummary(data1, null);
+
+  const { rerender } = render(
+    <NextIntlClientProvider locale="zh" messages={{ dashboard: zh }}>
+      <DashboardToolbar
+        rangePreset="30d"
+        setRangePreset={() => {}}
+        setSelectedTrendIndex={() => {}}
+        data={data1}
+        diagnosticsSummary={summary1}
+        canManagePricing
+        isRefreshing={false}
+        refreshError={false}
+        onRefresh={() => {}}
+        refreshCycle={1}
+        isPollingPaused={false}
+      />
+    </NextIntlClientProvider>,
+  );
+
+  const noticeBtn = screen.getByRole('button', { name: zh.workbench.noticeTriggerLabel });
+  expect(noticeBtn.querySelector('.dashboard-action-dot')).toBeNull();
+  const ringBtn = screen.getByRole('progressbar', { name: zh.page.autoRefresh }).closest('button')!;
+  const refreshBtn = screen.getByRole('button', { name: zh.page.refresh });
+  // Order: [countdown ring] -> [manual refresh] -> [quiet notice cue (rightmost)]
+  expect(Boolean(ringBtn.compareDocumentPosition(refreshBtn) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+  expect(Boolean(refreshBtn.compareDocumentPosition(noticeBtn) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+
+  fireEvent.click(noticeBtn);
+  const popover = screen.getByTestId('dashboard-notice-popover');
+  expect(popover.getAttribute('data-open')).toBe('true');
+  expect(popover.textContent).toContain('gpt-6.3-astra');
+  expect(popover.querySelector('.bg-\\[var\\(--badge-amber-dot\\)\\]')).toBeNull();
+
+  const settingsLink = screen.getByRole('link', { name: zh.workbench.noticeViewInSettings });
+  expect(settingsLink.getAttribute('href')).toBe(
+    '/zh/settings?section=dashboard&returnTo=%2Fzh%2Fdashboard#diagnostics-pricing',
+  );
+  expect(settingsLink.className).toContain('no-underline');
+  expect(settingsLink.textContent).toContain('→');
+
+  // Guest / non-owner without pricing management sees summary + Dismiss only (no dead link)
+  rerender(
+    <NextIntlClientProvider locale="zh" messages={{ dashboard: zh }}>
+      <DashboardToolbar
+        rangePreset="30d"
+        setRangePreset={() => {}}
+        setSelectedTrendIndex={() => {}}
+        data={data1}
+        diagnosticsSummary={summary1}
+        canManagePricing={false}
+        isRefreshing={false}
+        refreshError={false}
+        onRefresh={() => {}}
+        refreshCycle={1}
+        isPollingPaused={false}
+      />
+    </NextIntlClientProvider>,
+  );
+  expect(screen.queryByRole('link', { name: zh.workbench.noticeViewInSettings })).toBeNull();
+  expect(screen.getByRole('button', { name: zh.workbench.noticeDismiss })).toBeDefined();
+
+  // Alert-only attention with zero unpriced models omits pricing link even when canManagePricing is true
+  const alertOnlySummary = {
+    ...summary1,
+    alertCount: 1,
+    unpricedCount: 0,
+    unpricedModels: [],
+  };
+  rerender(
+    <NextIntlClientProvider locale="zh" messages={{ dashboard: zh }}>
+      <DashboardToolbar
+        rangePreset="30d"
+        setRangePreset={() => {}}
+        setSelectedTrendIndex={() => {}}
+        data={data1}
+        diagnosticsSummary={alertOnlySummary}
+        canManagePricing
+        isRefreshing={false}
+        refreshError={false}
+        onRefresh={() => {}}
+        refreshCycle={1}
+        isPollingPaused={false}
+      />
+    </NextIntlClientProvider>,
+  );
+  expect(screen.queryByRole('link', { name: zh.workbench.noticeViewInSettings })).toBeNull();
+
+  // Dismiss hides cue and persists fingerprint in localStorage
+  fireEvent.click(screen.getByRole('button', { name: zh.workbench.noticeDismiss }));
+  expect(screen.queryByRole('button', { name: zh.workbench.noticeTriggerLabel })).toBeNull();
+
+  // New unpriced model changes fingerprint -> cue re-appears automatically
+  const data2 = emptyDashboard('30d');
+  data2.costs.unpricedModels = [
+    ...data1.costs.unpricedModels,
+    { modelName: 'kimi-k3.1-pro', source: 'claudeCode', inputTokens: 2000, outputTokens: 0, cacheReadTokens: 0, totalTokens: 2000, sessionCount: 1 },
+  ];
+  const summary2 = getDiagnosticsSummary(data2, null);
+  rerender(
+    <NextIntlClientProvider locale="zh" messages={{ dashboard: zh }}>
+      <DashboardToolbar
+        rangePreset="30d"
+        setRangePreset={() => {}}
+        setSelectedTrendIndex={() => {}}
+        data={data2}
+        diagnosticsSummary={summary2}
+        canManagePricing
+        isRefreshing={false}
+        refreshError={false}
+        onRefresh={() => {}}
+        refreshCycle={1}
+        isPollingPaused={false}
+      />
+    </NextIntlClientProvider>,
+  );
+  expect(screen.getByRole('button', { name: zh.workbench.noticeTriggerLabel })).toBeDefined();
 });

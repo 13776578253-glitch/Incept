@@ -9,9 +9,17 @@ import { PricingDatePicker } from './pricing-date-picker';
 import { IconChevronRight } from './workbench-icons';
 
 type Candidate = {
-  id: string; exact: boolean; url: string; observedAt: string; verifiedFrom?: number;
+  id: string;
+  exact: boolean;
+  url: string;
+  observedAt: string;
+  verifiedFrom?: number;
   missing: { model: string; source: string; firstSeen: number; tokens: number };
-  rate: { model: string; perMillion: { input: string; output: string; cacheRead: string }; cacheWriteTtl: { '5m': string; '1h': string } };
+  rate: {
+    model: string;
+    perMillion: { input: string; output: string; cacheRead: string };
+    cacheWriteTtl?: { '5m': string; '1h': string };
+  };
 };
 type Report = { candidates: Candidate[]; error?: string; reviewRequired?: boolean };
 const disclosures = 'cursor-pointer list-none rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-ring-focus,var(--color-accent))] [&::-webkit-details-marker]:hidden';
@@ -20,10 +28,10 @@ async function submit(url: string, body: object) {
   return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 }
 
-export function PricingMaintenance() {
+export function PricingMaintenance({ defaultOpen = false }: { defaultOpen?: boolean } = {}) {
   const t = useTranslations('dashboard.workbench.pricingMaintenance');
   const panelId = useId();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const [report, setReport] = useState<Report | null>();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -46,23 +54,23 @@ export function PricingMaintenance() {
   return (
     <div className="space-y-1.5">
       <button type="button" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}
-        className={`${disclosures} inline-flex min-h-8 items-center gap-1 px-1 text-[0.7rem] font-medium text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-text)]`}>
-        <IconChevronRight className={`size-3 transition-transform ${open ? 'rotate-90' : ''}`} />
+        className={`${disclosures} inline-flex min-h-8 items-center gap-1.5 text-[0.72rem] font-medium text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-text)]`}>
+        <IconChevronRight className={`size-3 transition-transform motion-reduce:transition-none ${open ? 'rotate-90' : ''}`} />
         {t('title')}
       </button>
       <div id={panelId} hidden={!open} className="space-y-1.5">
         {open && <>
           {failed || report?.error || report?.reviewRequired ? (
-            <p role="status" className="rounded-[9px] border border-[var(--badge-amber-border)] bg-[var(--badge-amber-bg)] px-3 py-2 text-[0.68rem] text-[var(--badge-amber-fg)]">
+            <p role="status" className="border-l-2 border-[var(--color-text-muted)] py-1.5 pl-2.5 text-[0.7rem] text-[var(--color-text-muted)]">
               {failed || report?.error ? t('unavailable') : t('review')}
             </p>
           ) : null}
           {report?.candidates.length ? (
-            <ul className="divide-y divide-[var(--color-border-faint)] rounded-[10px] border border-[var(--color-border-faint)]">
+            <ul className="divide-y divide-[var(--color-border-faint)] border-t border-[var(--color-border-faint)]">
               {report.candidates.map(candidate => <li key={candidate.id}><PricingCandidate candidate={candidate} /></li>)}
             </ul>
           ) : !failed && !report?.error && (
-            <p role="status" className="rounded-[9px] border border-[var(--color-border-faint)] px-3 py-2 text-[0.72rem] text-[var(--color-text-muted)]">
+            <p role="status" className="py-1 text-[0.72rem] text-[var(--color-text-soft)]">
               {report === undefined ? t('loading') : t('empty')}
             </p>
           )}
@@ -82,13 +90,15 @@ function PricingCandidate({ candidate }: { candidate: Candidate }) {
   const rate = candidate.rate;
   const inputId = useId();
   const formId = `${inputId}-form`;
-  const fields = [
+  const fields: Array<
+    readonly ['input' | 'output' | 'cacheRead' | 'write5m' | 'write1h', string]
+  > = [
     ['input', rate.perMillion.input],
     ['output', rate.perMillion.output],
     ['cacheRead', rate.perMillion.cacheRead],
-    ['write5m', rate.cacheWriteTtl['5m']],
-    ['write1h', rate.cacheWriteTtl['1h']],
-  ] as const;
+    ...(rate.cacheWriteTtl?.['5m'] ? [['write5m', rate.cacheWriteTtl['5m']] as const] : []),
+    ...(rate.cacheWriteTtl?.['1h'] ? [['write1h', rate.cacheWriteTtl['1h']] as const] : []),
+  ];
 
   async function confirm(credentials?: { password: string; code: string }) {
     setBusy(true);
@@ -115,20 +125,20 @@ function PricingCandidate({ candidate }: { candidate: Candidate }) {
   }
 
   return <details className="group">
-    <summary className={`${disclosures} flex min-h-9 items-center justify-between gap-2 px-3 py-1.5 text-[0.72rem] transition-colors hover:bg-[var(--color-row-bg)]`}>
+    <summary className={`${disclosures} flex min-h-9 items-center justify-between gap-2 px-0 py-1.5 text-[0.72rem] transition-colors hover:bg-[var(--color-row-bg)]/60`}>
       <span className="flex min-w-0 items-center gap-1.5">
-        <IconChevronRight className="size-3 shrink-0 text-[var(--color-text-muted)] transition-transform group-open:rotate-90" />
+        <IconChevronRight className="size-3 shrink-0 text-[var(--color-text-muted)] transition-transform motion-reduce:transition-none group-open:rotate-90" />
         <span className="truncate font-mono text-[0.68rem] text-[var(--color-text)]" title={candidate.missing.model}>{candidate.missing.model}</span>
       </span>
       <span className="shrink-0 font-mono text-[0.68rem] tabular-nums text-[var(--color-text-muted)]">{formatCompactTokens(candidate.missing.tokens)}</span>
     </summary>
-    <div className="space-y-2.5 border-t border-[var(--color-border-faint)] px-3 pt-2.5 pb-3">
+    <div className="space-y-2.5 border-t border-[var(--color-border-faint)] px-0 pt-2.5 pb-3">
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <span className="min-w-0 break-all font-mono text-[0.71rem] text-[var(--color-text)]">{rate.model}</span>
-        <span className="flex shrink-0 items-center gap-1.5">
-          <span className={`rounded-full px-1.5 py-0.5 text-[0.62rem] ${candidate.exact
-            ? 'bg-[var(--surface-chip-bg,var(--color-row-bg))] text-[var(--color-text-muted)]'
-            : 'bg-[var(--badge-amber-bg)] text-[var(--badge-amber-fg)]'}`}>
+        <span className="flex shrink-0 items-center gap-2">
+          <span className={`text-[0.64rem] ${candidate.exact
+            ? 'text-[var(--color-text-soft)]'
+            : 'font-medium text-[var(--color-text)]'}`}>
             {t(candidate.exact ? 'exact' : 'alias')}
           </span>
           {state !== 'reauth' && state !== 'saved' ? (
@@ -136,7 +146,7 @@ function PricingCandidate({ candidate }: { candidate: Candidate }) {
               type="submit"
               form={formId}
               disabled={busy}
-              className="inline-flex h-7 cursor-pointer items-center rounded-full border border-[var(--color-border)] bg-[var(--color-row-bg)] px-2.5 text-[0.65rem] font-medium text-[var(--color-text)] transition-colors hover:bg-[var(--surface-chip-bg,var(--color-row-bg))] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-ring-focus,var(--color-accent))] disabled:cursor-default disabled:opacity-50"
+              className="inline-flex h-7 cursor-pointer items-center rounded-full border border-transparent bg-[var(--color-primary-bg,var(--color-accent))] px-2.5 text-[0.65rem] font-medium text-[var(--color-primary-fg,var(--color-accent-fg))] transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-ring-focus,var(--color-accent))] disabled:cursor-default disabled:opacity-50"
             >
               {t(busy ? 'saving' : 'confirm')}
             </button>
@@ -180,8 +190,7 @@ function PricingCandidate({ candidate }: { candidate: Candidate }) {
       ) : null}
       <div role="status" id={inputId + '-feedback'} className="empty:hidden">
         {state === 'saved' ? (
-          <p className="flex items-center gap-1.5 rounded-[8px] border border-[var(--color-border-faint)] px-2.5 py-1.5 text-[0.7rem] text-[var(--color-text-muted)]">
-            <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-[var(--badge-emerald-dot)]" />
+          <p className="py-1 text-[0.7rem] text-[var(--color-text-muted)]">
             {t('saved')}
           </p>
         ) : state === 'failed' ? <p className="text-[0.7rem] text-[var(--badge-rose-fg)]">{t('failed')}</p> : null}

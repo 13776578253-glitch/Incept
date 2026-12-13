@@ -53,6 +53,11 @@ export function useSettingsAnchorHighlight(activeSectionId: string) {
     window.addEventListener(SETTINGS_NAVIGATE_EVENT, handleNavigate);
     if (pendingAnchorRef.current && pendingAnchorRef.current.sectionId === activeSectionId) {
       highlightTarget(pendingAnchorRef.current.anchorId);
+    } else if (typeof window !== 'undefined' && window.location.hash.length > 1) {
+      const hashAnchor = decodeURIComponent(window.location.hash.slice(1));
+      if (hashAnchor) {
+        highlightTarget(hashAnchor);
+      }
     }
 
     return () => {

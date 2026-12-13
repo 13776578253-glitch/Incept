@@ -2,10 +2,9 @@
 
 import './dashboard.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
 
-import { isInformationalRequestUsageGap, type TokenDashboardData } from '../domain/index';
+import { type TokenDashboardData } from '../domain/index';
 import {
   recordKnownDashboardModels,
   resolveColorSchemeForTheme,
@@ -16,6 +15,7 @@ import { useDashboardWindow } from './hooks/use-dashboard-window';
 import { useBillingPreview } from './hooks/use-billing-preview';
 import { useModelPerformance } from './hooks/use-model-performance';
 import { DashboardToolbar } from './components/dashboard-toolbar';
+import { getDiagnosticsSummary } from './sections/workbench/diagnostics-sections';
 import { KpiStrip, KpiStripPlaceholder } from './sections/workbench/kpi-strip';
 import {
   TrendWorkbench,
@@ -23,13 +23,6 @@ import {
   type WorkbenchTrendTab,
 } from './sections/workbench/trend-workbench';
 import { CompositionAndModels } from './sections/workbench/composition-and-models';
-
-const DiagnosticsDrawer = dynamic(
-  () =>
-    import('./sections/workbench/diagnostics-drawer').then(
-      (module) => module.DiagnosticsDrawer,
-    ),
-);
 
 export function TokenDashboardFeature({
   data: initialData,
@@ -56,7 +49,6 @@ export function TokenDashboardFeature({
   const [trendTab, setTrendTab] = useState<WorkbenchTrendTab>('volume');
   const [cacheSubView, setCacheSubView] = useState<CacheSubView>('global');
   const [selectedCacheModels, setSelectedCacheModels] = useState<ReadonlySet<string> | null>(null);
-  const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
 
   const { preferences } = useDashboardPreferences();
   const themeMode = useDocumentThemeMode();
@@ -173,18 +165,10 @@ export function TokenDashboardFeature({
     }
   };
 
-  const selectedRemoteDevice = remoteInfo?.devices.find((d) => d.id === remoteDevice);
-  const preCommitAlertCount = selectedRemoteDevice?.integrity?.actionableSessions ?? 0;
-  const actionableRequestUsageGaps = (selectedRemoteDevice?.integrity?.requestUsageGaps ?? [])
-    .filter((gap) => !isInformationalRequestUsageGap(gap));
-  const collectorAlertCount = actionableRequestUsageGaps.length
-    + (selectedRemoteDevice?.integrity?.collectorSessionIssues?.length ?? 0);
-  const unpricedAlertCount =
-    billingPreview?.status === 'ready'
-      ? billingPreview.data.unpricedGroups ?? 0
-      : displayData.costs.unpricedModels.length;
-  const diagnosticsAlertCount =
-    (displayData.collectionIssues?.length ?? 0) + preCommitAlertCount + collectorAlertCount + unpricedAlertCount;
+  const diagnosticsSummary = useMemo(
+    () => getDiagnosticsSummary(displayData, billingPreview, remoteInfo, remoteDevice),
+    [displayData, billingPreview, remoteInfo, remoteDevice],
+  );
 
   return (
     <div
@@ -203,11 +187,8 @@ export function TokenDashboardFeature({
             setSelectedDate(sortedDaily[sortedDaily.length - 1].date);
           }
         }}
-        onOpenDiagnostics={() => {
-          setDiagnosticsOpen(true);
-        }}
-        diagnosticsBadge={diagnosticsAlertCount > 0}
-        diagnosticsAlertCount={diagnosticsAlertCount}
+        diagnosticsSummary={diagnosticsSummary}
+        canManagePricing={effectiveOwner && pricingMaintenanceEnabled}
         data={data}
         isRefreshing={isRefreshing}
         isRemoteSyncing={isRemoteSyncing}
@@ -292,19 +273,6 @@ export function TokenDashboardFeature({
           </section>
         </div>
       )}
-
-      {diagnosticsOpen ? (
-        <DiagnosticsDrawer
-          open={diagnosticsOpen}
-          onClose={() => setDiagnosticsOpen(false)}
-          data={displayData}
-          billingPreview={billingPreview}
-          remoteInfo={remoteInfo}
-          remoteDevice={remoteDevice}
-          remoteState={remoteState}
-          pricingMaintenanceEnabled={effectiveOwner && pricingMaintenanceEnabled}
-        />
-      ) : null}
     </div>
   );
 }

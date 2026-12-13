@@ -40,12 +40,11 @@ it('Guest sees the workbench overview and the minimalist Diagnostics checklist w
   expect(screen.queryByRole('button', { name: '导入' })).toBeNull();
   expect(screen.queryByRole('heading', { name: zh.costs.reference.diagnostics })).toBeNull();
 
-  fireEvent.click(screen.getByRole('button', { name: zh.workbench.diagnosticsOpen }));
-  const dialog = await screen.findByRole('dialog');
-  expect(within(dialog).getByText(zh.workbench.diagnosticsTitle)).toBeDefined();
-  expect(within(dialog).getByText(zh.workbench.diagnosticsNoAlerts)).toBeDefined();
-  expect(within(dialog).getByText(zh.workbench.diagnosticsSectionSources)).toBeDefined();
-  expect(within(dialog).queryByText('无权限查看')).toBeNull();
+  // Healthy Guest view renders zero diagnostics modal or notice chrome
+  expect(screen.queryByRole('button', { name: zh.workbench.diagnosticsOpen })).toBeNull();
+  expect(screen.queryByRole('button', { name: zh.workbench.noticeTriggerLabel })).toBeNull();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.queryByText('无权限查看')).toBeNull();
 });
 
 it('restricted project panels never render private records or interactive data controls', () => {
@@ -102,13 +101,15 @@ it('shows the reviewed USD total and coverage to an Owner, then clears them when
   expect(screen.getByText(/计费正在从版本 3287 更新至 3288/)).toBeDefined();
   expect(screen.queryByText('$999.00')).toBeNull();
 
-  // Open diagnostics checklist to inspect unpriced models & source status
-  fireEvent.click(screen.getByRole('button', { name: zh.workbench.diagnosticsOpen }));
-  const dialog = await screen.findByRole('dialog');
-  expect(within(dialog).getByText(zh.workbench.diagnosticsSectionUnpriced)).toBeDefined();
-  expect(within(dialog).getByText('provider/unknown')).toBeDefined();
-  expect(within(dialog).getByText(zh.workbench.diagnosticsSectionSources)).toBeDefined();
-  fireEvent.click(within(dialog).getByRole('button', { name: zh.workbench.diagnosticsClose }));
+  // Quiet rightmost notice cue surfaces unpriced model without heavy modal overlay;
+  // pricing management link stays hidden when pricingMaintenanceEnabled is not set
+  const noticeTrigger = screen.getByRole('button', { name: zh.workbench.noticeTriggerLabel });
+  fireEvent.click(noticeTrigger);
+  const noticePopover = screen.getByTestId('dashboard-notice-popover');
+  expect(within(noticePopover).getByText(/provider\/unknown/)).toBeDefined();
+  expect(within(noticePopover).queryByRole('link', { name: zh.workbench.noticeViewInSettings })).toBeNull();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  fireEvent.keyDown(document, { key: 'Escape' });
 
   // Switch to cost trend tab in main workbench
   fireEvent.click(screen.getByRole('tab', { name: zh.workbench.tabCost }));
@@ -259,15 +260,16 @@ it('preserves channel selection across range switches, formats sub-cent totals w
   await waitFor(() => expect(screen.getByText('<$0.01')).toBeDefined());
   expect(screen.queryByText('$0.00')).toBeNull();
 
-  fireEvent.click(screen.getByRole('button', { name: zh.workbench.diagnosticsOpen }));
-  const dialog = await screen.findByRole('dialog');
-  expect(within(dialog).getByText('provider/new-model')).toBeDefined();
+  const noticeBtn = screen.getByRole('button', { name: zh.workbench.noticeTriggerLabel });
+  fireEvent.click(noticeBtn);
+  const noticePopover = screen.getByTestId('dashboard-notice-popover');
+  expect(within(noticePopover).getByText(/provider\/new-model/)).toBeDefined();
 
   fireEvent.click(screen.getByRole('button', { name: zh.page.rangeAll }));
   await waitFor(() => expect(screen.getByText('$4.00')).toBeDefined());
-  expect(within(dialog).getByText('provider/new-model')).toBeDefined();
+  expect(within(screen.getByTestId('dashboard-notice-popover')).getByText(/provider\/new-model/)).toBeDefined();
 
-  fireEvent.click(within(dialog).getByRole('button', { name: zh.workbench.diagnosticsClose }));
+  fireEvent.keyDown(document, { key: 'Escape' });
   fireEvent.click(screen.getByRole('tab', { name: zh.workbench.tabCost }));
   expect(screen.getByRole('button', { name: '2026-10-28: $4.00' })).toBeDefined();
 });

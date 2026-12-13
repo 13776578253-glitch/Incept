@@ -421,21 +421,52 @@ export function KpiStrip({
           </span>
         </div>
         <div
-          title={unstructuredTooltip ? `${unstructuredTooltip} · Log scale (90%=50%, 99%=100%)` : 'Log scale · 90% = 50% · 99% = 100%'}
-          className="dashboard-perf-track relative h-5 w-full overflow-hidden rounded-[6px] border border-[var(--color-border-faint)]"
+          role="progressbar"
+          aria-label={t('workbench.weightedCacheHit')}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(cacheHitPct)}
+          aria-valuetext={cacheHitDisplay}
+          title={
+            unstructuredTooltip
+              ? `${unstructuredTooltip} · Log scale (90%=63%, 97.5%=100%)`
+              : 'Log scale · 90% = 63% · 97.5% = 100%'
+          }
+          className="grid w-full grid-cols-4 gap-1"
         >
-          {cacheHitPct > 0 ? (
-            <div
-              className="h-full rounded-[inherit] transition-[width] duration-500 ease-out"
-              style={{
-                width: `${cacheHitPct}%`,
-                background:
-                  'var(--color-accent-fill, color-mix(in oklab, var(--color-accent) 18%, var(--color-surface-card)))',
-                boxShadow:
-                  'inset 0 0 0 1px var(--color-accent-fill-border, color-mix(in oklab, var(--color-accent) 36%, transparent))',
-              }}
-            />
-          ) : null}
+          {[0, 1, 2, 3].map((index) => {
+            const segFill = Math.max(0, Math.min(100, ((cacheHitPct - index * 25) / 25) * 100));
+            const isFull = segFill >= 99.5;
+            const isPartial = segFill > 0 && !isFull;
+            const accentEdge =
+              'var(--color-accent-fill-border, color-mix(in oklab, var(--color-accent) 36%, transparent))';
+
+            return (
+              <div
+                key={index}
+                data-cache-segment={index}
+                data-state={isFull ? 'full' : isPartial ? 'partial' : 'empty'}
+                className="dashboard-perf-track relative h-[18px] overflow-hidden rounded-[4px] border"
+                style={{
+                  borderColor: isFull ? accentEdge : 'var(--color-border-faint)',
+                }}
+              >
+                {segFill > 0 ? (
+                  <div
+                    className={`h-full transition-[width] duration-500 ease-out motion-reduce:transition-none ${
+                      isPartial ? 'rounded-none' : ''
+                    }`}
+                    style={{
+                      width: `${isFull ? 100 : segFill}%`,
+                      background:
+                        'var(--color-accent-fill, color-mix(in oklab, var(--color-accent) 18%, var(--color-surface-card)))',
+                      ...(isPartial ? { borderRight: `1px solid ${accentEdge}` } : {}),
+                    }}
+                  />
+                ) : null}
+              </div>
+            );
+          })}
         </div>
         <div
           title={unstructuredTooltip}

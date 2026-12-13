@@ -8,7 +8,16 @@ export function getDashboardSettingsSection(locale: AppLocale): SettingsSection 
       label: '仪表盘',
       description: '工作台模块、图表色彩与固化模型',
       visibility: 'public',
-      rows: [],
+      rows: [
+        {
+          id: 'diagnostics-pricing',
+          label: '费率维护',
+          description: '查看缺价模型并确认官方核验的参考费率候选',
+          controlType: 'status',
+          state: 'interactive',
+          visibility: 'admin',
+        },
+      ],
     };
   }
 
@@ -17,6 +26,15 @@ export function getDashboardSettingsSection(locale: AppLocale): SettingsSection 
     label: 'Dashboard',
     description: 'Workbench modules, chart palette, and pinned models',
     visibility: 'public',
-    rows: [],
+    rows: [
+      {
+        id: 'diagnostics-pricing',
+        label: 'Pricing maintenance',
+        description: 'Inspect unpriced models and confirm verified reference rate candidates',
+        controlType: 'status',
+        state: 'interactive',
+        visibility: 'admin',
+      },
+    ],
   };
 }

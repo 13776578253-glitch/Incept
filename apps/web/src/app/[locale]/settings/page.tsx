@@ -26,6 +26,9 @@ export default async function SettingsPage() {
     loadDocsSettings(),
   ]);
 
+  const dashboardPricingMaintenanceEnabled =
+    viewer.role === 'owner' && Boolean(process.env.INCEPT_BILLING_PRICING_ROOT);
+
   return (
     <SettingsShell sidebar={<SettingsPageSidebar viewerRole={viewer.role} />}>
       <SettingsPageContent
@@ -34,6 +37,7 @@ export default async function SettingsPage() {
         settingsContributionData={settingsContributionData}
         projects={projects}
         docs={docs}
+        dashboardPricingMaintenanceEnabled={dashboardPricingMaintenanceEnabled}
       />
     </SettingsShell>
   );

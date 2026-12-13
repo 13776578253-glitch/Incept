@@ -1,4 +1,3 @@
-import { ProgressMeter } from '@incept/ui';
 import { useLocale, useTranslations } from 'next-intl';
 import type { DocsLibraryStatsModel } from '../types';
 
@@ -39,8 +38,23 @@ export function DocsLibraryStats({
   const locale = useLocale();
   const isZh = locale === 'zh';
   const total = Math.max(stats.totalArticles, 0);
-  const meterMax = Math.max(total, 1);
+  const standaloneCount = Math.max(stats.standaloneArticleCount, 0);
+  const seriesCount = Math.max(stats.collectionArticleCount, 0);
+  const recentCount = Math.max(stats.recentlyUpdatedCount, 0);
   const toPercent = (count: number) => (total > 0 ? Math.round((count / total) * 100) : 0);
+
+  const standalonePercent = toPercent(standaloneCount);
+  const seriesPercent = toPercent(seriesCount);
+  const recentPercent = toPercent(recentCount);
+  const standaloneWidth = total > 0 ? Math.min(100, (standaloneCount / total) * 100) : 0;
+  const seriesWidth = total > 0 ? Math.min(100 - standaloneWidth, (seriesCount / total) * 100) : 0;
+
+  const standaloneLabel = isZh ? '独立' : 'Standalone';
+  const seriesLabel = isZh ? '合集' : 'Series';
+  const recentLabel = isZh ? '近期更新' : 'Updated';
+  const distributionAriaLabel = isZh
+    ? `已发布内容占比：${standaloneLabel} ${standalonePercent}%，${seriesLabel} ${seriesPercent}%，${recentLabel} ${recentPercent}%`
+    : `Published distribution: ${standaloneLabel} ${standalonePercent}%, ${seriesLabel} ${seriesPercent}%, ${recentLabel} ${recentPercent}%`;
 
   return (
     <section id="docs-overview" className="space-y-4">
@@ -81,40 +95,72 @@ export function DocsLibraryStats({
         />
       </div>
 
-      <ProgressMeter
-        title={isZh ? '已发布内容占比' : 'Published distribution'}
-        summary={
-          isZh
-            ? `共 ${stats.totalArticles} 篇 · ${stats.collectionCount} 个合集`
-            : `${stats.totalArticles} total · ${stats.collectionCount} collections`
-        }
-        segments={[
-          {
-            id: 'standalone',
-            label: isZh ? '独立' : 'Standalone',
-            value: stats.standaloneArticleCount,
-            max: meterMax,
-            tone: 'sky',
-            valueText: `${toPercent(stats.standaloneArticleCount)}%`,
-          },
-          {
-            id: 'collection',
-            label: isZh ? '合集' : 'Series',
-            value: stats.collectionArticleCount,
-            max: meterMax,
-            tone: 'emerald',
-            valueText: `${toPercent(stats.collectionArticleCount)}%`,
-          },
-          {
-            id: 'recent',
-            label: isZh ? '近期更新' : 'Updated',
-            value: stats.recentlyUpdatedCount,
-            max: meterMax,
-            tone: 'accent',
-            valueText: `${toPercent(stats.recentlyUpdatedCount)}%`,
-          },
-        ]}
-      />
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <span className="text-[length:var(--text-xs)] font-medium text-[var(--color-text-muted)]">
+            {isZh ? '已发布内容占比' : 'Published distribution'}
+          </span>
+          <span className="font-mono text-[length:var(--text-xs)] tabular-nums text-[var(--color-text-soft)]">
+            {isZh
+              ? `共 ${stats.totalArticles} 篇 · ${stats.collectionCount} 个合集`
+              : `${stats.totalArticles} total · ${stats.collectionCount} collections`}
+          </span>
+        </div>
+
+        <div
+          role="img"
+          aria-label={distributionAriaLabel}
+          className="flex h-2 w-full gap-1 overflow-hidden rounded-full bg-[var(--color-row-bg)]"
+        >
+          {standaloneWidth > 0 ? (
+            <span
+              data-distribution-segment="standalone"
+              className="h-full rounded-full bg-[var(--color-accent)] transition-[width] duration-300 motion-reduce:transition-none"
+              style={{ width: `${standaloneWidth}%` }}
+            />
+          ) : null}
+          {seriesWidth > 0 ? (
+            <span
+              data-distribution-segment="series"
+              className="h-full rounded-full bg-[color-mix(in_oklab,var(--color-accent)_32%,var(--color-row-bg))] transition-[width] duration-300 motion-reduce:transition-none"
+              style={{ width: `${seriesWidth}%` }}
+            />
+          ) : null}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[length:var(--text-xs)]">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <span className="inline-flex items-center gap-1.5 text-[var(--color-text-muted)]">
+              <span
+                aria-hidden="true"
+                className="size-2 shrink-0 rounded-[2px] bg-[var(--color-accent)]"
+              />
+              <span>{standaloneLabel}</span>
+              <span className="font-mono tabular-nums text-[var(--color-text)]">
+                {standalonePercent}%
+              </span>
+            </span>
+
+            <span className="inline-flex items-center gap-1.5 text-[var(--color-text-muted)]">
+              <span
+                aria-hidden="true"
+                className="size-2 shrink-0 rounded-[2px] bg-[color-mix(in_oklab,var(--color-accent)_32%,var(--color-row-bg))]"
+              />
+              <span>{seriesLabel}</span>
+              <span className="font-mono tabular-nums text-[var(--color-text)]">
+                {seriesPercent}%
+              </span>
+            </span>
+          </div>
+
+          <span className="inline-flex items-center gap-1.5 text-[var(--color-text-soft)]">
+            <span>{recentLabel}</span>
+            <span className="font-mono tabular-nums text-[var(--color-text-muted)]">
+              {recentPercent}%
+            </span>
+          </span>
+        </div>
+      </div>
     </section>
   );
 }

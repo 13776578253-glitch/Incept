@@ -1,10 +1,16 @@
 'use client';
 
-import { useTranslations } from 'next-intl';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useLocale, useTranslations } from 'next-intl';
 import type { TokenDashboardData } from '../../domain';
 import { formatCompactTokens, formatDateTimeShort } from '../formatters';
 import { DASHBOARD_REFRESH_INTERVAL, type DashboardWindow, type SnapshotLagState } from '../hooks/use-dashboard-window';
 import { isRetryableRemoteJobStatus, type RemoteStatus } from '../hooks/remote-refresh';
+import {
+  dismissDiagnosticsNotice,
+  useDismissedDiagnosticsNotice,
+  type DiagnosticsSummary,
+} from '../sections/workbench/diagnostics-sections';
 import { IconDiagnostics, IconRefresh, IconUpload } from '../sections/workbench/workbench-icons';
 
 type DashboardToolbarProps = {
@@ -14,9 +20,8 @@ type DashboardToolbarProps = {
   viewMode?: 'range' | 'day';
   onSelectRangeMode?: () => void;
   onSelectSingleDay?: () => void;
-  onOpenDiagnostics?: () => void;
-  diagnosticsBadge?: boolean;
-  diagnosticsAlertCount?: number;
+  diagnosticsSummary?: DiagnosticsSummary | null;
+  canManagePricing?: boolean;
   data: TokenDashboardData;
   isRefreshing: boolean;
   isRemoteSyncing?: boolean;
@@ -47,9 +52,8 @@ export function DashboardToolbar({
   viewMode = 'range',
   onSelectRangeMode,
   onSelectSingleDay,
-  onOpenDiagnostics,
-  diagnosticsBadge = false,
-  diagnosticsAlertCount = 0,
+  diagnosticsSummary = null,
+  canManagePricing = false,
   data,
   isRefreshing,
   isRemoteSyncing = false,
@@ -72,6 +76,136 @@ export function DashboardToolbar({
   lastPageUpdatedAt,
 }: DashboardToolbarProps) {
   const t = useTranslations('dashboard');
+  const locale = useLocale() === 'en' ? 'en' : 'zh';
+  const dismissedFingerprint = useDismissedDiagnosticsNotice();
+  const [noticePopoverPinned, setNoticePopoverPinned] = useState(false);
+  const [noticePopoverHovered, setNoticePopoverHovered] = useState(false);
+  const noticeGroupRef = useRef<HTMLDivElement>(null);
+  const noticeHoverCloseTimerRef = useRef<number | null>(null);
+  const noticePopoverOpen = noticePopoverPinned || noticePopoverHovered;
+
+  const [syncPopoverPinned, setSyncPopoverPinned] = useState(false);
+  const [syncPopoverHovered, setSyncPopoverHovered] = useState(false);
+  const syncGroupRef = useRef<HTMLDivElement>(null);
+  const syncHoverCloseTimerRef = useRef<number | null>(null);
+  const syncPopoverOpen = syncPopoverPinned || syncPopoverHovered;
+
+  const clearNoticeHoverTimer = useCallback(() => {
+    if (noticeHoverCloseTimerRef.current !== null) {
+      window.clearTimeout(noticeHoverCloseTimerRef.current);
+      noticeHoverCloseTimerRef.current = null;
+    }
+  }, []);
+
+  const dismissNoticePopover = useCallback(() => {
+    clearNoticeHoverTimer();
+    setNoticePopoverPinned(false);
+    setNoticePopoverHovered(false);
+  }, [clearNoticeHoverTimer]);
+
+  const clearSyncHoverTimer = useCallback(() => {
+    if (syncHoverCloseTimerRef.current !== null) {
+      window.clearTimeout(syncHoverCloseTimerRef.current);
+      syncHoverCloseTimerRef.current = null;
+    }
+  }, []);
+
+  const dismissSyncPopover = useCallback(() => {
+    clearSyncHoverTimer();
+    setSyncPopoverPinned(false);
+    setSyncPopoverHovered(false);
+  }, [clearSyncHoverTimer]);
+
+  useEffect(() => {
+    return () => {
+      clearNoticeHoverTimer();
+      clearSyncHoverTimer();
+    };
+  }, [clearNoticeHoverTimer, clearSyncHoverTimer]);
+
+  useEffect(() => {
+    if (!noticePopoverOpen) return;
+
+    const handlePointerDown = (event: MouseEvent) => {
+      if (noticeGroupRef.current && !noticeGroupRef.current.contains(event.target as Node)) {
+        dismissNoticePopover();
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      dismissNoticePopover();
+      if (
+        noticeGroupRef.current &&
+        document.activeElement instanceof HTMLElement &&
+        noticeGroupRef.current.contains(document.activeElement)
+      ) {
+        document.activeElement.blur();
+      }
+    };
+
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [noticePopoverOpen, dismissNoticePopover]);
+
+  useEffect(() => {
+    if (!syncPopoverOpen) return;
+
+    const handlePointerDown = (event: MouseEvent) => {
+      if (syncGroupRef.current && !syncGroupRef.current.contains(event.target as Node)) {
+        dismissSyncPopover();
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      dismissSyncPopover();
+      if (
+        syncGroupRef.current &&
+        document.activeElement instanceof HTMLElement &&
+        syncGroupRef.current.contains(document.activeElement)
+      ) {
+        document.activeElement.blur();
+      }
+    };
+
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [syncPopoverOpen, dismissSyncPopover]);
+
+  const handleNoticeMouseEnter = () => {
+    clearNoticeHoverTimer();
+    setNoticePopoverHovered(true);
+  };
+
+  const handleNoticeMouseLeave = () => {
+    clearNoticeHoverTimer();
+    noticeHoverCloseTimerRef.current = window.setTimeout(() => {
+      setNoticePopoverHovered(false);
+      noticeHoverCloseTimerRef.current = null;
+    }, 180);
+  };
+
+  const handleSyncMouseEnter = () => {
+    clearSyncHoverTimer();
+    setSyncPopoverHovered(true);
+  };
+
+  const handleSyncMouseLeave = () => {
+    clearSyncHoverTimer();
+    syncHoverCloseTimerRef.current = window.setTimeout(() => {
+      setSyncPopoverHovered(false);
+      syncHoverCloseTimerRef.current = null;
+    }, 180);
+  };
   const canUpload = remoteAvailable ?? Boolean(remoteInfo);
   const selectedDevice =
     remoteInfo?.devices.find((d) => d.id === remoteDevice) ??
@@ -96,7 +230,21 @@ export function DashboardToolbar({
   const preCommitIntegrity = selectedDevice?.integrity ?? null;
   const preCommitIsolatedSessions = preCommitIntegrity?.actionableSessions ?? 0;
   const legacyImportedAt = data.sync?.readMode === 'v2' ? data.sync.legacyImportedAt : undefined;
-  const alertCount = diagnosticsAlertCount > 0 ? diagnosticsAlertCount : diagnosticsBadge ? 1 : 0;
+  const hasNoticeAttention = Boolean(
+    diagnosticsSummary &&
+      diagnosticsSummary.attentionFingerprint &&
+      (diagnosticsSummary.alertCount > 0 ||
+        diagnosticsSummary.unpricedCount > 0 ||
+        diagnosticsSummary.managedBillingUnavailable),
+  );
+  const showNoticeCue =
+    hasNoticeAttention &&
+    diagnosticsSummary?.attentionFingerprint !== null &&
+    dismissedFingerprint !== diagnosticsSummary?.attentionFingerprint;
+  const showManagePricingLink = Boolean(canManagePricing && (diagnosticsSummary?.unpricedCount ?? 0) > 0);
+  const settingsPricingHref = `/${locale}/settings?section=dashboard&returnTo=${encodeURIComponent(`/${locale}/dashboard`)}#diagnostics-pricing`;
+  const noticeSampleModels = (diagnosticsSummary?.unpricedModels ?? []).slice(0, 3);
+  const noticeHasMoreModels = (diagnosticsSummary?.unpricedModels.length ?? 0) > noticeSampleModels.length;
   const needsRemoteAttention =
     Boolean(remoteInfo) &&
     (preCommitIsolatedSessions > 0 ||
@@ -246,12 +394,21 @@ export function DashboardToolbar({
             </button>
 
             {canUpload ? (
-              <div className="group relative flex min-w-0 items-center gap-2">
+              <div
+                ref={syncGroupRef}
+                onMouseEnter={handleSyncMouseEnter}
+                onMouseLeave={handleSyncMouseLeave}
+                className="group relative flex min-w-0 items-center gap-2"
+              >
                 <button
                   type="button"
                   aria-label={remoteActionLabel}
+                  aria-expanded={syncPopoverOpen}
                   title={uploadDetails}
-                  onClick={onTriggerRemoteSync ?? onRefresh}
+                  onClick={() => {
+                    setSyncPopoverPinned(true);
+                    (onTriggerRemoteSync ?? onRefresh)();
+                  }}
                   disabled={remoteBusy}
                   aria-busy={remoteBusy}
                   data-tone={uploadFailed ? 'error' : needsRemoteAttention ? 'attention' : selectedDevice?.online ? 'online' : undefined}
@@ -263,6 +420,7 @@ export function DashboardToolbar({
 
                 <div
                   data-testid="sync-timeline"
+                  data-open={syncPopoverOpen ? 'true' : undefined}
                   className="dashboard-sync-popover space-y-1.5 text-[0.7rem] tabular-nums text-[var(--color-text-muted)]"
                 >
                   <div className="flex items-center justify-between gap-3 border-b border-[var(--color-border-faint)] pb-1 text-[0.68rem] font-medium text-[var(--color-text)]">
@@ -285,7 +443,10 @@ export function DashboardToolbar({
                             type="button"
                             aria-pressed={active}
                             disabled={remoteBusy}
-                            onClick={() => setRemoteDevice?.(device.id)}
+                            onClick={() => {
+                              setSyncPopoverPinned(true);
+                              setRemoteDevice?.(device.id);
+                            }}
                             className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2 py-0.5 text-[0.65rem] font-medium transition-colors disabled:cursor-default disabled:opacity-50 ${
                               active
                                 ? 'border-[var(--color-border-strong,var(--color-border))] bg-[var(--color-row-bg)] text-[var(--color-text)]'
@@ -372,19 +533,89 @@ export function DashboardToolbar({
               </div>
             ) : null}
 
-            {onOpenDiagnostics ? (
-              <button
-                type="button"
-                aria-label={t('workbench.diagnosticsOpen')}
-                title={t('workbench.diagnosticsOpen')}
-                aria-haspopup="dialog"
-                onClick={onOpenDiagnostics}
-                data-tone={alertCount > 0 ? 'attention' : undefined}
-                className="dashboard-refresh-icon-btn cursor-pointer"
+            {showNoticeCue && diagnosticsSummary ? (
+              <div
+                ref={noticeGroupRef}
+                onMouseEnter={handleNoticeMouseEnter}
+                onMouseLeave={handleNoticeMouseLeave}
+                className="group relative flex shrink-0 items-center"
               >
-                <IconDiagnostics />
-                {alertCount > 0 ? <span aria-hidden="true" className="dashboard-action-dot" /> : null}
-              </button>
+                <button
+                  type="button"
+                  aria-label={t('workbench.noticeTriggerLabel')}
+                  aria-expanded={noticePopoverOpen}
+                  title={t('workbench.noticeTriggerLabel')}
+                  onClick={() => setNoticePopoverPinned((prev) => !prev)}
+                  data-tone="attention"
+                  className="dashboard-refresh-icon-btn cursor-pointer"
+                >
+                  <IconDiagnostics />
+                </button>
+
+                <div
+                  data-testid="dashboard-notice-popover"
+                  data-open={noticePopoverOpen ? 'true' : undefined}
+                  className="dashboard-notice-popover space-y-2 text-[0.7rem] leading-snug text-[var(--color-text-muted)]"
+                >
+                  <div className="border-b border-[var(--color-border-faint)] pb-1.5 text-[0.7rem] font-medium text-[var(--color-text)]">
+                    {t('workbench.noticeTitle')}
+                  </div>
+
+                  <div className="space-y-1">
+                    {diagnosticsSummary.alertCount > 0 ? (
+                      <p className="text-[var(--color-text)]">
+                        {t('workbench.noticeAlertsLine', { count: diagnosticsSummary.alertCount })}
+                      </p>
+                    ) : null}
+
+                    {diagnosticsSummary.unpricedCount > 0 ? (
+                      <p className="text-[var(--color-text)]">
+                        <span>{t('workbench.noticeUnpricedLine', { count: diagnosticsSummary.unpricedCount })}</span>
+                        {noticeSampleModels.length > 0 ? (
+                          <span className="mt-0.5 block truncate font-mono text-[0.65rem] text-[var(--color-text-muted)]">
+                            {noticeSampleModels.join(', ')}
+                            {noticeHasMoreModels ? '…' : ''}
+                          </span>
+                        ) : null}
+                      </p>
+                    ) : null}
+
+                    {diagnosticsSummary.managedBillingUnavailable ? (
+                      <p className="text-[var(--color-text-muted)]">
+                        {t('workbench.noticeBillingUnavailableLine')}
+                      </p>
+                    ) : null}
+                  </div>
+
+                  <div
+                    className={`flex items-center gap-2 border-t border-[var(--color-border-faint)] pt-1.5 text-[0.68rem] ${
+                      showManagePricingLink ? 'justify-between' : 'justify-end'
+                    }`}
+                  >
+                    {showManagePricingLink ? (
+                      <a
+                        href={settingsPricingHref}
+                        className="inline-flex items-center gap-1 font-medium text-[var(--color-text)] no-underline transition-opacity hover:opacity-75"
+                      >
+                        <span>{t('workbench.noticeViewInSettings')}</span>
+                        <span aria-hidden="true">→</span>
+                      </a>
+                    ) : null}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (diagnosticsSummary.attentionFingerprint) {
+                          dismissDiagnosticsNotice(diagnosticsSummary.attentionFingerprint);
+                        }
+                        dismissNoticePopover();
+                      }}
+                      className="cursor-pointer text-[var(--color-text-soft)] transition-colors hover:text-[var(--color-text)]"
+                    >
+                      {t('workbench.noticeDismiss')}
+                    </button>
+                  </div>
+                </div>
+              </div>
             ) : null}
           </div>
         </div>

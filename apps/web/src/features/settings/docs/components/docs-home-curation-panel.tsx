@@ -176,7 +176,13 @@ export function DocsHomeCurationPanel({
             <h3 className="text-[length:var(--text-base)] font-semibold tracking-[-0.015em] text-[var(--color-text)]">
               {t('curation.title')}
             </h3>
-            <span className="font-mono text-[length:var(--text-2xs)] tabular-nums text-[var(--color-text-muted)]">
+            <span
+              className={`font-mono text-[length:var(--text-2xs)] tabular-nums ${
+                selectedCount > 0
+                  ? 'font-medium text-[var(--color-accent)]'
+                  : 'text-[var(--color-text-muted)]'
+              }`}
+            >
               {t('curation.selectedCount', {
                 selected: selectedCount,
                 total: entries.length,
@@ -200,7 +206,7 @@ export function DocsHomeCurationPanel({
                 setSearchValue(event.target.value);
                 setPage(1);
               }}
-              className="h-8 w-full rounded-[8px] border border-[var(--color-border-faint)] bg-[var(--color-bg)] pl-7 pr-2.5 text-[length:var(--text-xs)] text-[var(--color-text)] outline-none transition-[border-color] placeholder:text-[var(--color-text-soft)] focus:border-[var(--color-border-focus,var(--color-border-strong))] [&::-webkit-search-cancel-button]:hidden"
+              className="h-8 w-full rounded-[8px] border border-[var(--color-border-faint)] bg-[var(--color-bg)] pl-7 pr-2.5 text-[length:var(--text-xs)] text-[var(--color-text)] outline-none transition-[border-color,box-shadow] placeholder:text-[var(--color-text-soft)] focus:border-[var(--color-border-focus,var(--color-border-strong))] focus:ring-2 focus:ring-[var(--color-ring-focus)] [&::-webkit-search-cancel-button]:hidden"
             />
             <svg
               aria-hidden="true"

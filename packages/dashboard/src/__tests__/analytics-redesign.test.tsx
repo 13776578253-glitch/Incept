@@ -29,8 +29,13 @@ import {
   writeDashboardPreferences,
 } from '../react/dashboard-preferences';
 import { resolveStableModelColor } from '../react/model-colors';
-import { formatUsd } from '../react/formatters';
+import { cacheHitLogBarPercent, formatUsd } from '../react/formatters';
+import { KpiStrip } from '../react/sections/workbench/kpi-strip';
 import { TokenDashboardFeature } from '../react/token-dashboard-feature';
+import { CompositionAndModels } from '../react/sections/workbench/composition-and-models';
+import { buildCuratedHintGeometry } from '../react/sections/workbench/composition-card';
+import { computeLocalSqueeze } from '../react/sections/workbench/model-ranking-table';
+import type { PerformanceView } from '../performance/types';
 
 afterEach(() => {
   cleanup();
@@ -264,11 +269,9 @@ describe('dashboard analytics derivation & workbench redesign', () => {
     fireEvent.click(globalAvgBtn);
     expect(globalAvgBtn.getAttribute('aria-pressed')).toBe('true');
 
-    // Open and close minimalist diagnostics checklist
-    fireEvent.click(screen.getByRole('button', { name: zh.workbench.diagnosticsOpen }));
-    const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText(zh.workbench.diagnosticsSectionSources)).toBeDefined();
-    fireEvent.click(within(dialog).getByRole('button', { name: zh.workbench.diagnosticsClose }));
+    // Healthy snapshot renders no notice cue or diagnostics modal
+    expect(screen.queryByRole('button', { name: zh.workbench.diagnosticsOpen })).toBeNull();
+    expect(screen.queryByRole('button', { name: zh.workbench.noticeTriggerLabel })).toBeNull();
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
@@ -451,10 +454,10 @@ describe('dashboard analytics derivation & workbench redesign', () => {
     });
     render(wrap(<TokenDashboardFeature data={data} canImport />));
 
-    // Inline diagnostics button absorbs warning count without rendering the removed standalone warning banner
-    const diagBtn = screen.getByRole('button', { name: zh.workbench.diagnosticsOpen });
-    expect(diagBtn.getAttribute('data-tone')).toBe('attention');
-    expect(diagBtn.textContent).toBe('');
+    // Quiet left-of-ring notice cue absorbs warning count without rendering the removed standalone warning banner
+    const noticeBtn = screen.getByRole('button', { name: zh.workbench.noticeTriggerLabel });
+    expect(noticeBtn.getAttribute('data-tone')).toBe('attention');
+    expect(noticeBtn.textContent).toBe('');
     expect(screen.queryByText(/项采集警告/)).toBeNull();
 
     // Toolbar shows circular progressbar + hover freshness info + compact refresh button, without Import button
@@ -1057,11 +1060,16 @@ describe('dashboard analytics derivation & workbench redesign', () => {
     }
 
     const row = within(table).getByText('Gemini 4 Hydrogen').closest('tr');
+    const providerSlot = within(row as HTMLElement).getByTestId('provider-badge-slot');
+    expect(providerSlot.className).toContain('w-[86px]');
+    expect(providerSlot.className).toContain('shrink-0');
+    expect(colWidths[0]).toBeGreaterThanOrEqual(25);
+
     const usageCell = row?.querySelectorAll('td')[1];
-    const elasticBarTrack = usageCell?.querySelector('.min-w-\\[68px\\]');
+    const elasticBarTrack = usageCell?.querySelector('.min-w-\\[52px\\]');
     expect(elasticBarTrack).not.toBeNull();
     expect(elasticBarTrack?.className).toContain('flex-1');
-    expect(elasticBarTrack?.className).toContain('max-w-44');
+    expect(elasticBarTrack?.className).toContain('max-w-28');
     const shareLabel = within(usageCell as HTMLElement).getByText('100.0%');
     expect(shareLabel.className).toContain('shrink-0');
     expect(container.querySelector('table .w-44.shrink-0')).toBeNull();
@@ -1346,5 +1354,250 @@ describe('dashboard analytics derivation & workbench redesign', () => {
     const costBarsHtml = container.innerHTML;
     expect(costBarsHtml).toContain('--chart-cost-bar');
     expect(costBarsHtml).not.toContain('--chart-token-cache-write');
+  });
+
+  it('computes adjacent-row local squeeze for 1-slot and 2-slot details without shifting unrelated rows', () => {
+    const hidden = (rowCount: number, idx: number, slots: 0 | 1 | 2) =>
+      [...computeLocalSqueeze(rowCount, idx, slots).hiddenIndices].sort((a, b) => a - b);
+
+    expect(hidden(8, 0, 1)).toEqual([1]);
+    expect(hidden(8, 6, 1)).toEqual([7]);
+    expect(hidden(8, 7, 1)).toEqual([6]);
+
+    expect(hidden(8, 0, 2)).toEqual([1, 2]);
+    expect(hidden(8, 5, 2)).toEqual([6, 7]);
+    expect(hidden(8, 6, 2)).toEqual([5, 7]);
+    expect(hidden(8, 7, 2)).toEqual([5, 6]);
+
+    expect(hidden(6, 5, 2)).toEqual([]);
+    expect(hidden(7, 6, 2)).toEqual([5]);
+  });
+
+  it('computes outer-margin curated hint SVG width dynamically so English overhangs outside the card border', () => {
+    const zhGeom = buildCuratedHintGeometry(102);
+    expect(zhGeom.svgWidth).toBe(132);
+    expect(zhGeom.curvePath).toBe('M 126 61 C 114 14, 52 4, 6 26');
+
+    const enGeom = buildCuratedHintGeometry(134);
+    expect(enGeom.svgWidth).toBe(164);
+    expect(enGeom.curvePath).toMatch(/^M 158 61 C /);
+    expect(enGeom.arrowPath).toMatch(/^M [\d.]+ [\d.]+ L 5\.6 26\.[12] L [\d.]+ [\d.]+$/);
+  });
+
+  it('displaces rows bidirectionally in ModelRankingTable while preserving 8 fixed slots and renders outer-margin English hint cleanly', () => {
+    const base = emptyDashboard('30d');
+    const providers = ['gemini', 'openai', 'claude', 'deepseek', 'kimi', 'workbuddy', 'zhipu', 'xai'] as const;
+    const models = providers.map((provider, idx) => ({
+      ...emptyDayTokens,
+      inputTokens: 1_000_000,
+      outputTokens: 500_000,
+      cacheReadTokens: 2_000_000,
+      totalTokens: (10 - idx) * 2_000_000,
+      cost: 10 - idx,
+      modelName: `model-${idx}`,
+      displayName: `Model ${idx}`,
+      provider,
+      source: 'Test',
+      shareOfTokens: 0.125,
+      shareOfCost: 0.125,
+      cacheHitRate: 0.66,
+      missingPricing: false,
+      slotStatus: 'measured' as const,
+      sessionCount: 5,
+      activeDays: 3,
+    }));
+    const data: TokenDashboardData = {
+      ...base,
+      models,
+    };
+    const performance: PerformanceView = {
+      status: 'ready',
+      data: {
+        from: '2026-11-01',
+        to: '2026-11-30',
+        revision: 1,
+        collecting: false,
+        buckets: { day: [], week: [], month: [] },
+        models: [
+          {
+            modelId: 'model-6',
+            modelName: 'model-6',
+            tps: { p50: 42, p90: 60, n: 10, observed: 12, definition: 'kimi_send_to_decode_end_effective', source: 'kimiCode' },
+            ttft: { p50: 850, p90: 1200, n: 10, observed: 12, definition: 'kimi_client_send_first_part', source: 'kimiCode' },
+            groups: [
+              {
+                source: 'kimiCode',
+                provider: 'Moonshot',
+                tier: 'standard',
+                tps: { p50: 42, p90: 60, n: 10, observed: 12, definition: 'kimi_send_to_decode_end_effective', source: 'kimiCode' },
+                ttft: { p50: 850, p90: 1200, n: 10, observed: 12, definition: 'kimi_client_send_first_part', source: 'kimiCode' },
+              },
+            ],
+          },
+        ],
+      },
+    };
+
+    const rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.tagName === 'SECTION') {
+        return {
+          left: 180,
+          right: 1580,
+          top: 500,
+          bottom: 980,
+          width: 1400,
+          height: 480,
+          x: 180,
+          y: 500,
+          toJSON: () => ({}),
+        };
+      }
+      if (this.className.includes('relative inline-flex')) {
+        // English "Models" + gap pushes toggle further right than Chinese "模型"
+        return {
+          left: 268,
+          right: 358,
+          top: 520,
+          bottom: 548,
+          width: 90,
+          height: 28,
+          x: 268,
+          y: 520,
+          toJSON: () => ({}),
+        };
+      }
+      return {
+        left: 0,
+        right: 0,
+        top: 0,
+        bottom: 0,
+        width: 0,
+        height: 0,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      };
+    });
+
+    try {
+      const { container } = render(
+        <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ dashboard: en }}>
+          <CompositionAndModels
+            data={data}
+            performance={performance}
+            viewMode="range"
+            selectedDay={null}
+            onInspectModelCache={vi.fn()}
+          />
+        </NextIntlClientProvider>,
+      );
+
+      // Restored outer-margin floating hint dynamically widens SVG to clear card border in English
+      const hint = screen.getByTestId('curated-filter-hint');
+      expect(hint.textContent).toContain(en.workbench.curatedFilterHintOn);
+      expect(hint.className).toContain('absolute');
+      expect(hint.className).toContain('right-[48%]');
+      const hintSvg = hint.querySelector('svg');
+      // anchorFromCardLeft = (268 - 180) + 90 * 0.52 = 134.8 -> svgWidth = round(134.8 + 30) = 165
+      expect(hintSvg?.getAttribute('viewBox')).toBe('0 0 165 64');
+      expect((hintSvg as SVGSVGElement | null)?.style.width).toBe('165px');
+
+      const getVisibleModelNames = () =>
+        Array.from(container.querySelectorAll('tbody tr:not([data-expanded-detail])')).map(
+          (tr) => tr.querySelector('td span[title]')?.textContent,
+        );
+
+      expect(getVisibleModelNames()).toHaveLength(8);
+
+      // 1-slot expand on row 0 -> squeezes adjacent row directly below (Model 1); rows 2..7 stay in place
+      fireEvent.click(screen.getByRole('button', { name: en.workbench.expandRow.replace('{model}', 'model-0') }));
+      expect(getVisibleModelNames()).toEqual(['Model 0', 'Model 2', 'Model 3', 'Model 4', 'Model 5', 'Model 6', 'Model 7']);
+      const detailRow = container.querySelector('tr[data-expanded-detail="true"]');
+      expect(detailRow?.getAttribute('data-detail-slots')).toBe('1');
+      expect(detailRow?.textContent).toContain(`${en.workbench.pricingSingleLineLabel}: `);
+      expect(detailRow?.textContent).not.toContain('：');
+
+      // Collapse restores all 8 rows
+      fireEvent.click(screen.getByRole('button', { name: en.workbench.collapseRow.replace('{model}', 'model-0') }));
+      expect(getVisibleModelNames()).toHaveLength(8);
+
+      // 1-slot expand on last row (Model 7) -> squeezes adjacent row directly above (Model 6); rows 0..5 stay in place
+      fireEvent.click(screen.getByRole('button', { name: en.workbench.expandRow.replace('{model}', 'model-7') }));
+      expect(getVisibleModelNames()).toEqual(['Model 0', 'Model 1', 'Model 2', 'Model 3', 'Model 4', 'Model 5', 'Model 7']);
+
+      // Enable Performance mode -> 2-slot expand on row 6 (Model 6) squeezes adjacent Model 7 (below) & Model 5 (above)
+      fireEvent.click(screen.getByRole('button', { name: en.workbench.sortPerformance }));
+      fireEvent.click(screen.getByRole('button', { name: en.workbench.expandRow.replace('{model}', 'model-6') }));
+      expect(getVisibleModelNames()).toEqual(['Model 0', 'Model 1', 'Model 2', 'Model 3', 'Model 4', 'Model 6']);
+      expect(container.querySelector('tr[data-expanded-detail="true"]')?.getAttribute('data-detail-slots')).toBe('2');
+
+      // Collapse Model 6 to restore Model 7, then 2-slot expand on last row (Model 7) -> squeezes adjacent Model 5 & Model 6 above
+      fireEvent.click(screen.getByRole('button', { name: en.workbench.collapseRow.replace('{model}', 'model-6') }));
+      fireEvent.click(screen.getByRole('button', { name: en.workbench.expandRow.replace('{model}', 'model-7') }));
+      expect(getVisibleModelNames()).toEqual(['Model 0', 'Model 1', 'Model 2', 'Model 3', 'Model 4', 'Model 7']);
+
+      // Performance mode table column widths still sum to 100% with >=7% metric columns
+      const perfColWidths = Array.from(container.querySelectorAll('colgroup col')).map((col) => {
+        const match = col.className.match(/w-\[([\d.]+)%\]/);
+        return match ? Number(match[1]) : 0;
+      });
+      expect(perfColWidths.reduce((sum, w) => sum + w, 0)).toBeCloseTo(100, 5);
+      for (const metricWidth of perfColWidths.slice(2)) {
+        expect(metricWidth).toBeGreaterThanOrEqual(7);
+      }
+    } finally {
+      rectSpy.mockRestore();
+    }
+  });
+
+  it('maps cache hit ratio on the gentler 1.6 log curve and fills 4 consecutive KPI mini bars continuously', () => {
+    expect(cacheHitLogBarPercent(0)).toBe(0);
+    expect(cacheHitLogBarPercent(0.5)).toBeCloseTo(18.814, 2);
+    expect(cacheHitLogBarPercent(0.75)).toBeCloseTo(37.629, 2);
+    expect(cacheHitLogBarPercent(0.85)).toBeCloseTo(51.494, 2);
+    expect(cacheHitLogBarPercent(0.9)).toBeCloseTo(62.5, 2);
+    expect(cacheHitLogBarPercent(0.95)).toBeCloseTo(81.314, 2);
+    expect(cacheHitLogBarPercent(0.975)).toBe(100);
+    expect(cacheHitLogBarPercent(0.999)).toBe(100);
+
+    const data = emptyDashboard('30d');
+    data.totals.inputTokens = 5_000_000;
+    data.totals.cacheReadTokens = 95_000_000;
+    data.totals.totalTokens = 100_000_000;
+    data.totals.cacheHitRate = 0.95;
+
+    const { container } = render(
+      <NextIntlClientProvider locale="zh" timeZone="Asia/Shanghai" messages={{ dashboard: zh }}>
+        <KpiStrip data={data} viewMode="range" selectedDay={null} />
+      </NextIntlClientProvider>,
+    );
+
+    const meter = screen.getByRole('progressbar', { name: zh.workbench.weightedCacheHit });
+    expect(meter.getAttribute('aria-valuemin')).toBe('0');
+    expect(meter.getAttribute('aria-valuemax')).toBe('100');
+    expect(meter.getAttribute('aria-valuenow')).toBe('81');
+    expect(meter.getAttribute('title')).toContain('97.5%');
+
+    const segments = Array.from(container.querySelectorAll('[data-cache-segment]')) as HTMLElement[];
+    expect(segments).toHaveLength(4);
+    expect(segments.map((seg) => seg.getAttribute('data-state'))).toEqual(['full', 'full', 'full', 'partial']);
+    const widths = segments.map((seg) => {
+      const fill = seg.firstElementChild as HTMLElement | null;
+      return fill ? Number.parseFloat(fill.style.width) : 0;
+    });
+    expect(widths[0]).toBe(100);
+    expect(widths[1]).toBe(100);
+    expect(widths[2]).toBe(100);
+    expect(widths[3]).toBeCloseTo(25.257, 1);
+
+    // Partial fill uses square edges + crisp right border without inset box-shadow halo
+    const partialFill = segments[3].firstElementChild as HTMLElement;
+    expect(partialFill.className).toContain('rounded-none');
+    expect(partialFill.style.boxShadow).toBe('');
+    expect(partialFill.style.borderRight).toContain('1px solid');
+    // Full fill uses outer border color without inner inset box-shadow
+    const fullFill = segments[0].firstElementChild as HTMLElement;
+    expect(fullFill.style.boxShadow).toBe('');
+    expect(fullFill.style.borderRight).toBe('');
   });
 });

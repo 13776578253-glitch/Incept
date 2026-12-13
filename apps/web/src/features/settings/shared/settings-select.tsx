@@ -106,7 +106,7 @@ export function SettingsSelect({
             }
           }
         }}
-        className="flex min-h-9 w-full cursor-pointer items-center justify-between gap-2.5 rounded-[10px] border border-[var(--color-border-input,var(--color-border))] bg-[var(--color-surface-card,var(--color-bg))] px-3 text-left text-[length:var(--text-xs)] transition-all hover:border-[var(--color-border-strong)] focus:border-[var(--color-border-focus,var(--color-border-strong))] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+        className="flex min-h-9 w-full cursor-pointer items-center justify-between gap-2.5 rounded-[10px] border border-[var(--color-border-input,var(--color-border))] bg-[var(--color-surface-card,var(--color-bg))] px-3 text-left text-[length:var(--text-xs)] transition-all hover:border-[var(--color-border-strong)] focus-visible:border-[var(--color-border-focus,var(--color-border-strong))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring-focus)] disabled:cursor-not-allowed disabled:opacity-50"
       >
         <span
           className={`inline-flex min-w-0 items-center gap-1.5 truncate ${

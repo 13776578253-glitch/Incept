@@ -266,7 +266,7 @@ export function CacheTab({
                       title={
                         locale === 'zh'
                           ? '对数刻度 · 90%≈半格 · 99%满格'
-                          : 'Log scale · 90% = 50% · 99% = 100%'
+                          : 'Log scale · 90% = 63% · 97.5% = 100%'
                       }
                       className="h-1.5 overflow-hidden rounded-full bg-[var(--surface-recessed-bg,var(--color-row-bg))]"
                     >

@@ -7,7 +7,8 @@ import {
   type DashboardThemeMode,
 } from '@incept/dashboard/react';
 import { SegmentedControl, SettingsGroup, SettingsRow } from '@incept/ui';
-import { Moon, Sun } from 'lucide-react';
+import { ChevronDown, Moon, Sun } from 'lucide-react';
+import type { ReactNode } from 'react';
 import {
   FALLBACK_HEX_MAP,
   FAMILY_CONFIG,
@@ -20,6 +21,10 @@ export function ChartPaletteSection({
   editingBadgeLabel,
   activeScheme,
   resolvedChartVars,
+  advancedOpen,
+  advancedSummary,
+  pinnedSection,
+  onToggleAdvanced,
   onEditingThemeChange,
   onUpdateActiveScheme,
 }: {
@@ -28,6 +33,10 @@ export function ChartPaletteSection({
   editingBadgeLabel: string;
   activeScheme: DashboardColorScheme;
   resolvedChartVars: Record<string, string>;
+  advancedOpen: boolean;
+  advancedSummary: string;
+  pinnedSection?: ReactNode;
+  onToggleAdvanced: () => void;
   onEditingThemeChange: (mode: DashboardThemeMode) => void;
   onUpdateActiveScheme: (updater: (scheme: DashboardColorScheme) => DashboardColorScheme) => void;
 }) {
@@ -111,111 +120,152 @@ export function ChartPaletteSection({
         }
       />
 
-      <SettingsRow
-        id="dashboard-family-colors"
-        title={
-          <span className="inline-flex items-center gap-2">
-            <span>{isZh ? '模型家族色系' : 'Family hues'}</span>
-            <span className="rounded-full bg-[var(--surface-chip-bg,var(--color-row-bg))] px-2 py-0.5 text-[10px] font-medium text-[var(--color-text-muted)]">
-              {editingBadgeLabel}
-            </span>
-          </span>
-        }
-        description={
-          isZh
-            ? '为不同模型家族指定当前主题下的主色，同家族模型会自动按亮/暗模式派生区分色阶'
-            : 'Set a base hue per model family for the active theme; sibling models auto-derive distinct shades'
-        }
-        stacked
-        control={
-          <div className="space-y-2">
-            {FAMILY_CONFIG.map((family) => {
-              const customHex = activeScheme.familyColors[family.key];
-              const previewCssColor = customHex ?? FAMILY_COLOR_PALETTES[family.key][0];
-              const pickerValue =
-                customHex ??
-                resolveCssExprToHex(
-                  resolvedChartVars,
-                  FAMILY_COLOR_PALETTES[family.key][0],
-                  FALLBACK_HEX_MAP[family.key],
-                );
-              const modeSwatches = family.swatches[editingTheme];
-
-              return (
-                <div
-                  key={family.key}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-md,10px)] border border-[var(--color-border-faint)] bg-[var(--color-surface-subtle)] px-3 py-2"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <span
-                      aria-hidden="true"
-                      className="size-3.5 shrink-0 rounded-full border border-[var(--color-border-subtle)]"
-                      style={{ backgroundColor: previewCssColor }}
-                    />
-                    <span className="text-[length:var(--text-sm)] font-medium text-[var(--color-text)]">
-                      {isZh ? family.label.zh : family.label.en}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <div className="flex items-center gap-1.5">
-                      {modeSwatches.map((hex) => (
-                        <button
-                          key={hex}
-                          type="button"
-                          aria-label={`${family.key} ${hex}`}
-                          onClick={() =>
-                            onUpdateActiveScheme((scheme) => ({
-                              ...scheme,
-                              familyColors: { ...scheme.familyColors, [family.key]: hex },
-                            }))
-                          }
-                          className={`size-4 cursor-pointer rounded-full border transition-transform hover:scale-110 ${
-                            customHex === hex
-                              ? 'border-[var(--color-text)] ring-2 ring-[var(--color-ring-focus)]'
-                              : 'border-[var(--color-border)]'
-                          }`}
-                          style={{ backgroundColor: hex }}
-                        />
-                      ))}
-                    </div>
-
-                    <input
-                      type="color"
-                      aria-label={isZh ? `${family.key} 自定义颜色` : `${family.key} custom color`}
-                      value={pickerValue}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        onUpdateActiveScheme((scheme) => ({
-                          ...scheme,
-                          familyColors: { ...scheme.familyColors, [family.key]: val },
-                        }));
-                      }}
-                      className="h-6 w-7 cursor-pointer rounded border border-[var(--color-border)] bg-transparent p-0.5"
-                    />
-
-                    {customHex ? (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onUpdateActiveScheme((scheme) => {
-                            const next = { ...scheme.familyColors };
-                            delete next[family.key];
-                            return { ...scheme, familyColors: next };
-                          })
-                        }
-                        className="cursor-pointer rounded px-1.5 py-0.5 text-[length:var(--text-2xs)] text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-row-bg)] hover:text-[var(--color-text)]"
-                      >
-                        {isZh ? '重置' : 'Reset'}
-                      </button>
-                    ) : null}
-                  </div>
-                </div>
-              );
-            })}
+      <div id="dashboard-advanced-colors" className="scroll-mt-20">
+        <button
+          type="button"
+          aria-expanded={advancedOpen}
+          aria-controls="dashboard-advanced-colors-panel"
+          onClick={onToggleAdvanced}
+          className="group flex w-full cursor-pointer items-center justify-between gap-4 py-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring-focus)]"
+        >
+          <div className="min-w-0 space-y-1">
+            <div className="text-[length:var(--text-base)] font-medium leading-5 text-[var(--color-text)]">
+              {isZh ? '高级配色与固化模型' : 'Advanced colors & pinned models'}
+            </div>
+            <p className="max-w-2xl text-[length:var(--text-sm)] leading-relaxed text-[var(--color-text-muted)]">
+              {isZh
+                ? '按模型家族微调色系、单模型覆盖配色及固化展示模型'
+                : 'Fine-tune family hues, per-model color overrides, and pinned models'}
+            </p>
           </div>
-        }
-      />
+          <span className="inline-flex shrink-0 items-center gap-2">
+            <span className="font-mono text-[length:var(--text-xs)] tabular-nums text-[var(--color-text-muted)]">
+              {advancedSummary}
+            </span>
+            <ChevronDown
+              aria-hidden="true"
+              className={`size-4 text-[var(--color-text-soft)] transition-transform duration-150 motion-reduce:transition-none group-hover:text-[var(--color-text)] ${
+                advancedOpen ? 'rotate-180' : ''
+              }`}
+              strokeWidth={1.75}
+            />
+          </span>
+        </button>
+
+        {advancedOpen ? (
+          <div
+            id="dashboard-advanced-colors-panel"
+            className="divide-y divide-[var(--color-border-faint)] border-t border-[var(--color-border-faint)]"
+          >
+            <SettingsRow
+              id="dashboard-family-colors"
+              title={
+                <span className="inline-flex items-center gap-2">
+                  <span>{isZh ? '模型家族色系' : 'Family hues'}</span>
+                  <span className="rounded-full bg-[var(--surface-chip-bg,var(--color-row-bg))] px-2 py-0.5 text-[10px] font-medium text-[var(--color-text-muted)]">
+                    {editingBadgeLabel}
+                  </span>
+                </span>
+              }
+              description={
+                isZh
+                  ? '为不同模型家族指定当前主题下的主色，同家族模型会自动按亮/暗模式派生区分色阶'
+                  : 'Set a base hue per model family for the active theme; sibling models auto-derive distinct shades'
+              }
+              stacked
+              control={
+                <div className="space-y-2">
+                  {FAMILY_CONFIG.map((family) => {
+                    const customHex = activeScheme.familyColors[family.key];
+                    const previewCssColor = customHex ?? FAMILY_COLOR_PALETTES[family.key][0];
+                    const pickerValue =
+                      customHex ??
+                      resolveCssExprToHex(
+                        resolvedChartVars,
+                        FAMILY_COLOR_PALETTES[family.key][0],
+                        FALLBACK_HEX_MAP[family.key],
+                      );
+                    const modeSwatches = family.swatches[editingTheme];
+
+                    return (
+                      <div
+                        key={family.key}
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-md,10px)] border border-[var(--color-border-faint)] bg-[var(--color-surface-subtle)] px-3 py-2"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <span
+                            aria-hidden="true"
+                            className="size-3.5 shrink-0 rounded-full border border-[var(--color-border-subtle)]"
+                            style={{ backgroundColor: previewCssColor }}
+                          />
+                          <span className="text-[length:var(--text-sm)] font-medium text-[var(--color-text)]">
+                            {isZh ? family.label.zh : family.label.en}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-1.5">
+                            {modeSwatches.map((hex) => (
+                              <button
+                                key={hex}
+                                type="button"
+                                aria-label={`${family.key} ${hex}`}
+                                onClick={() =>
+                                  onUpdateActiveScheme((scheme) => ({
+                                    ...scheme,
+                                    familyColors: { ...scheme.familyColors, [family.key]: hex },
+                                  }))
+                                }
+                                className={`size-4 cursor-pointer rounded-full border transition-transform hover:scale-110 ${
+                                  customHex === hex
+                                    ? 'border-[var(--color-text)] ring-2 ring-[var(--color-ring-focus)]'
+                                    : 'border-[var(--color-border)]'
+                                }`}
+                                style={{ backgroundColor: hex }}
+                              />
+                            ))}
+                          </div>
+
+                          <input
+                            type="color"
+                            aria-label={isZh ? `${family.key} 自定义颜色` : `${family.key} custom color`}
+                            value={pickerValue}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              onUpdateActiveScheme((scheme) => ({
+                                ...scheme,
+                                familyColors: { ...scheme.familyColors, [family.key]: val },
+                              }));
+                            }}
+                            className="h-6 w-7 cursor-pointer rounded border border-[var(--color-border)] bg-transparent p-0.5"
+                          />
+
+                          {customHex ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onUpdateActiveScheme((scheme) => {
+                                  const next = { ...scheme.familyColors };
+                                  delete next[family.key];
+                                  return { ...scheme, familyColors: next };
+                                })
+                              }
+                              className="cursor-pointer rounded px-1.5 py-0.5 text-[length:var(--text-2xs)] text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-row-bg)] hover:text-[var(--color-text)]"
+                            >
+                              {isZh ? '重置' : 'Reset'}
+                            </button>
+                          ) : null}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              }
+            />
+            {pinnedSection}
+          </div>
+        ) : null}
+      </div>
     </SettingsGroup>
   );
 }

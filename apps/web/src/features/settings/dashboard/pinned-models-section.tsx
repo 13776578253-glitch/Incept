@@ -31,6 +31,7 @@ export function PinnedModelsSection({
   pinnedModels,
   knownModels,
   resolvedChartVars,
+  embedded = false,
   onTogglePin,
   onAddManualModel,
   onUpdateActiveScheme,
@@ -44,6 +45,7 @@ export function PinnedModelsSection({
   pinnedModels: string[];
   knownModels: KnownDashboardModel[];
   resolvedChartVars: Record<string, string>;
+  embedded?: boolean;
   onTogglePin: (modelName: string) => void;
   onAddManualModel: (modelId: string) => void;
   onUpdateActiveScheme: (updater: (scheme: DashboardColorScheme) => DashboardColorScheme) => void;
@@ -97,31 +99,28 @@ export function PinnedModelsSection({
     setManualModelId('');
   };
 
-  return (
-    <SettingsGroup
+  const row = (
+    <SettingsRow
+      id="dashboard-pinned-models"
       title={
-        isZh
-          ? `固化模型与单模型配色（${pinnedModels.length} / ${MAX_PINNED_MODELS}）`
-          : `Pinned models & overrides (${pinnedModels.length} / ${MAX_PINNED_MODELS})`
-      }
-    >
-      <SettingsRow
-        id="dashboard-pinned-models"
-        title={
-          <span className="inline-flex items-center gap-2">
-            <span>{isZh ? '模型固定与独立配色' : 'Pin & recolor models'}</span>
-            <span className="rounded-full bg-[var(--surface-chip-bg,var(--color-row-bg))] px-2 py-0.5 text-[10px] font-medium text-[var(--color-text-muted)]">
-              {editingBadgeLabel}
-            </span>
+        <span className="inline-flex flex-wrap items-center gap-2">
+          <span>
+            {isZh
+              ? `固化模型与单模型配色（${pinnedModels.length} / ${MAX_PINNED_MODELS}）`
+              : `Pinned models & overrides (${pinnedModels.length} / ${MAX_PINNED_MODELS})`}
           </span>
-        }
-        description={
-          isZh
-            ? '优先级：单模型自定义色 > 家族自动色阶 > 默认色板；点击右侧色块即可修改当前主题下的单模型颜色'
-            : 'Precedence: per-model override > family auto-shade > default palette; click a swatch to recolor for the selected theme'
-        }
-        stacked
-        control={
+          <span className="rounded-full bg-[var(--surface-chip-bg,var(--color-row-bg))] px-2 py-0.5 text-[10px] font-medium text-[var(--color-text-muted)]">
+            {editingBadgeLabel}
+          </span>
+        </span>
+      }
+      description={
+        isZh
+          ? '优先级：单模型自定义色 > 家族自动色阶 > 默认色板；点击右侧色块即可修改当前主题下的单模型颜色'
+          : 'Precedence: per-model override > family auto-shade > default palette; click a swatch to recolor for the selected theme'
+      }
+      stacked
+      control={
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative min-w-[200px] flex-1">
@@ -407,6 +406,21 @@ export function PinnedModelsSection({
           </div>
         }
       />
+  );
+
+  if (embedded) {
+    return row;
+  }
+
+  return (
+    <SettingsGroup
+      title={
+        isZh
+          ? `固化模型与单模型配色（${pinnedModels.length} / ${MAX_PINNED_MODELS}）`
+          : `Pinned models & overrides (${pinnedModels.length} / ${MAX_PINNED_MODELS})`
+      }
+    >
+      {row}
     </SettingsGroup>
   );
 }

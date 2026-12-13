@@ -1,6 +1,6 @@
 'use client';
 
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import type { ModelUsageSummary } from '../../../domain';
 import type { MetricSummary, ModelPerformance, PerformanceView } from '../../../performance/types';
 import { formatUsd } from '../../formatters';
@@ -52,6 +52,8 @@ export function ModelDetailRow({
   onInspectModelCache,
 }: ModelDetailRowProps) {
   const t = useTranslations('dashboard');
+  const locale = useLocale();
+  const colonSeparator = locale === 'zh' ? '：' : ': ';
   const isSlot = model.slotStatus === 'configured' || model.totalTokens === 0;
   const price = model.unitPricing;
   const label = t(
@@ -102,6 +104,8 @@ export function ModelDetailRow({
     }
   };
 
+  const detailSlots: 1 | 2 = performanceExpanded ? 2 : 1;
+
   const renderPerformanceDetails = () => {
     if (!modelPerformance || modelPerformance.groups.length === 0) {
       const status =
@@ -110,85 +114,105 @@ export function ModelDetailRow({
           : performance?.status === 'error'
             ? 'performanceError'
             : 'performanceUnavailable';
-      return <span className="text-[var(--color-text-soft)]">{t(`workbench.${status}`)}</span>;
+      return <span className="truncate text-[var(--color-text-soft)]">{t(`workbench.${status}`)}</span>;
     }
 
     return (
-      <div className="flex flex-wrap gap-x-6 gap-y-2 py-1">
-        {modelPerformance.groups.map((group, index) => (
-          <div
-            key={`${group.source}-${group.provider ?? ''}-${group.tier ?? ''}-${group.effort ?? ''}-${index}`}
-            className="min-w-[220px] space-y-1"
-          >
-            <div className="text-[var(--color-text-muted)]">
-              {[group.source, group.provider, group.tier, group.effort, group.purpose]
-                .filter(Boolean)
-                .join(' · ')}
+      <div className="flex items-center gap-5 whitespace-nowrap">
+        {modelPerformance.groups.map((group, index) => {
+          const groupHeading = [
+            group.source,
+            group.provider,
+            group.tier,
+            group.effort,
+            group.purpose,
+          ]
+            .filter(Boolean)
+            .join(' · ');
+
+          return (
+            <div
+              key={`${group.source}-${group.provider ?? ''}-${group.tier ?? ''}-${group.effort ?? ''}-${index}`}
+              className="flex shrink-0 flex-col justify-center leading-[15px]"
+            >
+              <div className="text-[0.65rem] text-[var(--color-text-muted)]">
+                {groupHeading}
+              </div>
+              <div className="flex items-center gap-2.5 font-mono text-[0.66rem] tabular-nums text-[var(--color-text-muted)]">
+                {(['tps', 'ttft'] as const).map((kind) => {
+                  const metric = group[kind];
+                  if (!metric) return null;
+                  return (
+                    <span key={kind} className="inline-flex shrink-0 items-center">
+                      {kind === 'tps' ? t('workbench.performanceTps') : t('workbench.performanceTtft')}
+                      {' · '}
+                      {formatPerformanceMetricSummary(metric, kind)}
+                      {' · '}
+                      {t('workbench.performanceP90', {
+                        value: formatPerformanceMetricSummary(metric, kind, 'p90'),
+                      })}
+                      {' · '}
+                      {t('workbench.performanceObserved', {
+                        eligible: metric.n,
+                        observed: metric.observed,
+                      })}
+                      {' · '}
+                      {formatDefinition(metric.definition)}
+                    </span>
+                  );
+                })}
+              </div>
             </div>
-            {(['tps', 'ttft'] as const).map((kind) => {
-              const metric = group[kind];
-              if (!metric) return null;
-              return (
-                <div
-                  key={kind}
-                  className="font-mono tabular-nums text-[var(--color-text-muted)]"
-                >
-                  {kind === 'tps' ? t('workbench.performanceTps') : t('workbench.performanceTtft')}
-                  {' · '}
-                  {formatPerformanceMetricSummary(metric, kind)}
-                  {' · '}
-                  {t('workbench.performanceP90', {
-                    value: formatPerformanceMetricSummary(metric, kind, 'p90'),
-                  })}
-                  {' · '}
-                  {t('workbench.performanceObserved', {
-                    eligible: metric.n,
-                    observed: metric.observed,
-                  })}
-                  {' · '}
-                  {formatDefinition(metric.definition)}
-                </div>
-              );
-            })}
-          </div>
-        ))}
+          );
+        })}
       </div>
     );
   };
 
   return (
-    <tr data-expanded-detail="true" className="h-[40px]">
-      <td colSpan={9} className="space-y-1.5 px-4 py-1.5 text-[0.71rem]">
-        <div className="flex h-[28px] flex-nowrap items-center justify-between gap-3 overflow-hidden">
-          <span
-            title={`${label}：${pricingText}`}
-            className="min-w-0 truncate font-mono tabular-nums text-[var(--color-text-muted)]"
-          >
-            {label}：
-            {price ? (
-              <span className="text-[var(--color-text)]">{pricingText}</span>
-            ) : (
-              <span>{pricingText}</span>
-            )}
-          </span>
-
-          {!isSingleDay && !isSlot && onInspectModelCache ? (
-            <button
-              type="button"
-              onClick={() => onInspectModelCache(model.modelName)}
-              className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[7px] border border-[var(--color-border)] bg-[var(--color-surface-card)] px-2.5 py-0.5 text-[0.7rem] font-medium text-[var(--color-text)] transition-colors hover:border-[var(--color-accent)]"
+    <tr
+      data-expanded-detail="true"
+      data-detail-slots={detailSlots}
+      className={detailSlots === 2 ? 'h-[80px]' : 'h-[40px]'}
+    >
+      <td colSpan={9} className="p-0 text-[0.71rem]">
+        <div
+          className={`dashboard-detail-reveal flex flex-col overflow-hidden ${
+            detailSlots === 2 ? 'h-[80px] max-h-[80px]' : 'h-[40px] max-h-[40px]'
+          }`}
+        >
+          <div className="flex h-[40px] shrink-0 flex-nowrap items-center justify-between gap-3 overflow-hidden px-4">
+            <span
+              title={`${label}${colonSeparator}${pricingText}`}
+              className="min-w-0 truncate font-mono tabular-nums text-[var(--color-text-muted)]"
             >
-              <IconLineChart className="size-3.5 text-[var(--color-accent)]" />
-              <span>{t('workbench.focusCacheTrend')}</span>
-            </button>
+              {label}
+              {colonSeparator}
+              {price ? (
+                <span className="text-[var(--color-text)]">{pricingText}</span>
+              ) : (
+                <span>{pricingText}</span>
+              )}
+            </span>
+
+            {!isSingleDay && !isSlot && onInspectModelCache ? (
+              <button
+                type="button"
+                onClick={() => onInspectModelCache(model.modelName)}
+                className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[7px] border border-[var(--color-border)] bg-[var(--color-surface-card)] px-2.5 py-0.5 text-[0.7rem] font-medium text-[var(--color-text)] transition-colors hover:border-[var(--color-accent)]"
+              >
+                <IconLineChart className="size-3.5 text-[var(--color-accent)]" />
+                <span>{t('workbench.focusCacheTrend')}</span>
+              </button>
+            ) : null}
+          </div>
+
+          {performanceExpanded ? (
+            <div className="dashboard-subtle-scrollbar flex h-[40px] shrink-0 items-center overflow-x-auto overflow-y-hidden border-t border-[var(--color-border-faint)] px-4">
+              {renderPerformanceDetails()}
+            </div>
           ) : null}
         </div>
-
-        {performanceExpanded && modelPerformance && modelPerformance.groups.length > 0 ? (
-          <div className="border-t border-[var(--color-border-faint)] pt-1.5">
-            {renderPerformanceDetails()}
-          </div>
-        ) : null}
       </td>
     </tr>
   );

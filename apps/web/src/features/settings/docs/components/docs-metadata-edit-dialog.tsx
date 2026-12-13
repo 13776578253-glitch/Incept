@@ -310,7 +310,7 @@ export function DocsMetadataEditDialog({
           <button
             type="submit"
             disabled={isSaving}
-            className="h-9 cursor-pointer rounded-[9px] bg-[var(--color-accent)] px-4 text-[length:var(--text-xs)] font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+            className="h-9 cursor-pointer rounded-[9px] bg-[var(--color-primary-bg)] px-4 text-[length:var(--text-xs)] font-medium text-[color:var(--color-primary-fg)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {isSaving ? t('actions.saving') : t('actions.save')}
           </button>

@@ -44,6 +44,7 @@ import {
   withPricingWriter,
 } from '../usage/pricing-release';
 import { runPricingDiscovery } from './pricing-discovery';
+import { pricingProviderIds } from './pricing-sources';
 import { auditAcceptedReviews, auditDigest, auditReport } from './review-audit';
 import { buildBillingDetails, publishBillingCatalog } from './usage-billing-maintenance';
 import { publishBillingRead, reviewBillingRead } from './usage-billing-publication';
@@ -280,17 +281,34 @@ async function runPricingCommand(
       ) {
         throw new MaintenanceError('INVALID_PRICING_POLICY');
       }
+      const rawProviders = options.providers;
+      if (rawProviders === true) {
+        throw new MaintenanceError('INVALID_PRICING_POLICY');
+      }
+      const providers =
+        typeof rawProviders === 'string'
+          ? [...new Set(rawProviders.split(',').map(item => item.trim()).filter(Boolean))]
+          : [...pricingProviderIds];
+      if (!providers.length || providers.some(id => !pricingProviderIds.includes(id))) {
+        throw new MaintenanceError('INVALID_PRICING_POLICY');
+      }
       atomicPricingFile(
         file,
         JSON.stringify({
           actor: actor.subject,
-          providers: ['moonshotai'],
+          providers,
           expiresAt,
           maxBackfillDays,
           evidence: actor.reason,
         }),
       );
-      return { enabled: true, provider: 'moonshotai', expiresAt, maxBackfillDays };
+      return {
+        enabled: true,
+        providers,
+        ...(providers.length === 1 ? { provider: providers[0] } : {}),
+        expiresAt,
+        maxBackfillDays,
+      };
     }
 
     let rules: BillingRules;

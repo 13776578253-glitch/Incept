@@ -185,6 +185,14 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     keywords: ['dashboard', 'chart', 'palette', 'vivid', 'pastel', 'light', 'dark', '仪表盘', '图表', '配色', '亮色', '暗色', '清透活力', '柔和粉彩'],
   },
   {
+    id: 'dashboard-advanced-colors',
+    sectionId: 'dashboard',
+    anchorId: 'dashboard-advanced-colors',
+    title: { zh: '高级配色与固化模型', en: 'Advanced colors & pinned models' },
+    sectionLabel: { zh: '仪表盘', en: 'Dashboard' },
+    keywords: ['advanced', 'colors', 'family', 'pinned', 'overrides', '高级配色', '模型家族', '固化模型', '单模型配色'],
+  },
+  {
     id: 'dashboard-family-colors',
     sectionId: 'dashboard',
     anchorId: 'dashboard-family-colors',
@@ -207,6 +215,15 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     title: { zh: '跨机器数据导入', en: 'Cross-device import' },
     sectionLabel: { zh: '仪表盘', en: 'Dashboard' },
     keywords: ['import', 'backup', 'json', 'rollback', 'cross-device', '导入', '跨机器', '回退'],
+    ownerOnly: true,
+  },
+  {
+    id: 'diagnostics-pricing',
+    sectionId: 'dashboard',
+    anchorId: 'diagnostics-pricing',
+    title: { zh: '费率维护', en: 'Pricing maintenance' },
+    sectionLabel: { zh: '仪表盘', en: 'Dashboard' },
+    keywords: ['pricing', 'unpriced', 'rate', 'billing', 'candidate', 'maintenance', '缺价', '费率', '费率维护', '计价', '费率候选', '核验'],
     ownerOnly: true,
   },
 
