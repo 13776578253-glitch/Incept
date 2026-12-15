@@ -1,5 +1,5 @@
-export type UsageRange = 'all' | '7d' | '14d' | '30d';
-export const usageRanges: readonly UsageRange[] = ['all', '7d', '14d', '30d'];
+export type UsageRange = 'all' | '7d' | '30d' | '90d';
+export const usageRanges: readonly UsageRange[] = ['all', '7d', '30d', '90d'];
 export const dashboardTimeZone = 'Asia/Shanghai';
 
 export function dashboardDate(timestampMs: number): string {

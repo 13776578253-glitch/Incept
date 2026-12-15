@@ -55,7 +55,12 @@ export async function readPublishedBilling(
       const live = readSyncDatabaseVersion(database);
       const snapshot = existsSync(active.input.state) ? readManagedBillingCheckpoint(active.input, range) : undefined;
       if (readPricingPointer(root)?.generation !== active.pointer.generation) continue;
-      if (!snapshot || snapshot.revision > live.revision) throw Error('MANAGED_BILLING_BOOTSTRAP_REQUIRED');
+      if (!snapshot || snapshot.revision > live.revision) {
+        if (!snapshot && existsSync(active.input.state)) {
+          scheduleManagedRefresh(database, 250);
+        }
+        throw Error('MANAGED_BILLING_BOOTSTRAP_REQUIRED');
+      }
       if (snapshot.revision < live.revision || Date.now() - Date.parse(snapshot.asOf) >= 60_000) {
         scheduleManagedRefresh(database, 1500);
       }

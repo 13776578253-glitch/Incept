@@ -25,7 +25,7 @@ type PendingEntry = {
 
 const pending = new Map<string, PendingEntry>();
 const epochs = new Map<string, number>();
-const prewarmRanges: readonly UsageRange[] = ['7d', '30d', 'all'];
+const prewarmRanges: readonly UsageRange[] = ['7d', '30d', '90d', 'all'];
 
 function currentEpoch(contextKey: string) {
   return epochs.get(contextKey) ?? 0;

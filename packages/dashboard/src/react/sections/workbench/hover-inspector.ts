@@ -64,7 +64,9 @@ export type HoverReadout = {
 };
 
 export function defaultGrainForRange(range: UsageRange): TimeGrain {
-  return range === 'all' ? 'month' : 'day';
+  if (range === 'all') return 'month';
+  if (range === '90d') return 'week';
+  return 'day';
 }
 
 export function computeScrollMinColWidth(

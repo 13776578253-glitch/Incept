@@ -94,6 +94,7 @@ export function TrendWorkbench({
   const requestedGrain: TimeGrain =
     grainState.range === rangePreset ? grainState.grain : defaultGrainForRange(rangePreset);
   const isRegularGrain =
+    rangePreset === '90d' ||
     requestedGrain === 'week' ||
     (rangePreset === 'all' ? requestedGrain === 'month' : requestedGrain === 'day');
   const effectiveGrain: TimeGrain =
@@ -213,12 +214,14 @@ export function TrendWorkbench({
 
   const grainOptions: ReadonlyArray<TimeGrain> =
     activeTab === 'performance'
-      ? rangePreset === 'all'
+      ? rangePreset === 'all' || rangePreset === '90d'
         ? ['day', 'week', 'month']
         : ['day', 'week']
       : rangePreset === 'all'
         ? ['month', 'week']
-        : ['day', 'week'];
+        : rangePreset === '90d'
+          ? ['day', 'week', 'month']
+          : ['day', 'week'];
   const activePerformanceMetric =
     selectedPerformanceMetric ?? resolveDefaultPerformanceMetric(performance, effectiveGrain);
   const isGrainDisabled = activeTab === 'calendar';

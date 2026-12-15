@@ -108,6 +108,7 @@ describe('package server/client composition', () => {
     expect(mocks.load).toHaveBeenCalledTimes(1);
     expect(mocks.load).toHaveBeenCalledWith('30d', { waitForFresh: false });
     expect(screen.getByRole('button', { name: messages.page.range30d }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: messages.page.range90d }).getAttribute('aria-pressed')).toBe('false');
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(messages.page.title);
     expect(screen.getByRole('heading', { name: messages.workbench.trendTitle })).toBeDefined();
     expect(screen.getByRole('heading', { name: messages.workbench.modelsTitle })).toBeDefined();

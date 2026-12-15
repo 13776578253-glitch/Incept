@@ -380,7 +380,7 @@ it('reconciles a migrated v1 fixture against the trusted Dashboard across all fo
     const report = await runMaintenance(['build-usage-billing', '--source=' + source, '--sidecar=' + sidecar,
       '--baseline=' + baseline, '--run=v1-fixture'], {});
     expect(report).toMatchObject({ legacy: expect.any(Number), windows: expect.arrayContaining(
-      (['7d', '14d', '30d', 'all'] as const).map(range => {
+      (['7d', '30d', '90d', 'all'] as const).map(range => {
         const data = projection(service, home, range, 0, undefined, PHASE0_NOW);
         return expect.objectContaining({ range, tokens: data.totals.totalTokens, baselineCost: expect.closeTo(data.totals.cost, 10) });
       }),

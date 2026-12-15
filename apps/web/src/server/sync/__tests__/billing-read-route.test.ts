@@ -52,15 +52,15 @@ it('keeps the pilot disabled by default and rejects other roles before reading',
 });
 
 it('serves the approved window only to Owner and keeps currency groups separate', async () => {
-  const data = { range: '14d', estimatedCostUsd: '0.01', tokens: 4, estimatedTokens: 1,
+  const data = { range: '90d', estimatedCostUsd: '0.01', tokens: 4, estimatedTokens: 1,
     unpricedTokens: 2, excludedTokens: 1, recordedUnknownCurrency: 2 };
   mocks.read.mockResolvedValue(data);
-  const response = await GET(request('14d'));
+  const response = await GET(request('90d'));
   expect(response.status).toBe(200);
   expect(response.headers.get('Cache-Control')).toBe('no-store');
   expect(await response.json()).toEqual(data);
   expect(mocks.requireOwner).toHaveBeenCalledWith('owner-fixture');
-  expect(mocks.read).toHaveBeenCalledWith('14d', '/fixture/ledger.db');
+  expect(mocks.read).toHaveBeenCalledWith('90d', '/fixture/ledger.db');
 });
 
 it('returns an explicit error for invalid windows and unavailable publications', async () => {

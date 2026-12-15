@@ -16,7 +16,7 @@ import {
 } from '../../analytics/derive-analytics';
 import { DonutChart } from '../../charts/donut-chart';
 import { StackedBarChart, type StackedBarDatum } from '../../charts/stacked-bar-chart';
-import { formatCompactTokens, formatPercent } from '../../formatters';
+import { formatCompactTokens } from '../../formatters';
 import { CHART_MUTED_COLOR, CHART_TOTAL_LINE_COLOR } from '../../model-colors';
 import {
   computeScrollMinColWidth,
@@ -211,12 +211,12 @@ export function VolumeTab({
     return items;
   })();
 
-  const activeTokenBucket =
-    hoveredVolumeIdx !== null && hoveredVolumeIdx >= 0 && hoveredVolumeIdx < buckets.length
-      ? buckets[hoveredVolumeIdx]
-      : null;
-
-  const animatedTokenSlices = deriveTokenComposition(activeTokenBucket ?? data.totals);
+  const tokenLegendItems = deriveTokenComposition(data.totals).map((part) => ({
+    id: part.id,
+    label: tokenLabels[part.id],
+    color: part.color,
+    share: part.share,
+  }));
 
   const movingAvgConfig =
     effectiveGrain === 'day'
@@ -487,58 +487,25 @@ export function VolumeTab({
             }}
           />
         ) : (
-          <div className="flex flex-1 min-h-0 flex-col gap-2">
-            <StackedBarChart
-              ariaLabel={t('workbench.tabVolume')}
-              data={volumeBarData}
-              normalized
-              hideReadoutBar
-              minColumnWidth={scrollMinColWidth}
-              onHoverIndexChange={setHoveredVolumeIdx}
-              formatYAxis={(val) => formatCompactTokens(val)}
-              partialLabel={t('workbench.partialBucket')}
-              emptyLabel={t('workbench.noData')}
-              onSelectBar={(datum) => {
-                const bucket = buckets.find((b) => b.key === datum.key);
-                const drillDate = bucket?.dates[bucket.dates.length - 1];
-                if (drillDate) onSelectDate(drillDate);
-              }}
-            />
-
-            <div
-              aria-label={t('workbench.modeByToken')}
-              className="flex shrink-0 flex-wrap items-center gap-1.5 pl-[52px]"
-            >
-              {animatedTokenSlices.map((part) => {
-                const pct = Math.max(0, Math.min(100, part.share * 100));
-                return (
-                  <div key={part.id} className="dashboard-hatched-bar is-micro">
-                    {pct > 0 ? (
-                      <span
-                        aria-hidden="true"
-                        className="dashboard-hatched-fill"
-                        style={{
-                          width: `${pct}%`,
-                          backgroundColor: `color-mix(in oklab, ${part.color} 11%, var(--color-bg))`,
-                        }}
-                      />
-                    ) : null}
-                    <span className="relative z-[1] inline-flex items-center gap-1 text-[0.66rem] font-medium text-[var(--color-text-muted)]">
-                      <span
-                        aria-hidden="true"
-                        className="size-1.5 shrink-0 rounded-full"
-                        style={{ backgroundColor: part.color }}
-                      />
-                      <span>{tokenLabels[part.id]}</span>
-                    </span>
-                    <span className="relative z-[1] font-mono text-[0.65rem] tabular-nums text-[var(--color-text)]">
-                      {formatPercent(part.share)}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+          <StackedBarChart
+            ariaLabel={t('workbench.tabVolume')}
+            data={volumeBarData}
+            normalized
+            hideReadoutBar
+            enableSeriesSpotlight
+            minColumnWidth={scrollMinColWidth}
+            onHoverIndexChange={setHoveredVolumeIdx}
+            legendItems={tokenLegendItems}
+            legendAriaLabel={t('workbench.modeByToken')}
+            formatYAxis={(val) => formatCompactTokens(val)}
+            partialLabel={t('workbench.partialBucket')}
+            emptyLabel={t('workbench.noData')}
+            onSelectBar={(datum) => {
+              const bucket = buckets.find((b) => b.key === datum.key);
+              const drillDate = bucket?.dates[bucket.dates.length - 1];
+              if (drillDate) onSelectDate(drillDate);
+            }}
+          />
         )}
       </div>
     </>

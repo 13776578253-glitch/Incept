@@ -307,7 +307,7 @@ export function DashboardToolbar({
               {t('workbench.range1d')}
             </button>
           ) : null}
-          {(['7d', '30d', 'all'] as const).map((preset) => (
+          {(['7d', '30d', '90d', 'all'] as const).map((preset) => (
             <button
               key={preset}
               type="button"

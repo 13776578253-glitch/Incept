@@ -175,15 +175,15 @@ describe('dashboard refresh', () => {
     expect(result.current.isPollingPaused).toBe(false);
   });
   it('polls at 60 seconds, manually bypasses the cache and clears its timer', async () => {
-    const fetch = vi.fn().mockResolvedValue(response('14d'));
+    const fetch = vi.fn().mockResolvedValue(response('90d'));
     vi.stubGlobal('fetch', fetch);
-    const { result, unmount } = renderHook(() => useDashboardWindow(snapshot('14d'), { owner: true }));
+    const { result, unmount } = renderHook(() => useDashboardWindow(snapshot('90d'), { owner: true }));
     expect(fetch).not.toHaveBeenCalled();
     await act(async () => { vi.advanceTimersByTime(30_000); });
     expect(fetch).not.toHaveBeenCalled();
     await act(async () => { vi.advanceTimersByTime(30_000); });
     expect(fetch).toHaveBeenCalledTimes(1);
-    expect(String(fetch.mock.calls[0][0])).toContain('range=14d');
+    expect(String(fetch.mock.calls[0][0])).toContain('range=90d');
     await act(async () => { result.current.refresh(); });
     expect(String(fetch.mock.calls[1][0])).toContain('refresh=1');
     unmount();
@@ -195,7 +195,7 @@ describe('dashboard refresh', () => {
     const fetch = vi.fn().mockImplementationOnce(() => new Promise(resolve => { resolveOld = resolve; }))
       .mockResolvedValue(response('30d'));
     vi.stubGlobal('fetch', fetch);
-    const { result } = renderHook(() => useDashboardWindow(snapshot('14d')));
+    const { result } = renderHook(() => useDashboardWindow(snapshot('90d')));
     await act(async () => { result.current.setRangePreset('7d'); });
     await act(async () => { result.current.setRangePreset('30d'); });
     expect(result.current.data.range).toBe('30d');
@@ -207,7 +207,7 @@ describe('dashboard refresh', () => {
   it('keeps the last good snapshot on failure and pauses while hidden', async () => {
     const fetch = vi.fn().mockRejectedValue(new Error('offline'));
     vi.stubGlobal('fetch', fetch);
-    const initial = snapshot('14d');
+    const initial = snapshot('90d');
     const { result } = renderHook(() => useDashboardWindow(initial));
     await act(async () => { result.current.refresh(); });
     expect(result.current.refreshError).toBe(true);

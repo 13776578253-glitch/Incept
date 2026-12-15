@@ -41,6 +41,7 @@ type StackedBarChartProps = {
   overlayColor?: string;
   normalized?: boolean;
   legendItems?: ReadonlyArray<StackedBarLegendItem>;
+  legendAriaLabel?: string;
   emptyLabel: string;
   partialLabel?: string;
   ariaLabel: string;
@@ -60,6 +61,7 @@ export function StackedBarChart({
   overlayColor = 'var(--chart-total-line, #0ea5e9)',
   normalized = false,
   legendItems,
+  legendAriaLabel,
   emptyLabel,
   partialLabel = 'Partial',
   ariaLabel,
@@ -442,6 +444,7 @@ export function StackedBarChart({
       {/* Fixed-height single-line share legend aligned with bar plot start */}
       {activeLegendItems && activeLegendItems.length > 0 ? (
         <div
+          aria-label={legendAriaLabel}
           onScroll={handleScrollReveal}
           className="dashboard-subtle-scrollbar flex h-6 shrink-0 flex-nowrap items-center gap-x-2.5 overflow-x-auto overflow-y-hidden whitespace-nowrap pl-[52px] text-[0.69rem] tabular-nums text-[var(--color-text-muted)]"
         >

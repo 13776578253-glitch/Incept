@@ -129,9 +129,11 @@ describe('non-blocking dashboard history', () => {
   it('pre-warms missing and stale sibling windows silently after collection without blocking primary response', async () => {
     const cache = await import('../adapters/runtime/snapshot-store');
     const fresh7d = { ...data(), range: '7d' as const, totals: { ...data().totals, totalTokens: 7 } };
+    const fresh90d = { ...data(), range: '90d' as const, totals: { ...data().totals, totalTokens: 90 } };
     await cache.saveDashboardSnapshot(fresh7d);
+    await cache.saveDashboardSnapshot(fresh90d);
     const pendingAll: ((value: TokenDashboardData) => void)[] = [];
-    mocked.collect.mockImplementation((_home: string, range: '7d' | '14d' | '30d' | 'all') => {
+    mocked.collect.mockImplementation((_home: string, range: '7d' | '30d' | '90d' | 'all') => {
       if (range === '30d') return Promise.resolve({ ...data(), range: '30d', totals: { ...data().totals, totalTokens: 30 } });
       if (range === 'all') return new Promise<TokenDashboardData>(resolve => { pendingAll.push(resolve); });
       return Promise.reject(new Error('unexpected range'));
@@ -203,6 +205,7 @@ describe('non-blocking dashboard history', () => {
       ...data(age), range, totals: { ...data().totals, totalTokens },
     });
     await cache.saveDashboardSnapshot(snapshot('30d', 30));
+    await cache.saveDashboardSnapshot(snapshot('90d', 90));
     if (read !== 'cold') await cache.saveDashboardSnapshot(snapshot('7d', 7, 90_000));
 
     let finishOld!: (value: TokenDashboardData) => void;
