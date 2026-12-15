@@ -207,6 +207,7 @@ export function DocsSettingsPanel({ page }: { page: DocsLibraryPageModel }) {
         onDiscarded={(draftId) =>
           setPendingDrafts((current) => current.filter((item) => item.id !== draftId))
         }
+        onDiscardedAll={() => setPendingDrafts([])}
       />
       <DocsHomeCurationPanel
         initialEntries={curationEntries}

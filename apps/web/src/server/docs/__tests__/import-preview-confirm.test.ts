@@ -6,6 +6,8 @@ const mocks = vi.hoisted(() => ({
   getPreview: vi.fn(),
   readDraft: vi.fn(),
   deleteDraft: vi.fn(),
+  pruneDrafts: vi.fn(),
+  getTargetKey: vi.fn(() => 'collectionDirectory:zh:nlp-text-classification'),
   findConfirmation: vi.fn(),
   confirmDraft: vi.fn(),
   importArticle: vi.fn(),
@@ -45,6 +47,8 @@ vi.mock('@/features/docs', () => ({
 vi.mock('@/features/docs/importer/draft-store', () => ({
   readDocsImportDraft: mocks.readDraft,
   deleteDocsImportDraft: mocks.deleteDraft,
+  pruneDocsImportDrafts: mocks.pruneDrafts,
+  getDocsImportDraftTargetKey: mocks.getTargetKey,
 }));
 vi.mock('@incept/db/docs', () => ({
   findDocsImportConfirmation: mocks.findConfirmation,
@@ -79,6 +83,7 @@ beforeEach(() => {
   mocks.confirmDraft.mockImplementation(async (_id, fn) => fn({}));
   mocks.importDirectory.mockResolvedValue({ documentIds: [39] });
   mocks.writeAudit.mockResolvedValue({});
+  mocks.getTargetKey.mockReturnValue('collectionDirectory:zh:nlp-text-classification');
   mocks.readDraft.mockReturnValue({
     id: draftId,
     draftType: 'collectionDirectory',
@@ -151,4 +156,8 @@ it('rejects non-owner or cross-origin confirm requests directly and confirms for
     {},
   );
   expect(mocks.deleteDraft).toHaveBeenCalledWith(draftId);
+  expect(mocks.pruneDrafts).toHaveBeenCalledWith({
+    targetKey: 'collectionDirectory:zh:nlp-text-classification',
+    excludeDraftId: draftId,
+  });
 });

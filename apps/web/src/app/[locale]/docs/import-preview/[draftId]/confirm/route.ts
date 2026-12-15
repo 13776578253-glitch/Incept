@@ -1,6 +1,11 @@
 import { NextResponse } from 'next/server';
 import { confirmDocsImportDraft, findDocsImportConfirmation, importDocsArticleDraft, importDocsCollectionDirectory } from '@incept/db/docs';
-import { deleteDocsImportDraft, readDocsImportDraft } from '@/features/docs/importer/draft-store';
+import {
+  deleteDocsImportDraft,
+  getDocsImportDraftTargetKey,
+  pruneDocsImportDrafts,
+  readDocsImportDraft,
+} from '@/features/docs/importer/draft-store';
 import { getCurrentViewer, getRequestOrigin, hasSameOrigin } from '@/server/auth';
 import { writeSecurityAudit } from '@incept/db/owner';
 
@@ -71,8 +76,17 @@ export async function POST(
     await writeSecurityAudit('docs.publish', 'success', draftId, viewer.sessionId, db);
     return { documentId: 'documentId' in result ? result.documentId : result.documentIds[0], redirectPath };
   });
-  try { deleteDocsImportDraft(draftId); }
-  catch { console.warn(JSON.stringify({ event: 'docs_draft_cleanup_failed', draftId })); }
+  try {
+    deleteDocsImportDraft(draftId);
+    if (typeof pruneDocsImportDrafts === 'function' && typeof getDocsImportDraftTargetKey === 'function') {
+      pruneDocsImportDrafts({
+        targetKey: getDocsImportDraftTargetKey(draft),
+        excludeDraftId: draftId,
+      });
+    }
+  } catch {
+    console.warn(JSON.stringify({ event: 'docs_draft_cleanup_failed', draftId }));
+  }
 
   return NextResponse.redirect(new URL(redirectPath, getRequestOrigin(_request)), {
       status: 303,

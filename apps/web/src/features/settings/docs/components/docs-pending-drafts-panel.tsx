@@ -8,6 +8,7 @@ import type { DocsPendingDraftModel } from '../types';
 type DocsPendingDraftsPanelProps = {
   drafts: DocsPendingDraftModel[];
   onDiscarded: (draftId: string) => void;
+  onDiscardedAll?: () => void;
 };
 
 function formatDraftTimestamp(value: string, locale: string) {
@@ -27,18 +28,24 @@ function formatDraftTimestamp(value: string, locale: string) {
 export function DocsPendingDraftsPanel({
   drafts,
   onDiscarded,
+  onDiscardedAll,
 }: DocsPendingDraftsPanelProps) {
   const locale = useLocale();
   const isZh = locale === 'zh';
   const [discardingId, setDiscardingId] = useState<string | null>(null);
+  const [confirmingClearAll, setConfirmingClearAll] = useState(false);
+  const [clearingAll, setClearingAll] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   if (drafts.length === 0) {
     return null;
   }
 
+  const isAnyBusy = Boolean(discardingId) || clearingAll;
+
   async function handleDiscard(draftId: string) {
-    if (discardingId) return;
+    if (isAnyBusy) return;
+    setConfirmingClearAll(false);
     setDiscardingId(draftId);
     setErrorMessage(null);
     try {
@@ -58,25 +65,92 @@ export function DocsPendingDraftsPanel({
     }
   }
 
+  async function handleDiscardAll() {
+    if (isAnyBusy) return;
+    setClearingAll(true);
+    setErrorMessage(null);
+    try {
+      const response = await fetch('/api/internal/docs/drafts', {
+        method: 'DELETE',
+      });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      setConfirmingClearAll(false);
+      if (onDiscardedAll) {
+        onDiscardedAll();
+      } else {
+        for (const draft of drafts) {
+          onDiscarded(draft.id);
+        }
+      }
+    } catch {
+      setErrorMessage(
+        isZh ? '清空草稿失败，请重试' : 'Failed to discard all drafts, please try again',
+      );
+    } finally {
+      setClearingAll(false);
+    }
+  }
+
   return (
     <section
       id="docs-pending-drafts"
       className="space-y-3 border-t border-[var(--color-border-faint)] pt-6"
     >
-      <div className="flex items-baseline justify-between gap-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div className="space-y-0.5">
           <h3 className="text-[length:var(--text-sm)] font-medium text-[var(--color-text)]">
             {isZh ? '待确认草稿' : 'Pending drafts'}
           </h3>
           <p className="text-[length:var(--text-xs)] text-[var(--color-text-muted)]">
             {isZh
-              ? '尚未确认发布的导入草稿，可前往预览确认或直接废弃'
-              : 'Unconfirmed import drafts ready to review or discard'}
+              ? '尚未确认发布的导入草稿，超过 7 天自动清理'
+              : 'Unconfirmed import drafts auto-expire after 7 days'}
           </p>
         </div>
-        <span className="text-[length:var(--text-2xs)] text-[var(--color-text-soft)] tabular-nums">
-          {isZh ? `${drafts.length} 份待处理` : `${drafts.length} pending`}
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="text-[length:var(--text-2xs)] text-[var(--color-text-soft)] tabular-nums">
+            {isZh ? `${drafts.length} 份待处理` : `${drafts.length} pending`}
+          </span>
+          {drafts.length > 1 ? (
+            confirmingClearAll ? (
+              <span className="inline-flex items-center gap-1">
+                <button
+                  type="button"
+                  disabled={isAnyBusy}
+                  onClick={() => void handleDiscardAll()}
+                  className="cursor-pointer rounded-[6px] border border-[var(--color-border)] bg-[var(--color-row-bg)] px-2 py-0.5 text-[length:var(--text-2xs)] font-medium text-[var(--color-text)] transition-colors hover:bg-[var(--color-surface-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {clearingAll
+                    ? isZh
+                      ? '清空中'
+                      : 'Clearing'
+                    : isZh
+                      ? '确认清空'
+                      : 'Confirm clear'}
+                </button>
+                <button
+                  type="button"
+                  disabled={isAnyBusy}
+                  onClick={() => setConfirmingClearAll(false)}
+                  className="cursor-pointer rounded-[6px] px-1.5 py-0.5 text-[length:var(--text-2xs)] text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-text)] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {isZh ? '取消' : 'Cancel'}
+                </button>
+              </span>
+            ) : (
+              <button
+                type="button"
+                disabled={isAnyBusy}
+                onClick={() => setConfirmingClearAll(true)}
+                className="cursor-pointer rounded-[6px] px-2 py-0.5 text-[length:var(--text-2xs)] font-medium text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {isZh ? '全部废弃' : 'Discard all'}
+              </button>
+            )
+          ) : null}
+        </div>
       </div>
 
       {errorMessage ? (
@@ -151,7 +225,7 @@ export function DocsPendingDraftsPanel({
                 </Link>
                 <button
                   type="button"
-                  disabled={Boolean(discardingId)}
+                  disabled={isAnyBusy}
                   onClick={() => void handleDiscard(draft.id)}
                   className="cursor-pointer rounded-[6px] px-2 py-1 text-[length:var(--text-2xs)] font-medium text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] disabled:cursor-not-allowed disabled:opacity-50"
                 >

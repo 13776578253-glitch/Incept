@@ -148,6 +148,20 @@ async function publishDraftDirect({
       // Best-effort cleanup if a draft file existed.
     }
   }
+  if (
+    typeof importerModule.pruneDocsImportDrafts === 'function' &&
+    typeof importerModule.getDocsImportDraftTargetKey === 'function'
+  ) {
+    try {
+      importerModule.pruneDocsImportDrafts({
+        startDir: projectRoot,
+        targetKey: importerModule.getDocsImportDraftTargetKey(draft),
+        excludeDraftId: draft.id,
+      });
+    } catch {
+      // Best-effort cleanup of superseded or expired drafts.
+    }
+  }
 
   const articleCount =
     draft.draftType === 'collectionDirectory'

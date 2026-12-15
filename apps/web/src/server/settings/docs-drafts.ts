@@ -1,6 +1,12 @@
 import 'server-only';
 import fs from 'node:fs';
-import { deleteDocsImportDraft, readDocsImportDraft } from '@/features/docs/importer/draft-store';
+import {
+  clearAllDocsImportDrafts,
+  deleteDocsImportDraft,
+  DOCS_IMPORT_DRAFT_TTL_MS,
+  isDocsImportDraftExpired,
+  readDocsImportDraft,
+} from '@/features/docs/importer/draft-store';
 import { getDocsImportDraftsDir } from '@/features/docs/importer/paths';
 import type { DocsImportDraft } from '@/features/docs/importer/types';
 import type { DocsPendingDraftModel } from '@/features/settings/docs/types';
@@ -50,7 +56,12 @@ function summarizeDocsDraft(draft: DocsImportDraft): DocsPendingDraftModel | nul
   };
 }
 
-export function listPendingDocsDrafts(startDir = process.cwd()): DocsPendingDraftModel[] {
+export function listPendingDocsDrafts(
+  startDir = process.cwd(),
+  options?: { now?: number; ttlMs?: number },
+): DocsPendingDraftModel[] {
+  const now = options?.now ?? Date.now();
+  const ttlMs = options?.ttlMs ?? DOCS_IMPORT_DRAFT_TTL_MS;
   let draftsDir: string;
   try {
     draftsDir = getDocsImportDraftsDir(startDir);
@@ -85,6 +96,14 @@ export function listPendingDocsDrafts(startDir = process.cwd()): DocsPendingDraf
       if (!draft) {
         continue;
       }
+      if (isDocsImportDraftExpired(draft, now, ttlMs)) {
+        try {
+          deleteDocsImportDraft(draftId, startDir);
+        } catch {
+          // Best-effort cleanup of expired draft.
+        }
+        continue;
+      }
       const summary = summarizeDocsDraft(draft);
       if (summary) {
         summaries.push(summary);
@@ -111,4 +130,8 @@ export function discardPendingDocsDraft(draftId: string, startDir = process.cwd(
 
   deleteDocsImportDraft(draftId, startDir);
   return true;
+}
+
+export function discardAllPendingDocsDrafts(startDir = process.cwd()): number {
+  return clearAllDocsImportDrafts(startDir);
 }
